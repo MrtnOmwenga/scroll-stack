@@ -1,0 +1,14 @@
+{
+  "name": "cs-tiktok",
+  "private": true,
+  "type": "module",
+  "workspaces": ["server", "studio"],
+  "scripts": {
+    "db:up": "podman start cstok-db 2>/dev/null || podman run -d --name cstok-db -p 127.0.0.1:5434:5432 -e POSTGRES_USER=cstok -e POSTGRES_PASSWORD=cstok -e POSTGRES_DB=cstok -v cstok-pgdata:/var/lib/postgresql/data docker.io/library/postgres:17-alpine",
+    "db:migrate": "node server/src/db/migrate.ts",
+    "db:seed": "node server/src/db/seed.ts",
+    "dev": "node --env-file-if-exists=.env --watch server/src/index.ts",
+    "start": "node --env-file-if-exists=.env server/src/index.ts",
+    "curriculum:check": "python3 curriculum/build.py"
+  }
+}

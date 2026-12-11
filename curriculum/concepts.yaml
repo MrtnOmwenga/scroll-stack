@@ -1,0 +1,387 @@
+# Concept graph v1
+# Each concept: t = title, pre = prerequisite concept ids (any track), kind = concept (default) | tip | compare
+# A concept unlocks when all its prerequisites are mastered/liked. Tracks are parallel lanes.
+
+tracks:
+  cs:      {name: "Foundations: how computers work", sources: [teachyourselfcs, ossu, roadmap:computer-science]}
+  dsa:     {name: "Data structures & algorithms", sources: [teachyourselfcs, roadmap:datastructures-and-algorithms]}
+  patterns: {name: "Interview patterns (Python)", sources: [neetcode-150, roadmap:leetcode]}
+  lang:    {name: "Languages: Python, TypeScript, Go", sources: [roadmap:python, roadmap:typescript, roadmap:javascript, roadmap:golang, roadmap:nodejs]}
+  db:      {name: "Databases & PostgreSQL", sources: [roadmap:sql, roadmap:postgresql-dba, roadmap:redis, roadmap:mongodb]}
+  backend: {name: "Backend engineering", sources: [roadmap:backend, roadmap:api-design, roadmap:nodejs, best-practices:backend-performance, best-practices:code-review]}
+  devops:  {name: "DevOps & cloud", sources: [roadmap:devops, roadmap:linux, roadmap:shell-bash, roadmap:git-github, roadmap:docker, roadmap:kubernetes, roadmap:terraform, roadmap:aws, roadmap:cloud-computing, best-practices:aws]}
+  sec:     {name: "Security & DevSecOps", sources: [roadmap:devsecops, best-practices:api-security]}
+  data:    {name: "Data engineering", sources: [roadmap:data-engineer]}
+  arch:    {name: "System design & architecture", sources: [roadmap:system-design, roadmap:software-architect, roadmap:software-design-architecture]}
+  ai:      {name: "AI engineering & forward deployed engineering", sources: [roadmap:ai-agents, roadmap:prompt-engineering, roadmap:claude-code, roadmap:forward-deployed-engineer]}
+  fe:      {name: "Frontend (optional)", optional: true, sources: [roadmap:frontend, roadmap:react, roadmap:nextjs, best-practices:frontend-performance]}
+
+concepts:
+  cs:
+    binary:            {t: "Binary & number systems"}
+    bits-bytes:        {t: "Bits, bytes & bitwise operations", pre: [binary]}
+    text-encoding:     {t: "Text encoding: ASCII, Unicode, UTF-8", pre: [bits-bytes]}
+    floats:            {t: "Floating point: why 0.1 + 0.2 != 0.3", pre: [binary]}
+    logic-gates:       {t: "From logic gates to an adder", pre: [binary]}
+    cpu:               {t: "How a CPU runs instructions", pre: [logic-gates]}
+    memory-hierarchy:  {t: "Registers, cache, RAM, disk", pre: [cpu]}
+    cpu-cache:         {t: "CPU caches & locality", pre: [memory-hierarchy]}
+    stack-heap:        {t: "Stack vs heap", pre: [memory-hierarchy]}
+    pointers:          {t: "Pointers & references", pre: [stack-heap]}
+    gc:                {t: "Garbage collection", pre: [pointers]}
+    compilers:         {t: "Compilers vs interpreters vs JIT", pre: [cpu]}
+    os-intro:          {t: "What an operating system does", pre: [cpu]}
+    syscalls:          {t: "System calls: user space vs kernel", pre: [os-intro]}
+    processes:         {t: "Processes", pre: [os-intro]}
+    threads:           {t: "Threads", pre: [processes]}
+    scheduling:        {t: "Scheduling & context switches", pre: [threads]}
+    virtual-memory:    {t: "Virtual memory & paging", pre: [processes, memory-hierarchy]}
+    filesystems:       {t: "File systems, inodes & fsync", pre: [syscalls]}
+    concurrency:       {t: "Race conditions", pre: [threads]}
+    locks:             {t: "Mutexes, semaphores & deadlocks", pre: [concurrency]}
+    io-models:         {t: "Blocking, non-blocking & async I/O", pre: [syscalls, threads]}
+    event-loop:        {t: "The event loop", pre: [io-models]}
+    network-layers:    {t: "Network layers (TCP/IP model)", pre: [bits-bytes]}
+    ip:                {t: "IP addresses, subnets & routing", pre: [network-layers]}
+    tcp-udp:           {t: "TCP vs UDP", pre: [ip]}
+    tcp-deep:          {t: "TCP handshake, retransmits & congestion control", pre: [tcp-udp]}
+    dns:               {t: "DNS", pre: [tcp-udp]}
+    http:              {t: "HTTP: requests, responses, methods, status codes", pre: [tcp-udp]}
+    crypto-basics:     {t: "Hashing, symmetric & asymmetric crypto", pre: [bits-bytes]}
+    tls:               {t: "TLS & HTTPS", pre: [http, crypto-basics]}
+    http-versions:     {t: "HTTP/1.1 vs HTTP/2 vs HTTP/3", pre: [http, tcp-deep]}
+    websockets:        {t: "WebSockets & server-sent events", pre: [http]}
+    url-journey:       {t: "What happens when you type a URL", pre: [dns, tls, http]}
+
+  dsa:
+    big-o:             {t: "Big-O: how code scales"}
+    arrays:            {t: "Arrays & memory layout", pre: [big-o]}
+    dynamic-arrays:    {t: "Dynamic arrays & amortized cost", pre: [arrays]}
+    strings:           {t: "Strings under the hood", pre: [arrays, text-encoding]}
+    hash-functions:    {t: "Hash functions", pre: [arrays]}
+    hash-tables:       {t: "Hash tables & collisions", pre: [hash-functions]}
+    linked-lists:      {t: "Linked lists", pre: [arrays, pointers]}
+    stacks:            {t: "Stacks", pre: [arrays]}
+    queues:            {t: "Queues & deques", pre: [linked-lists]}
+    recursion:         {t: "Recursion & the call stack", pre: [stacks]}
+    sorting-basics:    {t: "Simple sorts & stability", pre: [arrays]}
+    merge-sort:        {t: "Merge sort & divide and conquer", pre: [recursion, sorting-basics]}
+    quick-sort:        {t: "Quicksort & partitioning", pre: [recursion, sorting-basics]}
+    binary-search:     {t: "Binary search", pre: [arrays]}
+    trees:             {t: "Trees", pre: [recursion, linked-lists]}
+    tree-traversal:    {t: "Tree traversals: pre/in/post/level order", pre: [trees, queues]}
+    bst:               {t: "Binary search trees", pre: [trees, binary-search]}
+    balanced-trees:    {t: "Balanced trees (AVL, red-black)", pre: [bst]}
+    b-trees:           {t: "B-trees: why databases love them", pre: [balanced-trees, filesystems]}
+    heaps:             {t: "Heaps & priority queues", pre: [trees]}
+    tries:             {t: "Tries", pre: [trees, strings]}
+    graphs:            {t: "Graphs & how to represent them", pre: [trees]}
+    bfs:               {t: "Breadth-first search", pre: [graphs, queues]}
+    dfs:               {t: "Depth-first search", pre: [graphs, recursion]}
+    topo-sort:         {t: "Topological sort", pre: [dfs]}
+    dijkstra:          {t: "Shortest paths: Dijkstra", pre: [bfs, heaps]}
+    union-find:        {t: "Union-find", pre: [graphs]}
+    mst:               {t: "Minimum spanning trees", pre: [union-find, heaps]}
+    greedy:            {t: "Greedy algorithms", pre: [sorting-basics]}
+    backtracking:      {t: "Backtracking", pre: [recursion]}
+    dp-intro:          {t: "Dynamic programming: memoization", pre: [recursion, hash-tables]}
+    dp-tabulation:     {t: "Dynamic programming: tabulation", pre: [dp-intro]}
+    bit-tricks:        {t: "Bit manipulation tricks", pre: [bits-bytes]}
+    bloom-filters:     {t: "Bloom filters", pre: [hash-functions]}
+    complexity-classes: {t: "P vs NP, in plain words", pre: [big-o, backtracking]}
+
+  patterns:
+    interview-approach:   {t: "How to approach any coding interview problem", pre: [big-o, py-basics]}
+    pat-arrays-hashing:   {t: "Pattern: arrays & hashing", pre: [hash-tables, interview-approach]}
+    pat-two-pointers:     {t: "Pattern: two pointers", pre: [arrays, interview-approach]}
+    pat-prefix-sum:       {t: "Pattern: prefix sums", pre: [pat-arrays-hashing]}
+    pat-sliding-window:   {t: "Pattern: sliding window", pre: [pat-two-pointers, pat-arrays-hashing]}
+    pat-stack:            {t: "Pattern: stack", pre: [stacks, interview-approach]}
+    pat-monotonic-stack:  {t: "Pattern: monotonic stack", pre: [pat-stack]}
+    pat-binary-search:    {t: "Pattern: binary search on the answer", pre: [binary-search, interview-approach]}
+    pat-linked-list:      {t: "Pattern: linked list (fast & slow pointers)", pre: [linked-lists, pat-two-pointers]}
+    pat-trees:            {t: "Pattern: trees", pre: [tree-traversal, bst, interview-approach]}
+    pat-heap:             {t: "Pattern: heap / top-k", pre: [heaps, interview-approach]}
+    pat-backtracking:     {t: "Pattern: backtracking", pre: [backtracking, interview-approach]}
+    pat-tries:            {t: "Pattern: tries", pre: [tries, pat-trees]}
+    pat-graphs:           {t: "Pattern: graphs (grids, islands, BFS/DFS)", pre: [bfs, dfs, interview-approach]}
+    pat-advanced-graphs:  {t: "Pattern: advanced graphs", pre: [pat-graphs, dijkstra, topo-sort, union-find]}
+    pat-1d-dp:            {t: "Pattern: 1-D dynamic programming", pre: [dp-tabulation, interview-approach]}
+    pat-2d-dp:            {t: "Pattern: 2-D dynamic programming", pre: [pat-1d-dp]}
+    pat-greedy:           {t: "Pattern: greedy", pre: [greedy, interview-approach]}
+    pat-intervals:        {t: "Pattern: intervals", pre: [pat-greedy]}
+    pat-math-geometry:    {t: "Pattern: math & matrices", pre: [arrays, interview-approach]}
+    pat-bit-manipulation: {t: "Pattern: bit manipulation", pre: [bit-tricks, interview-approach]}
+
+  lang:
+    py-basics:          {t: "Python essentials for engineers"}
+    py-data-model:      {t: "Python: everything is an object (mutability, references)", pre: [py-basics, pointers]}
+    py-generators:      {t: "Python iterators & generators", pre: [py-basics]}
+    py-decorators:      {t: "Python decorators & closures", pre: [py-basics]}
+    py-typing:          {t: "Python type hints", pre: [py-basics]}
+    py-async:           {t: "Python asyncio", pre: [py-generators, event-loop]}
+    py-gil:             {t: "The GIL & Python concurrency", pre: [threads, py-data-model]}
+    py-packaging:       {t: "Python envs & packaging (venv, uv)", pre: [py-basics]}
+    js-types:           {t: "JavaScript types & coercion"}
+    js-closures:        {t: "JavaScript closures & scope", pre: [js-types]}
+    js-this-prototypes: {t: "JavaScript this & prototypes", pre: [js-closures]}
+    js-promises:        {t: "Promises & async/await", pre: [event-loop, js-closures]}
+    js-modules:         {t: "ES modules vs CommonJS", pre: [js-types]}
+    ts-type-system:     {t: "TypeScript: structural typing", pre: [js-types]}
+    ts-narrowing:       {t: "TypeScript: narrowing & discriminated unions", pre: [ts-type-system]}
+    ts-generics:        {t: "TypeScript generics", pre: [ts-type-system]}
+    ts-advanced-types:  {t: "TypeScript mapped & conditional types", pre: [ts-generics]}
+    node-runtime:       {t: "Node.js runtime: V8 + libuv", pre: [event-loop, js-promises]}
+    node-streams:       {t: "Node.js streams & backpressure", pre: [node-runtime]}
+    node-workers:       {t: "Node.js worker threads & cluster", pre: [node-runtime, threads]}
+    go-basics:          {t: "Go essentials"}
+    go-interfaces:      {t: "Go structs & interfaces", pre: [go-basics]}
+    go-errors:          {t: "Go error handling", pre: [go-basics]}
+    go-goroutines:      {t: "Goroutines", pre: [go-basics, threads]}
+    go-channels:        {t: "Channels & select", pre: [go-goroutines]}
+    go-context:         {t: "Go context & cancellation", pre: [go-channels]}
+    go-memory:          {t: "Go memory: escape analysis & GC", pre: [go-basics, stack-heap, gc]}
+
+  db:
+    db-why:              {t: "What a database gives you that files don't", pre: [filesystems]}
+    relational-model:    {t: "The relational model", pre: [db-why]}
+    keys-constraints:    {t: "Keys & constraints", pre: [relational-model]}
+    normalization:       {t: "Normalization (and when to break it)", pre: [keys-constraints]}
+    sql-select:          {t: "SQL: SELECT, WHERE, ORDER BY", pre: [relational-model]}
+    sql-joins:           {t: "SQL joins", pre: [sql-select]}
+    sql-aggregation:     {t: "SQL: GROUP BY & HAVING", pre: [sql-select]}
+    sql-ctes:            {t: "SQL subqueries & CTEs", pre: [sql-joins]}
+    sql-window:          {t: "SQL window functions", pre: [sql-aggregation]}
+    indexes:             {t: "Indexes: how they work", pre: [b-trees, sql-select]}
+    composite-indexes:   {t: "Composite & covering indexes", pre: [indexes]}
+    pg-index-types:      {t: "Postgres index types: B-tree, GIN, GiST, BRIN", pre: [indexes]}
+    query-planner:       {t: "Reading EXPLAIN ANALYZE", pre: [indexes, sql-joins]}
+    join-algorithms:     {t: "Nested loop vs hash vs merge join", pre: [query-planner, hash-tables, merge-sort]}
+    transactions:        {t: "Transactions & ACID", pre: [db-why]}
+    isolation-levels:    {t: "Isolation levels & anomalies", pre: [transactions, concurrency]}
+    mvcc:                {t: "MVCC in Postgres", pre: [isolation-levels]}
+    pg-vacuum:           {t: "VACUUM, bloat & autovacuum", pre: [mvcc]}
+    db-locks:            {t: "Row locks, lock queues & deadlocks", pre: [transactions, locks]}
+    wal:                 {t: "Write-ahead log", pre: [transactions, filesystems]}
+    pg-architecture:     {t: "Postgres architecture: processes & shared buffers", pre: [processes, wal]}
+    connection-pooling:  {t: "Connection pooling (PgBouncer)", pre: [pg-architecture]}
+    pg-config-tuning:    {t: "Postgres tuning: memory, checkpoints, stats", pre: [pg-architecture, query-planner]}
+    pg-jsonb:            {t: "JSONB in Postgres", pre: [sql-select, pg-index-types]}
+    pg-full-text:        {t: "Postgres full-text search", pre: [pg-index-types]}
+    pg-partitioning:     {t: "Table partitioning", pre: [indexes]}
+    pg-replication:      {t: "Streaming & logical replication", pre: [wal]}
+    pg-backup-pitr:      {t: "Backups & point-in-time recovery", pre: [wal]}
+    pg-roles-rls:        {t: "Roles, privileges & row-level security", pre: [keys-constraints]}
+    pg-extensions:       {t: "Postgres extensions (pg_stat_statements, pgvector, PostGIS)", pre: [pg-architecture]}
+    migrations:          {t: "Zero-downtime schema migrations", pre: [db-locks, keys-constraints]}
+    orm-n-plus-1:        {t: "ORMs & the N+1 problem", pre: [sql-joins]}
+    lsm-trees:           {t: "LSM trees vs B-trees", pre: [b-trees, wal]}
+    nosql-landscape:     {t: "NoSQL: document, key-value, wide-column, graph", pre: [relational-model]}
+    mongodb-when:        {t: "When would you use MongoDB?", kind: compare, pre: [nosql-landscape]}
+    redis-basics:        {t: "Redis: an in-memory data structure server", pre: [hash-tables, nosql-landscape]}
+    redis-structures:    {t: "Redis data structures in practice", pre: [redis-basics]}
+    redis-persistence:   {t: "Redis persistence: RDB vs AOF", pre: [redis-basics, wal]}
+    elasticsearch-when:  {t: "When would you use Elasticsearch? (inverted indexes)", kind: compare, pre: [nosql-landscape, pg-full-text]}
+
+  backend:
+    rest:                {t: "REST, really explained", pre: [http]}
+    api-resources:       {t: "API design: resources, naming, status codes", pre: [rest]}
+    api-errors:          {t: "API error design", pre: [api-resources]}
+    api-pagination:      {t: "Pagination: offset vs cursor", pre: [api-resources, indexes]}
+    api-versioning:      {t: "API versioning", pre: [api-resources]}
+    api-idempotency:     {t: "Idempotency keys", pre: [api-resources]}
+    openapi:             {t: "OpenAPI & contract-first APIs", pre: [api-resources]}
+    graphql-when:        {t: "When would you use GraphQL?", kind: compare, pre: [rest]}
+    grpc:                {t: "gRPC & protobuf", pre: [rest, http-versions]}
+    webhooks:            {t: "Webhooks", pre: [rest]}
+    file-uploads:        {t: "File uploads & presigned URLs", pre: [http]}
+    realtime-backend:    {t: "Real-time backends", pre: [websockets]}
+    sessions-cookies:    {t: "Sessions & cookies", pre: [http]}
+    jwt:                 {t: "JWTs: what they are and aren't", pre: [sessions-cookies, crypto-basics]}
+    oauth-oidc:          {t: "OAuth 2.0 & OpenID Connect", pre: [jwt]}
+    password-storage:    {t: "Storing passwords (bcrypt, argon2)", pre: [crypto-basics]}
+    authz-models:        {t: "Authorization: RBAC vs ABAC", pre: [sessions-cookies]}
+    caching-basics:      {t: "Caching: cache-aside, TTLs, invalidation", pre: [hash-tables]}
+    http-caching:        {t: "HTTP caching: Cache-Control, ETags", pre: [http, caching-basics]}
+    redis-caching:       {t: "Caching with Redis (and stampedes)", pre: [caching-basics, redis-basics]}
+    rate-limiting:       {t: "Rate limiting: token bucket & friends", pre: [redis-basics]}
+    background-jobs:     {t: "Background jobs & workers", pre: [queues]}
+    message-brokers:     {t: "Message brokers: queues vs logs", pre: [background-jobs]}
+    kafka:               {t: "Kafka: partitions, offsets, consumer groups", pre: [message-brokers]}
+    retries-backoff:     {t: "Retries, backoff & jitter", pre: [api-idempotency]}
+    logging:             {t: "Structured logging", pre: [http]}
+    config-12factor:     {t: "Config & the twelve-factor app"}
+    testing-pyramid:     {t: "The testing pyramid"}
+    test-doubles:        {t: "Mocks, stubs & fakes", pre: [testing-pyramid]}
+    integration-tests:   {t: "Integration tests with real databases", pre: [testing-pyramid, sql-select]}
+    clean-code:          {t: "Clean code & SOLID"}
+    design-patterns:     {t: "Design patterns that actually matter", pre: [clean-code]}
+    dependency-injection: {t: "Dependency injection", pre: [design-patterns]}
+    tip-be-perf-db:      {t: "Backend perf: fix the database first", kind: tip, pre: [orm-n-plus-1, connection-pooling]}
+    tip-be-perf-cache:   {t: "Backend perf: cache the right things", kind: tip, pre: [redis-caching]}
+    tip-be-perf-async:   {t: "Backend perf: move work off the request path", kind: tip, pre: [background-jobs]}
+    tip-be-perf-payload: {t: "Backend perf: smaller, compressed, paginated payloads", kind: tip, pre: [api-pagination, http-caching]}
+    tip-be-perf-profile: {t: "Backend perf: measure before you optimise", kind: tip, pre: [logging]}
+    tip-review-author:   {t: "Code review: be a great PR author", kind: tip}
+    tip-review-reviewer: {t: "Code review: be a great reviewer", kind: tip, pre: [tip-review-author]}
+
+  devops:
+    linux-fhs:           {t: "The Linux filesystem layout", pre: [filesystems]}
+    linux-shell:         {t: "Shell essentials: pipes & redirects", pre: [linux-fhs]}
+    linux-permissions:   {t: "Users, groups & permissions", pre: [linux-shell]}
+    linux-processes:     {t: "Processes & signals on Linux", pre: [processes, linux-shell]}
+    systemd:             {t: "systemd & services", pre: [linux-processes]}
+    bash-scripting:      {t: "Bash scripting that doesn't bite", pre: [linux-shell]}
+    text-tools:          {t: "grep, sed, awk & jq", pre: [linux-shell]}
+    net-tools:           {t: "Network debugging: curl, dig, ss, tcpdump", pre: [linux-shell, dns]}
+    ssh:                 {t: "SSH & keys", pre: [linux-shell, crypto-basics]}
+    git-internals:       {t: "Git internals: commits are snapshots", pre: [hash-functions]}
+    git-branching:       {t: "Merge vs rebase", pre: [git-internals]}
+    git-workflows:       {t: "Git workflows: trunk-based & PRs", pre: [git-branching]}
+    github-actions:      {t: "GitHub Actions", pre: [git-workflows]}
+    ci-cd:               {t: "CI/CD pipelines", pre: [github-actions]}
+    containers:          {t: "Containers: namespaces & cgroups", pre: [linux-processes]}
+    dockerfile:          {t: "Dockerfiles", pre: [containers]}
+    docker-layers:       {t: "Image layers & build cache", pre: [dockerfile]}
+    docker-net-volumes:  {t: "Docker networking & volumes", pre: [dockerfile, ip]}
+    docker-compose:      {t: "Docker Compose", pre: [docker-net-volumes]}
+    image-best-practices: {t: "Small, fast, safe images (multi-stage)", kind: tip, pre: [docker-layers]}
+    load-balancers:      {t: "Load balancers: L4 vs L7", pre: [tcp-udp, http]}
+    reverse-proxy:       {t: "Reverse proxies (nginx)", pre: [load-balancers]}
+    k8s-why:             {t: "Why Kubernetes exists", pre: [docker-compose]}
+    k8s-pods:            {t: "Pods, ReplicaSets & Deployments", pre: [k8s-why]}
+    k8s-services:        {t: "Services & Ingress", pre: [k8s-pods, load-balancers]}
+    k8s-config:          {t: "ConfigMaps & Secrets", pre: [k8s-pods]}
+    k8s-probes:          {t: "Probes, requests & limits", pre: [k8s-pods]}
+    k8s-scaling:         {t: "Autoscaling (HPA)", pre: [k8s-probes]}
+    k8s-storage:         {t: "StatefulSets & persistent volumes", pre: [k8s-pods]}
+    helm:                {t: "Helm charts", pre: [k8s-config]}
+    gitops:              {t: "GitOps (Argo CD)", pre: [helm, ci-cd]}
+    deploy-strategies:   {t: "Blue-green, canary & rolling deploys", pre: [ci-cd, load-balancers]}
+    iac-why:             {t: "Infrastructure as code: why"}
+    terraform-basics:    {t: "Terraform: providers, resources, plan/apply", pre: [iac-why]}
+    terraform-state:     {t: "Terraform state & locking", pre: [terraform-basics]}
+    terraform-modules:   {t: "Terraform modules", pre: [terraform-basics]}
+    cloud-models:        {t: "Cloud basics: regions, AZs, IaaS/PaaS/SaaS"}
+    aws-iam:             {t: "AWS IAM", pre: [cloud-models]}
+    aws-vpc:             {t: "AWS VPC networking", pre: [cloud-models, ip]}
+    aws-ec2:             {t: "EC2 & auto scaling", pre: [aws-vpc]}
+    aws-s3:              {t: "S3", pre: [cloud-models]}
+    aws-rds:             {t: "RDS & Aurora", pre: [aws-vpc, pg-replication]}
+    aws-lambda:          {t: "Lambda & serverless", pre: [cloud-models]}
+    aws-containers:      {t: "ECS, Fargate & EKS", pre: [aws-vpc, containers]}
+    aws-messaging:       {t: "SQS, SNS & EventBridge", pre: [message-brokers, cloud-models]}
+    aws-edge:            {t: "CloudFront & Route 53", pre: [dns, http-caching, cloud-models]}
+    tip-aws-iam:         {t: "AWS: least-privilege IAM", kind: tip, pre: [aws-iam]}
+    tip-aws-cost:        {t: "AWS: keeping the bill sane", kind: tip, pre: [aws-ec2, aws-s3]}
+    tip-aws-reliability: {t: "AWS: multi-AZ, backups & failure", kind: tip, pre: [aws-rds, aws-ec2]}
+    observability:       {t: "Observability: logs, metrics, traces", pre: [logging]}
+    metrics:             {t: "Metrics & Prometheus", pre: [observability]}
+    tracing:             {t: "Distributed tracing (OpenTelemetry)", pre: [observability]}
+    slos-alerting:       {t: "SLOs, error budgets & alerting", pre: [metrics]}
+    incidents:           {t: "Incident response & postmortems", pre: [slos-alerting]}
+
+  sec:
+    threat-modeling:     {t: "Threat modeling (STRIDE)"}
+    owasp-top10:         {t: "OWASP Top 10 tour", pre: [http]}
+    sql-injection:       {t: "SQL injection", pre: [sql-select, owasp-top10]}
+    xss:                 {t: "Cross-site scripting", pre: [owasp-top10]}
+    csrf:                {t: "CSRF", pre: [sessions-cookies, owasp-top10]}
+    cors:                {t: "CORS, demystified", pre: [http]}
+    ssrf:                {t: "SSRF", pre: [owasp-top10]}
+    secrets-mgmt:        {t: "Secrets management", pre: [config-12factor]}
+    encryption-rest-transit: {t: "Encryption at rest & in transit", pre: [tls]}
+    least-privilege:     {t: "Least privilege everywhere", pre: [authz-models]}
+    zero-trust:          {t: "Zero trust", pre: [least-privilege, encryption-rest-transit]}
+    shift-left:          {t: "Shift-left & DevSecOps culture", pre: [ci-cd]}
+    sast-dast-sca:       {t: "SAST, DAST & dependency scanning", pre: [shift-left]}
+    supply-chain:        {t: "Supply chain security: SBOMs & signing", pre: [sast-dast-sca]}
+    container-security:  {t: "Container security", pre: [image-best-practices]}
+    k8s-security:        {t: "Kubernetes security: RBAC & network policies", pre: [k8s-config, least-privilege]}
+    audit-logging:       {t: "Audit logs & security monitoring", pre: [observability]}
+    compliance:          {t: "Compliance basics: SOC 2, GDPR", pre: [threat-modeling]}
+    tip-api-sec-auth:    {t: "API security: authentication done right", kind: tip, pre: [oauth-oidc]}
+    tip-api-sec-input:   {t: "API security: validate everything", kind: tip, pre: [sql-injection]}
+    tip-api-sec-transport: {t: "API security: TLS, HSTS & CORS", kind: tip, pre: [tls, cors]}
+    tip-api-sec-abuse:   {t: "API security: rate limits & abuse", kind: tip, pre: [rate-limiting]}
+
+  data:
+    oltp-olap:           {t: "OLTP vs OLAP", pre: [relational-model]}
+    columnar:            {t: "Columnar storage & Parquet", pre: [oltp-olap]}
+    warehouses:          {t: "Data warehouses", pre: [columnar]}
+    lakehouse:           {t: "Data lakes & lakehouses (Iceberg, Delta)", pre: [warehouses, aws-s3]}
+    etl-elt:             {t: "ETL vs ELT", pre: [warehouses]}
+    dimensional-modeling: {t: "Dimensional modeling: star schemas", pre: [normalization, warehouses]}
+    dataframes:          {t: "DataFrames: pandas & Polars", pre: [py-basics]}
+    batch-processing:    {t: "Batch processing: MapReduce to Spark", pre: [etl-elt]}
+    spark:               {t: "Spark essentials", pre: [batch-processing, dataframes]}
+    orchestration:       {t: "Orchestration with Airflow", pre: [etl-elt, py-basics]}
+    dbt:                 {t: "dbt: SQL as software", pre: [etl-elt, sql-window]}
+    stream-processing:   {t: "Stream processing", pre: [kafka]}
+    cdc:                 {t: "Change data capture (Debezium)", pre: [pg-replication, kafka]}
+    data-quality:        {t: "Data quality & data contracts", pre: [dbt]}
+
+  arch:
+    quality-attributes:  {t: "Architecture is trade-offs: quality attributes"}
+    adrs:                {t: "Architecture decision records", pre: [quality-attributes]}
+    c4:                  {t: "Drawing architecture: the C4 model", pre: [quality-attributes]}
+    arch-styles:         {t: "Layered, hexagonal & clean architecture", pre: [dependency-injection]}
+    scalability:         {t: "Vertical vs horizontal scaling", pre: [load-balancers]}
+    stateless:           {t: "Stateless services", pre: [scalability]}
+    latency-numbers:     {t: "Latency numbers every engineer should know", pre: [memory-hierarchy, tcp-udp]}
+    back-of-envelope:    {t: "Back-of-the-envelope estimation", pre: [latency-numbers]}
+    read-replicas:       {t: "Replication patterns & read replicas", pre: [pg-replication]}
+    consistent-hashing:  {t: "Consistent hashing", pre: [hash-functions]}
+    sharding:            {t: "Sharding", pre: [read-replicas, consistent-hashing]}
+    cap-pacelc:          {t: "CAP & PACELC", pre: [read-replicas]}
+    consistency-models:  {t: "Consistency models: strong to eventual", pre: [cap-pacelc]}
+    consensus:           {t: "Consensus & Raft", pre: [consistency-models]}
+    cdn:                 {t: "CDNs", pre: [http-caching]}
+    resilience:          {t: "Timeouts, circuit breakers & bulkheads", pre: [retries-backoff]}
+    monolith-micro:      {t: "Monolith vs microservices", kind: compare, pre: [stateless]}
+    modular-monolith:    {t: "The modular monolith", pre: [monolith-micro]}
+    ddd:                 {t: "Domain-driven design & bounded contexts", pre: [modular-monolith]}
+    api-gateway:         {t: "API gateways & BFFs", pre: [monolith-micro]}
+    service-mesh:        {t: "Service meshes", pre: [api-gateway, k8s-services]}
+    event-driven:        {t: "Event-driven architecture", pre: [message-brokers]}
+    cqrs-es:             {t: "CQRS & event sourcing", pre: [event-driven]}
+    sagas:               {t: "Distributed transactions & sagas", pre: [transactions, event-driven]}
+    outbox:              {t: "The outbox pattern", pre: [sagas]}
+    sd-framework:        {t: "System design interviews: the framework", pre: [back-of-envelope, scalability]}
+    sd-url-shortener:    {t: "Design: URL shortener", pre: [sd-framework, caching-basics]}
+    sd-rate-limiter:     {t: "Design: rate limiter", pre: [sd-framework, rate-limiting]}
+    sd-news-feed:        {t: "Design: news feed", pre: [sd-url-shortener, message-brokers]}
+    sd-chat:             {t: "Design: chat system", pre: [sd-url-shortener, realtime-backend]}
+    sd-notifications:    {t: "Design: notification system", pre: [sd-framework, message-brokers]}
+    sd-video-feed:       {t: "Design: a TikTok-style video feed", pre: [sd-news-feed, cdn]}
+
+  ai:
+    llm-basics:          {t: "How LLMs work: tokens & next-token prediction"}
+    embeddings:          {t: "Embeddings", pre: [llm-basics]}
+    prompt-engineering:  {t: "Prompt engineering", pre: [llm-basics]}
+    context-engineering: {t: "Context engineering", pre: [prompt-engineering]}
+    structured-output:   {t: "Structured output", pre: [prompt-engineering]}
+    tool-use:            {t: "Tool use / function calling", pre: [structured-output]}
+    vector-search:       {t: "Vector search: HNSW & pgvector", pre: [embeddings, pg-extensions, graphs]}
+    rag:                 {t: "Retrieval-augmented generation", pre: [vector-search, context-engineering]}
+    agents-loop:         {t: "Agents: the loop", pre: [tool-use]}
+    multi-agent:         {t: "Multi-agent systems", pre: [agents-loop]}
+    mcp:                 {t: "Model Context Protocol", pre: [tool-use]}
+    evals:               {t: "Evals: testing LLM apps", pre: [prompt-engineering]}
+    llm-cost-latency:    {t: "LLM cost & latency: caching, model choice", pre: [llm-basics]}
+    prompt-injection:    {t: "Prompt injection & guardrails", pre: [agents-loop, owasp-top10]}
+    claude-code:         {t: "Claude Code: CLAUDE.md, skills, hooks, subagents", pre: [agents-loop]}
+    fde-role:            {t: "What a forward deployed engineer does"}
+    fde-discovery:       {t: "FDE: scoping the customer's real problem", pre: [fde-role]}
+    fde-integrations:    {t: "FDE: integrating with customer systems", pre: [fde-role, api-resources, oauth-oidc]}
+    fde-prototype-prod:  {t: "FDE: prototype to production", pre: [fde-integrations, evals]}
+    fde-demos:           {t: "FDE: demos & stakeholders", pre: [fde-discovery]}
+
+  fe:
+    browser-rendering:   {t: "How browsers render a page", pre: [http]}
+    react-state:         {t: "React: components & state", pre: [js-closures]}
+    react-hooks:         {t: "React hooks", pre: [react-state]}
+    react-rendering:     {t: "React re-renders & reconciliation", pre: [react-hooks]}
+    nextjs-rendering:    {t: "Next.js rendering: SSR, SSG, RSC", pre: [react-rendering, http-caching]}
+    web-vitals:          {t: "Core Web Vitals", pre: [browser-rendering]}
+    tip-fe-perf:         {t: "Frontend perf: ship less, load smarter", kind: tip, pre: [web-vitals]}

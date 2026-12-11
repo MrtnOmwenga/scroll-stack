@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Study room</title>
+<link rel="stylesheet" href="study.css">
+</head>
+<body>
+<header>
+  <div class="brand">Study room</div>
+  <div id="progress" class="progress hidden"><div class="bar"><div id="bar-fill"></div></div><span id="progress-text"></span></div>
+</header>
+
+<main>
+  <!-- start -->
+  <section id="home" class="screen hidden">
+    <h1>Placement quiz</h1>
+    <p class="lead">One sitting, around 80–120 questions across all your tracks. It adapts as you go: get something right and it jumps ahead, miss one and it steps back to the basics.</p>
+    <ul class="rules">
+      <li>After each answer, say how sure you were. A lucky guess counts as "shaky", not "known", so be honest.</li>
+      <li>You'll see the right answer and a one-line why after each question.</li>
+      <li>Keyboard: <kbd>1</kbd>–<kbd>4</kbd> to pick, then <kbd>S</kbd> sure · <kbd>T</kbd> think so · <kbd>G</kbd> guessed, <kbd>Enter</kbd> for next.</li>
+      <li>You can stop any time and come back; progress is saved after every answer.</li>
+    </ul>
+    <button id="start" class="primary">Start</button>
+  </section>
+
+  <!-- question -->
+  <section id="quiz" class="screen hidden">
+    <div class="meta"><span id="q-track"></span><span id="q-concept"></span></div>
+    <h2 id="q-text"></h2>
+    <ol id="q-choices" class="choices"></ol>
+    <div id="confidence" class="confidence hidden">
+      <span>How sure were you?</span>
+      <button data-c="sure"><kbd>S</kbd> Sure</button>
+      <button data-c="think"><kbd>T</kbd> Think so</button>
+      <button data-c="guess"><kbd>G</kbd> Guessed</button>
+    </div>
+    <div id="feedback" class="feedback hidden">
+      <div id="fb-verdict"></div>
+      <p id="fb-why"></p>
+      <button id="next" class="primary">Next <kbd>Enter</kbd></button>
+    </div>
+    <button id="finish-early" class="link">Finish now and see results</button>
+  </section>
+
+  <!-- results -->
+  <section id="results" class="screen hidden">
+    <h1>Your map</h1>
+    <p id="calibration" class="lead"></p>
+    <div class="legend">
+      <span class="lv known">known</span><span class="lv likely_known">likely known</span>
+      <span class="lv shaky">shaky</span><span class="lv likely_unknown">likely new</span>
+      <span class="lv unknown">new</span><span class="lv untested">untested</span>
+    </div>
+    <div id="tracks"></div>
+    <h2>Let's talk it through</h2>
+    <div id="chat" class="chat"></div>
+    <form id="chat-form" class="chat-form">
+      <textarea id="chat-input" rows="2" placeholder="Reply… (Enter to send, Shift+Enter for a new line)"></textarea>
+      <button class="primary">Send</button>
+    </form>
+  </section>
+</main>
+<script src="study.js"></script>
+</body>
+</html>
