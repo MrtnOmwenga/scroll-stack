@@ -1,0 +1,43 @@
+{
+  "conceptTitle": "Pattern: two pointers",
+  "videoType": "pattern",
+  "persona": { "id": "dex", "name": "Dex", "handle": "@dex.algo", "color": "#39FF88", "style": "hype-playful", "signature": "pattern unlocked" },
+  "music": null,
+  "script": {
+    "title": "Two pointers: the O(1) space glow-up",
+    "takeaway": "Sorted input + pair question = two pointers from both ends.",
+    "scenes": [
+      { "kind": "hook", "narration": "", "heading": "Stop using a hash map for this.", "lines": ["There's an O(1) space trick."], "code": null, "array": null, "diagram": null, "compare": null, "fact": null },
+      { "kind": "text", "narration": "", "heading": "When to reach for it", "lines": ["Input is sorted", "You're looking for a pair", "Extra memory is not allowed"], "code": null, "array": null, "diagram": null, "compare": null, "fact": null },
+      { "kind": "array", "narration": "", "heading": "Find two numbers that sum to 9", "lines": [], "code": null, "diagram": null, "compare": null, "fact": null,
+        "array": { "values": ["1","2","4","5","7","11"], "steps": [
+          { "pointers": [{"name":"L","index":0},{"name":"R","index":5}], "highlight": [0,5], "note": "1 + 11 = 12. Too big: move R left." },
+          { "pointers": [{"name":"L","index":0},{"name":"R","index":4}], "highlight": [0,4], "note": "1 + 7 = 8. Too small: move L right." },
+          { "pointers": [{"name":"L","index":1},{"name":"R","index":4}], "highlight": [1,4], "note": "2 + 7 = 9. Found it!" } ] } },
+      { "kind": "code", "narration": "", "heading": "The template", "lines": [], "array": null, "diagram": null, "compare": null, "fact": null,
+        "code": { "language": "python", "source": "def two_sum(nums, target):\n    l, r = 0, len(nums) - 1\n    while l < r:\n        s = nums[l] + nums[r]\n        if s == target:\n            return l, r\n        if s < target:\n            l += 1\n        else:\n            r -= 1", "steps": [
+          { "lines": [2], "note": "Start at both ends." },
+          { "lines": [4,5,6], "note": "Check the pair." },
+          { "lines": [7,8,9,10], "note": "Move the pointer that fixes the sum." } ] } },
+      { "kind": "diagram", "narration": "", "heading": "Why it works", "lines": [], "code": null, "array": null, "compare": null, "fact": null,
+        "diagram": { "nodes": [{"id":"s","label":"sum vs target"},{"id":"big","label":"too big"},{"id":"small","label":"too small"},{"id":"r","label":"R moves left"},{"id":"l","label":"L moves right"}],
+          "edges": [{"from":"s","to":"big","label":""},{"from":"s","to":"small","label":""},{"from":"big","to":"r","label":"shrink"},{"from":"small","to":"l","label":"grow"}],
+          "steps": [{"highlight":["s"],"note":"Each step rules out one value forever."},{"highlight":["s","big","r"],"note":"Too big? Nothing pairs with R anymore."},{"highlight":["s","small","l"],"note":"Too small? Nothing pairs with L."}] } },
+      { "kind": "compare", "narration": "", "heading": "Hash map vs two pointers", "lines": [], "code": null, "array": null, "diagram": null, "fact": null,
+        "compare": { "left": {"title":"Hash map","points":["Works unsorted","O(n) time","O(n) memory"]}, "right": {"title":"Two pointers","points":["Needs sorted input","O(n) time","O(1) memory"]} } },
+      { "kind": "fact", "narration": "", "heading": "In the NeetCode 150", "lines": [], "code": null, "array": null, "diagram": null, "compare": null,
+        "fact": { "value": "5+", "caption": "problems are two pointers in disguise" } },
+      { "kind": "outro", "narration": "", "heading": "Pattern unlocked", "lines": [], "code": null, "array": null, "diagram": null, "compare": null, "fact": null }
+    ]
+  },
+  "audio": [
+    { "src": "", "duration": 3, "words": [{"text":"Stop","start":0.1,"end":0.4},{"text":"using","start":0.4,"end":0.7},{"text":"a","start":0.7,"end":0.8},{"text":"hash","start":0.8,"end":1.1},{"text":"map.","start":1.1,"end":1.5}] },
+    { "src": "", "duration": 5, "words": [] },
+    { "src": "", "duration": 9, "words": [] },
+    { "src": "", "duration": 9, "words": [] },
+    { "src": "", "duration": 8, "words": [] },
+    { "src": "", "duration": 6, "words": [] },
+    { "src": "", "duration": 4, "words": [] },
+    { "src": "", "duration": 4, "words": [] }
+  ]
+}

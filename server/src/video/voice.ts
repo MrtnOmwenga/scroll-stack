@@ -1,0 +1,55 @@
+// Text-to-speech with word timings. ElevenLabs for now; the interface allows another provider later.
+import { writeFileSync } from "node:fs";
+import { sql } from "../db/index.ts";
+
+export type Word = { text: string; start: number; end: number };
+export type Voiced = { file: string; duration: number; words: Word[] };
+
+const MODEL = "eleven_v4";
+// Starter plan: ~$5 for 40k characters. Used only for the spend ledger.
+const USD_PER_CHAR = 5 / 40000;
+
+export async function voiceQuota() {
+  const r = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": key() } });
+  if (!r.ok) throw new Error(`ElevenLabs subscription check failed: ${r.status}`);
+  const d = await r.json();
+  return { used: d.character_count as number, limit: d.character_limit as number, tier: d.tier as string };
+}
+
+const key = () => {
+  const k = process.env.ELEVENLABS_API_KEY;
+  if (!k) throw new Error("ELEVENLABS_API_KEY is not set");
+  return k;
+};
+
+export async function speak(text: string, voiceId: string, outFile: string, purpose: string): Promise<Voiced> {
+  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}/with-timestamps?output_format=mp3_44100_128`, {
+    method: "POST",
+    headers: { "xi-api-key": key(), "content-type": "application/json" },
+    body: JSON.stringify({ text, model_id: MODEL }),
+  });
+  if (!r.ok) throw new Error(`ElevenLabs TTS failed: ${r.status} ${(await r.text()).slice(0, 300)}`);
+  const d = await r.json();
+  writeFileSync(outFile, Buffer.from(d.audio_base64, "base64"));
+  await sql`INSERT INTO budget_ledger (provider, purpose, cost_usd, meta)
+    VALUES ('elevenlabs', ${purpose}, ${text.length * USD_PER_CHAR}, ${sql.json({ chars: text.length })})`;
+  const a = d.alignment as { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] };
+  return { file: outFile, duration: a.character_end_times_seconds.at(-1) ?? 0, words: toWords(a) };
+}
+
+function toWords(a: { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] }): Word[] {
+  const words: Word[] = [];
+  let cur: Word | null = null;
+  a.characters.forEach((ch, i) => {
+    if (/\s/.test(ch)) {
+      if (cur) words.push(cur);
+      cur = null;
+      return;
+    }
+    if (!cur) cur = { text: "", start: a.character_start_times_seconds[i], end: 0 };
+    cur.text += ch;
+    cur.end = a.character_end_times_seconds[i];
+  });
+  if (cur) words.push(cur);
+  return words;
+}

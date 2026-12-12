@@ -82,3 +82,28 @@ export async function json<T extends z.ZodType>(o: Common & { schema: T }): Prom
   if (r.parsed_output == null) throw new Error("Claude returned output that did not match the schema");
   return r.parsed_output as z.infer<T>;
 }
+
+/**
+ * JSON for schemas too large for structured outputs: the shape is described in the prompt,
+ * the reply is validated locally, and validation errors are sent back once for a fix.
+ */
+export async function looseJson<T extends z.ZodType>(o: Common & { schema: T; attempts?: number }): Promise<z.infer<T>> {
+  const messages = [...o.messages];
+  const attempts = o.attempts ?? 2;
+  for (let i = 0; i < attempts; i++) {
+    const raw = await text({ ...o, messages });
+    const body = raw.match(/```(?:json)?\s*([\s\S]*?)```/)?.[1] ?? raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1);
+    let parsed: unknown;
+    let problem: string;
+    try {
+      parsed = JSON.parse(body);
+      const r = o.schema.safeParse(parsed);
+      if (r.success) return r.data;
+      problem = r.error.issues.slice(0, 15).map((x) => `${x.path.join(".")}: ${x.message}`).join("\n");
+    } catch (e) {
+      problem = `Invalid JSON: ${String(e)}`;
+    }
+    messages.push({ role: "assistant", content: raw }, { role: "user", content: `That JSON doesn't match the required shape:\n${problem}\n\nReply with the corrected, complete JSON only.` });
+  }
+  throw new Error("Claude's JSON failed validation twice");
+}
