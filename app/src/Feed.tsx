@@ -1,0 +1,75 @@
+import { useCallback, useRef, useState } from "react";
+import { FlatList, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+
+type ViewToken = { index?: number | null; isViewable: boolean };
+import { VideoCard } from "./VideoCard";
+import { QuizCard } from "./QuizCard";
+import type { FeedItem, VideoItem } from "./types";
+
+type Props = {
+  items: FeedItem[];
+  startIndex?: number;
+  bottomInset: number;
+  visible: boolean;
+  onOpenComments: (v: VideoItem) => void;
+  onOpenPersona: (id: string) => void;
+  onChange: (v: VideoItem) => void;
+  onNearEnd?: () => void;
+  empty?: React.ReactNode;
+};
+
+export function Feed({ items, startIndex = 0, bottomInset, visible, onOpenComments, onOpenPersona, onChange, onNearEnd, empty }: Props) {
+  const { height } = useWindowDimensions();
+  const [active, setActive] = useState(startIndex);
+  const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
+    const first = viewableItems.find((v) => v.isViewable);
+    if (first?.index != null) setActive(first.index);
+  }).current;
+
+  const render = useCallback(
+    ({ item, index }: { item: FeedItem; index: number }) =>
+      item.kind === "quiz" ? (
+        <QuizCard item={item} height={height} />
+      ) : (
+        <VideoCard
+          item={item}
+          active={visible && index === active}
+          height={height}
+          bottomInset={bottomInset}
+          onOpenComments={onOpenComments}
+          onOpenPersona={onOpenPersona}
+          onChange={onChange}
+        />
+      ),
+    [active, visible, height, bottomInset, onOpenComments, onOpenPersona, onChange],
+  );
+
+  if (!items.length) return <View style={[styles.empty, { height }]}>{empty ?? <Text style={styles.emptyText}>Nothing here yet.</Text>}</View>;
+
+  return (
+    <FlatList
+      data={items}
+      keyExtractor={(it) => `${it.kind}-${it.id}`}
+      renderItem={render}
+      pagingEnabled
+      decelerationRate="fast"
+      snapToInterval={height}
+      showsVerticalScrollIndicator={false}
+      initialScrollIndex={startIndex}
+      getItemLayout={(_, i) => ({ length: height, offset: height * i, index: i })}
+      onViewableItemsChanged={onViewable}
+      viewabilityConfig={{ itemVisiblePercentThreshold: 80 }}
+      windowSize={3}
+      initialNumToRender={2}
+      maxToRenderPerBatch={2}
+      removeClippedSubviews
+      onEndReached={onNearEnd}
+      onEndReachedThreshold={2}
+    />
+  );
+}
+
+const styles = StyleSheet.create({
+  empty: { backgroundColor: "#0b0d14", alignItems: "center", justifyContent: "center", padding: 30 },
+  emptyText: { color: "#9aa1b5", textAlign: "center", lineHeight: 22 },
+});

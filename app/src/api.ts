@@ -1,0 +1,31 @@
+import { SERVER } from "./config";
+import type { Comment, FeedItem, Notification, Persona, VideoItem } from "./types";
+
+async function call<T>(path: string, body?: unknown): Promise<T> {
+  const r = await fetch(SERVER + path, {
+    method: body === undefined ? "GET" : "POST",
+    headers: { "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  return r.json();
+}
+
+export const mediaUrl = (path: string) => SERVER + path;
+
+export const api = {
+  feed: () => call<{ items: FeedItem[]; freshCount: number }>("/api/feed"),
+  video: (id: number) => call<VideoItem>(`/api/videos/${id}`),
+  watch: (id: number, watchedMs: number, durationMs: number, completed: boolean) =>
+    call(`/api/videos/${id}/watch`, { watchedMs, durationMs, completed }),
+  react: (id: number, r: { liked?: boolean; saved?: boolean }) => call<{ liked: boolean; saved: boolean }>(`/api/videos/${id}/react`, r),
+  comments: (id: number) => call<Comment[]>(`/api/videos/${id}/comments`),
+  comment: (id: number, body: string, clientId: string, parentId?: number) =>
+    call<Comment>(`/api/videos/${id}/comments`, { body, clientId, parentId }),
+  notifications: () => call<{ items: Notification[]; unread: number }>("/api/notifications"),
+  read: (id: number) => call(`/api/notifications/${id}/read`, {}),
+  answer: (id: number, chosen: number) => call<{ correct: boolean; answer: number; why: string }>(`/api/quiz/${id}/answer`, { chosen }),
+  personas: () => call<(Persona & { tagline: string; videos: number })[]>("/api/personas"),
+  persona: (id: string) =>
+    call<{ id: string; name: string; handle: string; tagline: string; color: string; avatar: string; topics: string[]; videos: (VideoItem & { watched: boolean })[] }>(`/api/personas/${id}`),
+};
