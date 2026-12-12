@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concept map</title>
+<link rel="stylesheet" href="study.css">
+<style>
+  body { overflow: hidden; }
+  header nav { display: flex; gap: 18px; align-items: center; }
+  header nav a { color: var(--muted); text-decoration: none; font-size: 14px; }
+  header nav a.on { color: var(--text); }
+  .tools { display: flex; gap: 10px; align-items: center; }
+  .tools input { font: inherit; font-size: 14px; background: var(--panel); color: var(--text); border: 1px solid #2c3347; border-radius: 8px; padding: 6px 10px; width: 220px; }
+  .tools button { padding: 5px 11px; font-size: 14px; }
+  #wrap { position: absolute; top: 57px; left: 0; right: 0; bottom: 0; overflow: auto; cursor: grab; }
+  #wrap.drag { cursor: grabbing; }
+  svg text { font: 12px system-ui, sans-serif; fill: var(--text); pointer-events: none; }
+  .band rect { fill: #11141d; }
+  .band:nth-child(odd) rect { fill: #0e1119; }
+  .band text { font-weight: 700; font-size: 13px; fill: var(--muted); paint-order: stroke; stroke: #0c0e14; stroke-width: 4px; }
+  .edge { fill: none; stroke: #2a3146; stroke-width: 1; }
+  .edge.cross { stroke-dasharray: 3 3; }
+  .node rect { stroke-width: 1.5; rx: 7; cursor: pointer; }
+  .node .dot { pointer-events: none; }
+  .dim .node:not(.hot) { opacity: .18; }
+  .dim .edge:not(.hot) { opacity: .08; }
+  .edge.hot { stroke: var(--accent); stroke-width: 1.8; opacity: 1; }
+  .node.sel rect { stroke: #fff; stroke-width: 2.5; }
+  .node.found rect { stroke: var(--accent); stroke-width: 3; }
+  #panel { position: absolute; top: 70px; right: 14px; width: 330px; max-height: calc(100vh - 90px); overflow: auto; background: var(--panel); border: 1px solid #262d40; border-radius: 12px; padding: 16px 18px; box-shadow: 0 10px 40px #0008; }
+  #panel h3 { margin: 4px 0 8px; font-size: 18px; }
+  #panel .sub { color: var(--muted); font-size: 13px; }
+  #panel h4 { margin: 14px 0 6px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  #panel ul { margin: 0; padding-left: 18px; font-size: 14px; }
+  #panel li a { color: var(--text); cursor: pointer; }
+  #panel .close { position: absolute; top: 8px; right: 10px; background: none; border: none; color: var(--muted); font-size: 18px; }
+  .legend-mini { position: absolute; left: 14px; bottom: 14px; display: flex; gap: 6px; background: #0c0e14cc; padding: 8px; border-radius: 10px; }
+</style>
+</head>
+<body>
+<header>
+  <nav><span class="brand">Study room</span><a href="/study/">Sessions</a><a href="/study/map.html" class="on">Map</a></nav>
+  <div class="tools">
+    <span id="summary" class="sub" style="color:var(--muted);font-size:13px"></span>
+    <input id="search" placeholder="Find a concept…" autocomplete="off">
+    <button id="zoom-out" title="Zoom out">−</button><button id="zoom-in" title="Zoom in">+</button>
+  </div>
+</header>
+<div id="wrap"><svg id="svg"></svg></div>
+<div id="panel" class="hidden"></div>
+<div class="legend-mini">
+  <span class="lv known">known</span><span class="lv likely_known">likely known</span><span class="lv shaky">shaky</span>
+  <span class="lv likely_unknown">likely new</span><span class="lv unknown">new</span><span class="lv untested">not tested</span>
+</div>
+<script src="map.js"></script>
+</body>
+</html>
