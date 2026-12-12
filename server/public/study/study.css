@@ -58,3 +58,8 @@ button.link { background: none; border: none; color: var(--muted); padding: 0; m
 .msg.typing { color: var(--muted); font-style: italic; }
 .chat-form { display: flex; gap: 10px; }
 .chat-form textarea { flex: 1; font: inherit; background: var(--panel); color: var(--text); border: 1px solid #2c3347; border-radius: 10px; padding: 10px 12px; resize: vertical; }
+.week-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin: 16px 0 20px; }
+.week-stats div { background: var(--panel); border-radius: 10px; padding: 12px 14px; }
+.week-stats b { display: block; font-size: 24px; }
+.week-stats span { color: var(--muted); font-size: 13px; }
+.concept-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 24px; }

@@ -6,3 +6,4 @@ media/
 studio/out/
 app/.expo/
 app/android/
+.playwright-mcp/

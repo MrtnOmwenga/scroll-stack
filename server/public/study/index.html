@@ -26,6 +26,20 @@
     <button id="start" class="primary">Start</button>
   </section>
 
+  <!-- weekly -->
+  <section id="weekly-home" class="screen hidden">
+    <h1>Weekly session</h1>
+    <p id="week-line" class="lead"></p>
+    <ul class="rules">
+      <li>A short test on what this week's videos covered, plus anything you saved or missed on a quiz card.</li>
+      <li>Same keys as the placement quiz: <kbd>1</kbd>–<kbd>4</kbd>, then <kbd>S</kbd>/<kbd>T</kbd>/<kbd>G</kbd>, <kbd>Enter</kbd>.</li>
+      <li>Then a chat to work through the misses.</li>
+    </ul>
+    <button id="weekly-start" class="primary">Start</button>
+    <p id="weekly-note" class="lead"></p>
+    <button id="view-placement" class="link">See your placement map</button>
+  </section>
+
   <!-- question -->
   <section id="quiz" class="screen hidden">
     <div class="meta"><span id="q-track"></span><span id="q-concept"></span></div>
@@ -47,14 +61,16 @@
 
   <!-- results -->
   <section id="results" class="screen hidden">
-    <h1>Your map</h1>
+    <h1 id="results-title">Your map</h1>
+    <div id="week-stats" class="week-stats hidden"></div>
     <p id="calibration" class="lead"></p>
-    <div class="legend">
+    <div id="legend" class="legend">
       <span class="lv known">known</span><span class="lv likely_known">likely known</span>
       <span class="lv shaky">shaky</span><span class="lv likely_unknown">likely new</span>
       <span class="lv unknown">new</span><span class="lv untested">untested</span>
     </div>
     <div id="tracks"></div>
+    <button id="back-weekly" class="link hidden">Back to the weekly session</button>
     <h2>Let's talk it through</h2>
     <div id="chat" class="chat"></div>
     <form id="chat-form" class="chat-form">

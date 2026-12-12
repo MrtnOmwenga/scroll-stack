@@ -1,13 +1,16 @@
 const $ = (s) => document.querySelector(s);
 const api = async (path, opts = {}) => {
-  const r = await fetch(path, { headers: { "content-type": "application/json" }, ...opts, body: opts.body && JSON.stringify(opts.body) });
+  // only send a JSON content-type with a body: Fastify rejects an empty JSON body
+  const r = await fetch(path, opts.body ? { ...opts, headers: { "content-type": "application/json" }, body: JSON.stringify(opts.body) } : opts);
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
   return r.json();
 };
 const show = (id) => document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("hidden", s.id !== id));
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
+let mode = "placement"; // placement | weekly
 let sessionId = null;
+const base = () => `/api/${mode}/${sessionId}`;
 let max = 120;
 let q = null;          // current question
 let picked = null;     // original choice index
@@ -15,20 +18,53 @@ let stage = "pick";    // pick | confidence | feedback
 let shownAt = 0;
 
 async function boot() {
-  const st = await api("/api/placement");
+  const [st, wk] = await Promise.all([api("/api/placement"), api("/api/weekly")]);
   max = st.max;
-  if (st.session?.finished_at) { sessionId = st.session.id; return results(); }
-  if (st.session) { sessionId = st.session.id; $("#start").textContent = `Resume (${st.session.answered} answered)`; }
-  show("home");
+  if (!st.session?.finished_at) {
+    if (st.session) { sessionId = st.session.id; $("#start").textContent = `Resume (${st.session.answered} answered)`; }
+    return show("home");
+  }
+  // placement done: the study room is now the weekly session
+  weeklyHome(st.session.id, wk);
+}
+
+function weekLine(w) {
+  if (!w.watched) return "No videos watched in the last 7 days yet.";
+  return `This week: ${w.watched} videos over ${w.days} day${w.days === 1 ? "" : "s"} (about ${w.minutes} min), ${w.liked} liked, ${w.saved} saved` +
+    (w.feedQuiz.answered ? `, quiz cards ${w.feedQuiz.correct}/${w.feedQuiz.answered}.` : ".");
+}
+
+function weeklyHome(placementId, wk) {
+  $("#week-line").textContent = weekLine(wk.week);
+  const s = wk.session;
+  const btn = $("#weekly-start");
+  btn.classList.remove("hidden");
+  $("#weekly-note").textContent = "";
+  if (s && !s.finished_at) btn.textContent = `Resume (${s.answered} of ${s.total} answered)`;
+  else if (s && !wk.due) {
+    btn.textContent = "Start another one anyway";
+    $("#weekly-note").innerHTML = `Last session finished ${new Date(s.finished_at).toLocaleDateString(undefined, { weekday: "long" })}. <a href="#" id="last-results">See its results and chat</a>`;
+    $("#last-results").onclick = (e) => { e.preventDefault(); mode = "weekly"; sessionId = s.id; results(); };
+  } else btn.textContent = "Start";
+  btn.onclick = async () => {
+    mode = "weekly";
+    btn.disabled = true; btn.textContent = "Building your test…";
+    try { sessionId = (await api("/api/weekly/start", { method: "POST" })).id; next(); }
+    catch (e) { $("#weekly-note").textContent = e.message.replace(/^\d+ /, "").replace(/^\{"error":"(.*)"\}$/, "$1"); btn.disabled = false; btn.textContent = "Start"; }
+  };
+  $("#view-placement").onclick = () => { mode = "placement"; sessionId = placementId; results(); $("#back-weekly").classList.remove("hidden"); };
+  $("#back-weekly").onclick = () => { $("#back-weekly").classList.add("hidden"); boot(); };
+  show("weekly-home");
 }
 
 $("#start").onclick = async () => {
+  mode = "placement";
   sessionId = (await api("/api/placement/start", { method: "POST" })).id;
   next();
 };
 
 async function next() {
-  const r = await api(`/api/placement/${sessionId}/next`);
+  const r = await api(`${base()}/next`);
   if (r.done) return finish();
   q = r.question; picked = null; stage = "pick"; shownAt = Date.now();
   $("#progress").classList.remove("hidden");
@@ -57,7 +93,7 @@ function pick(i) {
 async function confidence(c) {
   if (stage !== "confidence") return;
   stage = "feedback";
-  const r = await api(`/api/placement/${sessionId}/answer`, {
+  const r = await api(`${base()}/answer`, {
     method: "POST",
     body: { questionId: q.id, chosen: picked, confidence: c, ms: Date.now() - shownAt },
   });
@@ -79,7 +115,10 @@ async function confidence(c) {
 }
 document.querySelectorAll("#confidence button").forEach((b) => (b.onclick = () => confidence(b.dataset.c)));
 $("#next").onclick = () => next();
-$("#finish-early").onclick = () => { if (confirm("Finish now? Unanswered areas will be estimated from the concept graph.")) finish(); };
+$("#finish-early").onclick = () => {
+  const msg = mode === "weekly" ? "Finish now and go to the chat?" : "Finish now? Unanswered areas will be estimated from the concept graph.";
+  if (confirm(msg)) finish();
+};
 
 document.addEventListener("keydown", (e) => {
   if ($("#quiz").classList.contains("hidden") || e.target.tagName === "TEXTAREA") return;
@@ -95,7 +134,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 async function finish() {
-  await api(`/api/placement/${sessionId}/finish`, { method: "POST" });
+  await api(`${base()}/finish`, { method: "POST" });
   results();
 }
 
@@ -104,12 +143,25 @@ const COLORS = { known: "var(--known)", likely_known: "var(--likely_known)", sha
 
 async function results() {
   $("#progress").classList.add("hidden");
-  const r = await api(`/api/placement/${sessionId}/results`);
+  const r = await api(`${base()}/results`);
   const c = r.calibration;
   let line = `${c.correct} of ${c.answered} right.`;
   if (c.sureAnswers) line += ` When you were sure, you were right ${c.sureCorrect} of ${c.sureAnswers} times.`;
   if (c.unsureTotal) line += ` When you weren't sure, you were still right ${c.unsureCorrect} of ${c.unsureTotal}${c.unsureCorrect / c.unsureTotal > 0.6 ? ": you know more than you give yourself credit for" : ""}.`;
   $("#calibration").textContent = line;
+  const weekly = mode === "weekly";
+  $("#results-title").textContent = weekly ? "This week" : "Your map";
+  $("#week-stats").classList.toggle("hidden", !weekly);
+  $("#legend").classList.toggle("hidden", weekly);
+  if (weekly) {
+    const w = r.week;
+    const tile = (n, label) => `<div><b>${n}</b><span>${label}</span></div>`;
+    $("#week-stats").innerHTML = tile(w.watched, "videos watched") + tile(w.days, "days active") + tile(`${w.minutes}m`, "watch time") +
+      tile(w.liked, "got it") + tile(w.saved, "saved") + tile(w.feedQuiz.answered ? `${w.feedQuiz.correct}/${w.feedQuiz.answered}` : "–", "quiz cards");
+    $("#tracks").innerHTML = `<div class="concept-list">${r.concepts.map((x) => `<span class="lv ${x.level}" title="${esc(x.track)}">${esc(x.title)}</span>`).join("")}</div>`;
+    show("results");
+    return loadChat();
+  }
   $("#tracks").innerHTML = r.tracks.map((t) => {
     const total = t.concepts.length;
     const bar = ORDER.map((l) => t.counts[l] ? `<div style="width:${(100 * t.counts[l]) / total}%;background:${COLORS[l]}" title="${l}: ${t.counts[l]}"></div>` : "").join("");
@@ -123,7 +175,7 @@ async function results() {
 
 // --- chat ---
 const md = (s) => {
-  const lines = esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>").split("\n");
+  const lines = esc(s).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>").replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<i>$2</i>").split("\n");
   let html = "", list = false;
   for (const l of lines) {
     const m = l.match(/^\s*[-*] (.*)/) || l.match(/^\s*\d+\. (.*)/);
@@ -143,7 +195,7 @@ const addMsg = (role, content) => {
 };
 async function loadChat() {
   $("#chat").innerHTML = "";
-  const msgs = await api(`/api/placement/${sessionId}/chat`);
+  const msgs = await api(`${base()}/chat`);
   msgs.forEach((m) => addMsg(m.role, m.content));
   if (!msgs.length) send("");
 }
@@ -151,7 +203,7 @@ async function send(text) {
   if (text) addMsg("user", text);
   const t = addMsg("assistant typing", "thinking…");
   try {
-    const r = await api(`/api/placement/${sessionId}/chat`, { method: "POST", body: { message: text } });
+    const r = await api(`${base()}/chat`, { method: "POST", body: { message: text } });
     t.remove(); addMsg("assistant", r.reply);
   } catch (e) { t.textContent = "Couldn't reach Claude: " + e.message; }
 }

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { sql } from "../db/index.ts";
 import { evaluate, finalLevels, loadGraph, MAX_QUESTIONS, nextQuestion, shuffled } from "../quiz/engine.ts";
-import { text } from "../llm.ts";
+import { chatHistory, chatTurn } from "../chat.ts";
 
 type Ans = { question_id: number; correct: boolean; confidence: string };
 const answersOf = (sessionId: number) =>
@@ -108,20 +108,10 @@ export async function placementRoutes(app: FastifyInstance) {
   });
 
   // Post-quiz chat: probes the shaky areas. An empty message asks Claude to open the conversation.
-  app.get<{ Params: { id: string } }>("/api/placement/:id/chat", async (req) => {
-    return sql`SELECT role, content, created_at FROM chat_messages WHERE session_id = ${Number(req.params.id)} ORDER BY id`;
-  });
+  app.get<{ Params: { id: string } }>("/api/placement/:id/chat", async (req) => chatHistory(Number(req.params.id)));
 
   app.post<{ Params: { id: string }; Body: { message?: string } }>("/api/placement/:id/chat", async (req) => {
     const id = Number(req.params.id);
-    const msg = (req.body?.message ?? "").trim();
-    if (!msg) {
-      // re-opening an existing chat: don't call Claude again, just return the last reply
-      const [last] = await sql`SELECT content FROM chat_messages WHERE session_id = ${id} AND role = 'assistant' ORDER BY id DESC LIMIT 1`;
-      if (last) return { reply: last.content };
-    } else await sql`INSERT INTO chat_messages (session_id, role, content) VALUES (${id}, 'user', ${msg})`;
-    const history = await sql<{ role: "user" | "assistant"; content: string }[]>`
-      SELECT role, content FROM chat_messages WHERE session_id = ${id} ORDER BY id`;
     const answers = await sql`
       SELECT c.title, t.name AS track, q.question, q.choices->>q.answer AS right_answer,
              q.choices->>a.chosen AS my_answer, a.correct, a.confidence
@@ -147,13 +137,6 @@ ${answers.map((a) => `- [${a.track}] ${a.question} | ${a.my_answer} | ${a.right_
 Concepts rated shaky: ${shaky.join(", ") || "none"}
 Concepts missed: ${missed.join(", ") || "none"}`;
 
-    const messages = [
-      { role: "user" as const, content: context + (history.length ? "" : "\n\nStart the conversation.") },
-      ...(history.length ? [{ role: "assistant" as const, content: "Got it, I have their results." }] : []),
-      ...history.map((h) => ({ role: h.role, content: h.content })),
-    ];
-    const reply = await text({ purpose: "placement-chat", system, messages, effort: "medium", maxTokens: 4000 });
-    await sql`INSERT INTO chat_messages (session_id, role, content) VALUES (${id}, 'assistant', ${reply})`;
-    return { reply };
+    return chatTurn({ sessionId: id, message: req.body?.message, system, context, purpose: "placement-chat" });
   });
 }
