@@ -1,0 +1,166 @@
+import type { FastifyInstance } from "fastify";
+import { sql } from "../db/index.ts";
+import { review } from "../srs.ts";
+import { replyTo } from "../replies.ts";
+import { kick } from "../worker.ts";
+
+const QUIZ_EVERY = 6; // a quiz card after every ~6 videos
+
+const videoRow = sql`
+  v.id, v.title, v.type, v.file, v.duration_s, v.pinned_question, v.concept_id, v.ready_at,
+  c.title AS concept, t.name AS track,
+  json_build_object('id', p.id, 'name', p.name, 'handle', p.handle, 'color', p.data->'visuals'->>'color', 'style', p.style) AS persona,
+  coalesce(r.liked, false) AS liked, coalesce(r.saved, false) AS saved,
+  (SELECT count(*)::int FROM comments cm WHERE cm.video_id = v.id) AS comments`;
+
+export async function feedRoutes(app: FastifyInstance) {
+  // The feed: unwatched videos first, then videos whose concept is due for review, with quiz cards mixed in.
+  app.get<{ Querystring: { limit?: string } }>("/api/feed", async (req) => {
+    const limit = Math.min(Number(req.query.limit ?? 30), 60);
+    const fresh = await sql`
+      SELECT ${videoRow}, false AS revisit FROM videos v
+      JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
+      LEFT JOIN reactions r ON r.video_id = v.id
+      WHERE v.status = 'ready' AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
+      ORDER BY v.ready_at, v.id LIMIT ${limit}`;
+    const due = await sql`
+      SELECT DISTINCT ON (v.concept_id) ${videoRow}, true AS revisit FROM videos v
+      JOIN review_schedule rs ON rs.concept_id = v.concept_id AND rs.due_at <= now()
+      JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
+      LEFT JOIN reactions r ON r.video_id = v.id
+      WHERE v.status = 'ready'
+        AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
+        AND NOT EXISTS (SELECT 1 FROM watch_events w JOIN videos v2 ON v2.id = w.video_id
+                        WHERE v2.concept_id = v.concept_id AND w.at > now() - interval '12 hours')
+      ORDER BY v.concept_id, v.id DESC LIMIT 10`;
+    const quizzes = await sql`
+      SELECT q.id, q.question, q.choices, q.concept_id, c.title AS concept, q.video_id
+      FROM quiz_questions q JOIN concepts c ON c.id = q.concept_id
+      WHERE q.source = 'feed'
+        AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = q.video_id AND w.completed AND w.at < now() - interval '2 hours')
+        AND NOT EXISTS (SELECT 1 FROM feed_answers a WHERE a.question_id = q.id AND a.answered_at > now() - interval '7 days')
+      ORDER BY random() LIMIT 5`;
+
+    const items: unknown[] = [];
+    const videos = [...fresh, ...due.filter((d) => !fresh.some((f) => f.id === d.id))];
+    let sinceQuiz = 0;
+    for (const v of videos) {
+      items.push({ kind: "video", ...v, url: `/media/${v.file}` });
+      if (++sinceQuiz >= QUIZ_EVERY && quizzes.length) {
+        const q = quizzes.shift()!;
+        items.push({ kind: "quiz", ...q });
+        sinceQuiz = 0;
+      }
+    }
+    if (fresh.length < 5) kick("low-water"); // running low: generate more now
+    return { items, freshCount: fresh.length };
+  });
+
+  app.get<{ Params: { id: string } }>("/api/videos/:id", async (req, reply) => {
+    const [v] = await sql`
+      SELECT ${videoRow} FROM videos v
+      JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
+      LEFT JOIN reactions r ON r.video_id = v.id WHERE v.id = ${Number(req.params.id)}`;
+    if (!v) return reply.code(404).send({ error: "not found" });
+    return { kind: "video", ...v, url: `/media/${v.file}` };
+  });
+
+  app.post<{ Params: { id: string }; Body: { watchedMs: number; durationMs?: number; completed?: boolean } }>(
+    "/api/videos/:id/watch",
+    async (req) => {
+      const id = Number(req.params.id);
+      const { watchedMs, durationMs, completed } = req.body;
+      await sql`INSERT INTO watch_events (video_id, watched_ms, duration_ms, completed)
+        VALUES (${id}, ${Math.round(watchedMs)}, ${durationMs ? Math.round(durationMs) : null}, ${!!completed})`;
+      return { ok: true };
+    },
+  );
+
+  app.post<{ Params: { id: string }; Body: { liked?: boolean; saved?: boolean } }>("/api/videos/:id/react", async (req) => {
+    const id = Number(req.params.id);
+    const [cur] = await sql`SELECT liked, saved FROM reactions WHERE video_id = ${id}`;
+    const liked = req.body.liked ?? cur?.liked ?? false;
+    const saved = req.body.saved ?? cur?.saved ?? false;
+    await sql`INSERT INTO reactions (video_id, liked, saved) VALUES (${id}, ${liked}, ${saved})
+      ON CONFLICT (video_id) DO UPDATE SET liked = EXCLUDED.liked, saved = EXCLUDED.saved, updated_at = now()`;
+    const [v] = await sql`SELECT concept_id FROM videos WHERE id = ${id}`;
+    if (liked || saved) await review(v.concept_id, liked && saved ? "both" : liked ? "liked" : "saved");
+    return { liked, saved };
+  });
+
+  app.get<{ Params: { id: string } }>("/api/videos/:id/comments", async (req) => {
+    return sql`
+      SELECT cm.id, cm.parent_id, cm.author, cm.body, cm.created_at,
+        CASE WHEN cm.author = 'me' THEN NULL ELSE json_build_object('name', p.name, 'handle', p.handle, 'color', p.data->'visuals'->>'color') END AS persona
+      FROM comments cm LEFT JOIN personas p ON p.id = cm.author
+      WHERE cm.video_id = ${Number(req.params.id)} ORDER BY cm.id`;
+  });
+
+  app.post<{ Params: { id: string }; Body: { body: string; parentId?: number; clientId?: string } }>(
+    "/api/videos/:id/comments",
+    async (req, reply) => {
+      const body = (req.body.body ?? "").trim();
+      if (!body) return reply.code(400).send({ error: "empty" });
+      const [c] = await sql`
+        INSERT INTO comments (video_id, parent_id, author, body, client_id)
+        VALUES (${Number(req.params.id)}, ${req.body.parentId ?? null}, 'me', ${body}, ${req.body.clientId ?? null})
+        ON CONFLICT (client_id) DO UPDATE SET body = EXCLUDED.body
+        RETURNING id, parent_id, author, body, created_at, (xmax = 0) AS inserted`;
+      if (c.inserted) replyTo(c.id).catch((e) => app.log.error(e, "reply failed"));
+      return c;
+    },
+  );
+
+  app.get("/api/notifications", async () => {
+    const items = await sql`
+      SELECT n.id, n.kind, n.title, n.body, n.video_id, n.comment_id, n.created_at, n.read_at,
+        p.data->'visuals'->>'color' AS color
+      FROM notifications n LEFT JOIN comments cm ON cm.id = n.comment_id LEFT JOIN personas p ON p.id = cm.author
+      WHERE n.title <> 'dedupe'
+      ORDER BY n.id DESC LIMIT 100`;
+    return { items, unread: items.filter((i) => !i.read_at).length };
+  });
+
+  app.post<{ Params: { id: string } }>("/api/notifications/:id/read", async (req) => {
+    await sql`UPDATE notifications SET read_at = coalesce(read_at, now()) WHERE id = ${Number(req.params.id)}`;
+    return { ok: true };
+  });
+
+  app.post<{ Params: { id: string }; Body: { chosen: number } }>("/api/quiz/:id/answer", async (req, reply) => {
+    const [q] = await sql`SELECT id, answer, why, concept_id FROM quiz_questions WHERE id = ${Number(req.params.id)}`;
+    if (!q) return reply.code(404).send({ error: "not found" });
+    const correct = req.body.chosen === q.answer;
+    await sql`INSERT INTO feed_answers (question_id, chosen, correct) VALUES (${q.id}, ${req.body.chosen}, ${correct})`;
+    await review(q.concept_id, correct ? "quiz_right" : "quiz_wrong");
+    return { correct, answer: q.answer, why: q.why };
+  });
+
+  app.get("/api/personas", async () =>
+    sql`SELECT p.id, p.name, p.handle, p.style, p.data->>'tagline' AS tagline, p.data->'visuals'->>'color' AS color,
+          (SELECT count(*)::int FROM videos v WHERE v.persona_id = p.id AND v.status = 'ready') AS videos
+        FROM personas p ORDER BY p.name`);
+
+  app.get<{ Params: { id: string } }>("/api/personas/:id", async (req, reply) => {
+    const [p] = await sql`SELECT id, name, handle, style, data FROM personas WHERE id = ${req.params.id}`;
+    if (!p) return reply.code(404).send({ error: "not found" });
+    const videos = await sql`
+      SELECT ${videoRow},
+        EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed) AS watched,
+        coalesce(m.level, 'untested') AS level
+      FROM videos v JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
+      LEFT JOIN reactions r ON r.video_id = v.id LEFT JOIN mastery m ON m.concept_id = v.concept_id
+      WHERE v.persona_id = ${p.id} AND v.status = 'ready' ORDER BY v.ready_at DESC`;
+    const tracks = await sql`SELECT DISTINCT t.name FROM concepts c JOIN tracks t ON t.id = c.track_id WHERE c.persona_id = ${p.id}`;
+    return {
+      id: p.id, name: p.name, handle: p.handle, style: p.style,
+      tagline: p.data.tagline, color: p.data.visuals.color, avatar: p.data.visuals.avatar,
+      topics: tracks.map((t) => t.name),
+      videos: videos.map((v) => ({ kind: "video", ...v, url: `/media/${v.file}` })),
+    };
+  });
+
+  app.post<{ Body: { token: string } }>("/api/devices", async (req) => {
+    await sql`INSERT INTO devices (token) VALUES (${req.body.token}) ON CONFLICT (token) DO UPDATE SET last_seen = now()`;
+    return { ok: true };
+  });
+}

@@ -1,0 +1,122 @@
+// Background worker inside the server process: keeps the feed stocked and sends reminders.
+//
+// Never run out:
+//   rate   = videos finished per day, 7-day average (8/day until there's history)
+//   target = 3 days of videos at that rate (min 10)
+//   Nightly at 03:00 the buffer is topped up to target. If unwatched videos drop under one day's worth
+//   (or the feed asks via kick()), a refill starts right away. One video is produced at a time.
+// Limits: stops when the ElevenLabs quota or either monthly spend cap is nearly used up, and says so once.
+// Reminders: revisit nudge at 18:00 when 3+ concepts are due; weekly session reminder Saturday 10:00.
+import { sql } from "./db/index.ts";
+import { notify } from "./push.ts";
+import { planNext } from "./video/plan.ts";
+import { produce } from "./video/produce.ts";
+import { voiceQuota } from "./video/voice.ts";
+import { BudgetExceeded, CAPS, spentThisMonth } from "./llm.ts";
+
+const CHARS_PER_VIDEO = 1200;
+let running = false;
+let log: (msg: string) => void = console.log;
+
+export async function stockStatus() {
+  const [{ rate }] = await sql`
+    SELECT coalesce(count(*) FILTER (WHERE completed) / 7.0, 0)::float AS rate
+    FROM watch_events WHERE at > now() - interval '7 days'`;
+  const [{ unwatched }] = await sql`
+    SELECT count(*)::int AS unwatched FROM videos v WHERE v.status = 'ready'
+      AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)`;
+  const perDay = Math.max(rate, 8);
+  return { perDay, unwatched, target: Math.max(10, Math.ceil(perDay * 3)), lowWater: Math.ceil(perDay) };
+}
+
+async function onceFlag(key: string) {
+  // returns true the first time a key is seen today (dedupes warnings and reminders)
+  const [r] = await sql`SELECT 1 FROM notifications WHERE kind = 'system' AND body = ${key} AND created_at > now() - interval '20 hours'`;
+  return !r;
+}
+
+export async function refill(reason: string) {
+  if (running) return;
+  running = true;
+  try {
+    // wait for the placement quiz: before it, the planner would only know to start from the very basics
+    const [placed] = await sql`SELECT 1 FROM quiz_sessions WHERE kind = 'placement' AND finished_at IS NOT NULL LIMIT 1`;
+    if (!placed) return;
+    const s = await stockStatus();
+    let need = s.target - s.unwatched;
+    if (need <= 0) return;
+    const q = await voiceQuota().catch(() => null);
+    if (q) {
+      const affordable = Math.floor((q.limit - q.used) / CHARS_PER_VIDEO);
+      if (affordable < need) {
+        if (affordable <= 0 && (await onceFlag("voice-quota"))) {
+          await notify({ kind: "system", title: "Out of voice credits", body: "voice-quota" });
+        }
+        need = Math.max(0, affordable);
+      }
+    }
+    for (const prov of ["anthropic", "elevenlabs"] as const) {
+      if ((await spentThisMonth(prov)) >= CAPS[prov] * 0.97) {
+        if (await onceFlag(`cap-${prov}`)) await notify({ kind: "system", title: `Monthly ${prov} budget reached`, body: `cap-${prov}` });
+        return;
+      }
+    }
+    const plan = await planNext(need);
+    log(`[worker] ${reason}: ${s.unwatched} unwatched, target ${s.target}, making ${plan.length}`);
+    for (const p of plan) {
+      try {
+        await produce(p.conceptId, p.type, log);
+      } catch (e) {
+        log(`[worker] ${p.conceptId} failed: ${e}`);
+        if (e instanceof BudgetExceeded) break;
+      }
+    }
+  } finally {
+    running = false;
+  }
+}
+
+/** Ask for a refill if stock is under the low-water mark (cheap to call often). */
+export function kick(reason: string) {
+  stockStatus()
+    .then((s) => (s.unwatched < s.lowWater ? refill(reason) : undefined))
+    .catch((e) => log(`[worker] kick failed: ${e}`));
+}
+
+async function reminders(now: Date) {
+  const h = now.getHours();
+  if (h === 18) {
+    const [{ n }] = await sql`
+      SELECT count(*)::int AS n FROM review_schedule rs
+      WHERE rs.due_at <= now() AND EXISTS (SELECT 1 FROM videos v JOIN reactions r ON r.video_id = v.id WHERE v.concept_id = rs.concept_id AND r.saved)`;
+    if (n >= 3 && (await onceFlag("revisit"))) {
+      await sql`INSERT INTO notifications (kind, title, body) VALUES ('system', 'dedupe', 'revisit')`;
+      await notify({ kind: "revisit", title: `${n} saved videos are due for a refresh`, body: "They'll show up in your feed now." });
+    }
+  }
+  if (now.getDay() === 6 && h === 10 && (await onceFlag("weekly"))) {
+    await sql`INSERT INTO notifications (kind, title, body) VALUES ('system', 'dedupe', 'weekly')`;
+    await notify({ kind: "weekly", title: "Weekly session time", body: "Sit down at your computer: quick test on this week's videos, then a chat." });
+  }
+}
+
+export function startWorker(logger: (msg: string) => void) {
+  log = logger;
+  let lastNightly = "";
+  const tick = async () => {
+    const now = new Date();
+    try {
+      const day = now.toDateString();
+      if (now.getHours() === 3 && lastNightly !== day) {
+        lastNightly = day;
+        await refill("nightly");
+      }
+      await reminders(now);
+      kick("tick");
+    } catch (e) {
+      log(`[worker] tick failed: ${e}`);
+    }
+  };
+  setInterval(tick, 10 * 60 * 1000); // every 10 minutes
+  setTimeout(tick, 30 * 1000);
+}

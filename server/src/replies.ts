@@ -1,0 +1,96 @@
+// Creators reply to my comments. The video's owner answers first; a guest creator from a related
+// field may add a second angle (max 2 guest comments per video). Runs in the background.
+import { z } from "zod";
+import { sql } from "./db/index.ts";
+import { json, text } from "./llm.ts";
+import { notify } from "./push.ts";
+
+const SYSTEM = `You play an AI "creator" persona replying in the comment section of a short educational video in a personal app that teaches computer science.
+The viewer is a working full-stack engineer, learning from these videos. Their comments are questions, confusions, or answers to a pinned question.
+
+How to reply:
+- Stay in the persona's voice and style, but clarity beats character.
+- Answer the actual question directly in the first sentence. Then add at most what's needed to make it click: an analogy, a tiny example, or a correction.
+- If they answered a pinned question: say whether they're right, what's missing, and why.
+- Comment-length: 25-90 words. Plain text, no headings, no markdown lists, no emoji spam (one is fine).
+- Be precise and honest. If something is subtle or "it depends", say what it depends on.
+- Never condescend. They're smart, just new to this part.`;
+
+const Decision = z.object({
+  reply: z.string(),
+  guest: z.string().nullable(),
+  guest_angle: z.string().nullable(),
+});
+
+export async function replyTo(commentId: number) {
+  const [c] = await sql`SELECT id, video_id, body FROM comments WHERE id = ${commentId}`;
+  const [v] = await sql`
+    SELECT v.id, v.title, v.script, v.persona_id, v.concept_id, co.title AS concept, p.data AS persona
+    FROM videos v JOIN concepts co ON co.id = v.concept_id JOIN personas p ON p.id = v.persona_id WHERE v.id = ${c.video_id}`;
+  const thread = await sql`SELECT author, body FROM comments WHERE video_id = ${v.id} ORDER BY id`;
+  const [{ guests }] = await sql`SELECT count(*)::int AS guests FROM comments WHERE video_id = ${v.id} AND author NOT IN ('me', ${v.persona_id})`;
+
+  // guests: creators owning a concept directly linked to this one
+  const candidates = await sql`
+    SELECT DISTINCT p.id, p.name, p.data->>'tagline' AS tagline, p.data->'chimes_in' AS chimes
+    FROM concept_edges e JOIN concepts c2 ON c2.id = CASE WHEN e.concept_id = ${v.concept_id} THEN e.prereq_id ELSE e.concept_id END
+    JOIN personas p ON p.id = c2.persona_id
+    WHERE (e.concept_id = ${v.concept_id} OR e.prereq_id = ${v.concept_id}) AND p.id <> ${v.persona_id}`;
+  const allGuests = await sql`SELECT id, name, data->>'tagline' AS tagline, data->'chimes_in' AS chimes FROM personas WHERE id <> ${v.persona_id}`;
+  const pool = candidates.length ? candidates : allGuests;
+
+  const narration = (v.script.scenes as { narration: string }[]).map((s) => s.narration).join(" ");
+  const context = `Video: "${v.title}" on "${v.concept}"
+What the video said: ${narration}
+Takeaway: ${v.script.takeaway}
+
+Comment thread so far (oldest first):
+${thread.map((t) => `${t.author === "me" ? "Viewer" : t.author}: ${t.body}`).join("\n")}
+
+The viewer's new comment to answer: "${c.body}"`;
+  const p = v.persona;
+  const decision = await json({
+    purpose: `reply:${v.id}`,
+    system: SYSTEM,
+    schema: Decision,
+    effort: "low",
+    maxTokens: 4000,
+    messages: [{
+      role: "user",
+      content: `You are ${p.name} (${p.handle}), ${p.style}. ${p.personality.trim()}
+
+${context}
+
+Write your reply. Then decide whether ONE other creator should add a second angle: only if their field gives a genuinely different, helpful explanation (not a repeat)${guests >= 2 ? " — the video already has two guest comments, so set guest to null" : ""}.
+Possible guests: ${pool.map((g) => `${g.id} (${g.name}: ${g.tagline}; chimes in on ${(g.chimes ?? []).join(", ")})`).join(" | ")}
+Set guest to their id and guest_angle to one sentence describing the angle, or both null.`,
+    }],
+  });
+
+  const [own] = await sql`INSERT INTO comments (video_id, parent_id, author, body) VALUES (${v.id}, ${c.id}, ${v.persona_id}, ${decision.reply}) RETURNING id`;
+  await notify({ kind: "reply", title: `${p.name} replied`, body: decision.reply.slice(0, 140), videoId: v.id, commentId: own.id });
+
+  if (decision.guest && guests < 2 && decision.guest !== v.persona_id) {
+    const [g] = await sql`SELECT id, data FROM personas WHERE id = ${decision.guest}`;
+    if (!g) return;
+    const gp = g.data;
+    const reply = await text({
+      purpose: `reply-guest:${v.id}`,
+      system: SYSTEM,
+      effort: "low",
+      maxTokens: 3000,
+      messages: [{
+        role: "user",
+        content: `You are ${gp.name} (${gp.handle}), ${gp.style}. ${gp.personality.trim()}
+You're a guest in ${p.name}'s comment section. ${p.name} already replied: "${decision.reply}"
+Add a second angle from your field: ${decision.guest_angle}. Don't repeat ${p.name}. You may address the viewer directly.
+
+${context}
+
+Reply with the comment text only.`,
+      }],
+    });
+    const [gc] = await sql`INSERT INTO comments (video_id, parent_id, author, body) VALUES (${v.id}, ${c.id}, ${g.id}, ${reply}) RETURNING id`;
+    await notify({ kind: "reply", title: `${gp.name} added another angle`, body: reply.slice(0, 140), videoId: v.id, commentId: gc.id });
+  }
+}

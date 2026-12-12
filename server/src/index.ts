@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { mkdirSync } from "node:fs";
 import { MEDIA, ROOT } from "./paths.ts";
 import { placementRoutes } from "./routes/placement.ts";
+import { feedRoutes } from "./routes/feed.ts";
+import { startWorker } from "./worker.ts";
 
 mkdirSync(MEDIA, { recursive: true });
 const app = Fastify({ logger: { level: "info" } });
@@ -27,6 +29,8 @@ app.get("/", (_req, reply) => reply.redirect("/study/"));
 app.get("/api/health", async () => ({ ok: true }));
 
 await app.register(placementRoutes);
+await app.register(feedRoutes);
 
 const port = Number(process.env.PORT ?? 8787);
 await app.listen({ port, host: process.env.HOST ?? "0.0.0.0" });
+if (process.env.WORKER !== "off") startWorker((m) => app.log.info(m));
