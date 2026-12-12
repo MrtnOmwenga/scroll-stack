@@ -1,0 +1,108 @@
+// Offline support: the next few videos are downloaded ahead of time, the last feed is kept on disk,
+// and watch/like events made with no connection wait in an outbox until the PC is reachable again.
+import { Directory, File, Paths } from "expo-file-system";
+import { SERVER } from "./config";
+import type { FeedItem, VideoItem } from "./types";
+
+const videos = new Directory(Paths.document, "videos");
+const feedFile = new File(Paths.document, "feed.json");
+const outboxFile = new File(Paths.document, "outbox.json");
+const AHEAD = 6;      // videos to keep ready past the current one
+const KEEP = 40;      // most video files kept on the phone
+
+try { videos.create({ idempotent: true, intermediates: true }); } catch {}
+
+const fileFor = (id: number) => new File(videos, `${id}.mp4`);
+
+/** A local file URI for a video if it has been downloaded, else null. */
+export function localVideo(id: number): string | null {
+  try {
+    const f = fileFor(id);
+    return f.exists ? f.uri : null;
+  } catch {
+    return null;
+  }
+}
+
+let busy = false;
+/** Download the next videos after `from`, one at a time, then prune old files. */
+export async function prefetch(items: FeedItem[], from: number) {
+  if (busy) return;
+  busy = true;
+  try {
+    const next = items.slice(from, from + AHEAD + 1).filter((i): i is VideoItem => i.kind === "video");
+    for (const v of next) {
+      if (localVideo(v.id)) continue;
+      try {
+        // the download lands in a temp file and is moved into place only on success
+        await File.downloadFileAsync(SERVER + v.url, fileFor(v.id));
+      } catch {
+        break; // offline or the PC is down: try again on the next scroll
+      }
+    }
+    prune(items);
+  } finally {
+    busy = false;
+  }
+}
+
+function prune(items: FeedItem[]) {
+  const files = videos.list().filter((f): f is File => f instanceof File && f.name.endsWith(".mp4"));
+  if (files.length <= KEEP) return;
+  const inFeed = new Set(items.map((i) => `${i.id}.mp4`));
+  const old = files
+    .filter((f) => !inFeed.has(f.name))
+    .sort((a, b) => (a.modificationTime ?? 0) - (b.modificationTime ?? 0));
+  for (const f of old.slice(0, files.length - KEEP)) {
+    try { f.delete(); } catch {}
+  }
+}
+
+// --- last feed, for opening the app with no connection ---
+export function saveFeed(items: FeedItem[]) {
+  try { feedFile.write(JSON.stringify(items)); } catch {}
+}
+
+/** The last saved feed, keeping only videos that are on the phone (and quiz cards). */
+export async function cachedFeed(): Promise<FeedItem[]> {
+  try {
+    if (!feedFile.exists) return [];
+    const items = JSON.parse(await feedFile.text()) as FeedItem[];
+    return items.filter((i) => i.kind === "quiz" || localVideo(i.id));
+  } catch {
+    return [];
+  }
+}
+
+// --- outbox ---
+type Pending = { path: string; body: unknown };
+const readOutbox = (): Pending[] => {
+  try { return outboxFile.exists ? JSON.parse(outboxFile.textSync()) : []; } catch { return []; }
+};
+const writeOutbox = (p: Pending[]) => { try { outboxFile.write(JSON.stringify(p)); } catch {} };
+
+export function queue(path: string, body: unknown) {
+  writeOutbox([...readOutbox(), { path, body }].slice(-500));
+}
+
+let flushing = false;
+/** Send queued events in order; stops at the first failure. */
+export async function flush() {
+  if (flushing) return;
+  flushing = true;
+  try {
+    let pending = readOutbox();
+    while (pending.length) {
+      const r = await fetch(SERVER + pending[0].path, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(pending[0].body),
+      }).catch(() => null);
+      if (!r) break;        // still offline
+      pending = pending.slice(1); // sent, or rejected by the server: either way don't retry it
+      writeOutbox(pending);
+    }
+  } finally {
+    flushing = false;
+  }
+}

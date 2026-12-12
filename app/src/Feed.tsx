@@ -1,10 +1,11 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 type ViewToken = { index?: number | null; isViewable: boolean };
 import { VideoCard } from "./VideoCard";
 import { QuizCard } from "./QuizCard";
 import type { FeedItem, VideoItem } from "./types";
+import { prefetch } from "./offline";
 
 type Props = {
   items: FeedItem[];
@@ -25,6 +26,11 @@ export function Feed({ items, startIndex = 0, bottomInset, visible, onOpenCommen
     const first = viewableItems.find((v) => v.isViewable);
     if (first?.index != null) setActive(first.index);
   }).current;
+
+  // keep the next few videos downloaded
+  useEffect(() => {
+    if (items.length) prefetch(items, active);
+  }, [active, items]);
 
   const render = useCallback(
     ({ item, index }: { item: FeedItem; index: number }) =>

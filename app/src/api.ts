@@ -1,4 +1,5 @@
 import { SERVER } from "./config";
+import { queue } from "./offline";
 import type { Comment, FeedItem, Notification, Persona, VideoItem } from "./types";
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
@@ -11,14 +12,27 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
   return r.json();
 }
 
+/** POST that waits in the outbox when the PC can't be reached; resolves null in that case. */
+async function send<T>(path: string, body: unknown): Promise<T | null> {
+  let r: Response;
+  try {
+    r = await fetch(SERVER + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    queue(path, body);
+    return null;
+  }
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+  return r.json();
+}
+
 export const mediaUrl = (path: string) => SERVER + path;
 
 export const api = {
   feed: () => call<{ items: FeedItem[]; freshCount: number }>("/api/feed"),
   video: (id: number) => call<VideoItem>(`/api/videos/${id}`),
   watch: (id: number, watchedMs: number, durationMs: number, completed: boolean) =>
-    call(`/api/videos/${id}/watch`, { watchedMs, durationMs, completed }),
-  react: (id: number, r: { liked?: boolean; saved?: boolean }) => call<{ liked: boolean; saved: boolean }>(`/api/videos/${id}/react`, r),
+    send(`/api/videos/${id}/watch`, { watchedMs, durationMs, completed }),
+  react: (id: number, r: { liked?: boolean; saved?: boolean }) => send<{ liked: boolean; saved: boolean }>(`/api/videos/${id}/react`, r),
   comments: (id: number) => call<Comment[]>(`/api/videos/${id}/comments`),
   comment: (id: number, body: string, clientId: string, parentId?: number) =>
     call<Comment>(`/api/videos/${id}/comments`, { body, clientId, parentId }),

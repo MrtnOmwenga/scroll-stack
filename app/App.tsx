@@ -4,6 +4,7 @@ import { StatusBar } from "expo-status-bar";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "./src/api";
 import { Feed } from "./src/Feed";
+import { cachedFeed, flush, saveFeed } from "./src/offline";
 import { Comments } from "./src/Comments";
 import { CreatorsScreen, NotificationsScreen, ProfileScreen } from "./src/Screens";
 import { SERVER } from "./src/config";
@@ -42,6 +43,8 @@ function Main() {
     try {
       const r = await api.feed();
       setError(null);
+      saveFeed(r.items);
+      flush();
       setFeed((cur) => {
         if (!append) return r.items;
         const have = new Set(cur.map((i) => `${i.kind}-${i.id}`));
@@ -49,6 +52,11 @@ function Main() {
       });
     } catch (e) {
       setError(String(e));
+      // no connection: fall back to the last feed, limited to videos already on the phone
+      if (!append) {
+        const cached = await cachedFeed();
+        setFeed((cur) => (cur.length ? cur : cached));
+      }
     } finally {
       setLoading(false);
     }
@@ -124,7 +132,7 @@ function Main() {
       {screen.name === "feed" ? (
         <View style={[styles.topBar, { top: insets.top + 6 }]} pointerEvents="box-none">
           <Pressable onPress={() => push({ name: "creators" })} hitSlop={10}><Text style={styles.topIcon}>👥</Text></Pressable>
-          <Text style={styles.topTitle}>For you</Text>
+          <Text style={styles.topTitle}>{error && feed.length ? "Offline · saved videos" : "For you"}</Text>
           <Pressable onPress={() => push({ name: "inbox" })} hitSlop={10}>
             <Text style={styles.topIcon}>🔔</Text>
             {unread ? <View style={styles.badge}><Text style={styles.badgeText}>{unread > 9 ? "9+" : unread}</Text></View> : null}

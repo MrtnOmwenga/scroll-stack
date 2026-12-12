@@ -4,6 +4,7 @@ import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { api, mediaUrl } from "./api";
 import type { VideoItem } from "./types";
+import { localVideo } from "./offline";
 
 type Props = {
   item: VideoItem;
@@ -16,7 +17,7 @@ type Props = {
 };
 
 export function VideoCard({ item, active, height, bottomInset, onOpenComments, onOpenPersona, onChange }: Props) {
-  const player = useVideoPlayer({ uri: mediaUrl(item.url), useCaching: true }, (p) => {
+  const player = useVideoPlayer({ uri: localVideo(item.id) ?? mediaUrl(item.url), useCaching: true }, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
   });
@@ -61,7 +62,7 @@ export function VideoCard({ item, active, height, bottomInset, onOpenComments, o
     onChange({ ...item, ...patch });
     try {
       const r = await api.react(item.id, patch);
-      onChange({ ...item, ...r });
+      if (r) onChange({ ...item, ...r }); // null: offline, queued; keep the optimistic state
     } catch {
       onChange(item);
     }
