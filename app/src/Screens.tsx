@@ -11,7 +11,7 @@ const ago = (iso: string) => {
   return `${Math.floor(s / 86400)}d`;
 };
 
-export function NotificationsScreen({ onOpen, onBack, top }: { onOpen: (n: Notification) => void; onBack: () => void; top: number }) {
+export function NotificationsScreen({ onOpen, onBack, top }: { onOpen: (n: Notification) => void; onBack?: () => void; top: number }) {
   const [items, setItems] = useState<Notification[]>([]);
   useEffect(() => {
     api.notifications().then((r) => setItems(r.items)).catch(() => {});
@@ -38,7 +38,7 @@ export function NotificationsScreen({ onOpen, onBack, top }: { onOpen: (n: Notif
   );
 }
 
-export function CreatorsScreen({ onOpen, onBack, top }: { onOpen: (id: string) => void; onBack: () => void; top: number }) {
+export function CreatorsScreen({ onOpen, onBack, top }: { onOpen: (id: string) => void; onBack?: () => void; top: number }) {
   const [items, setItems] = useState<Awaited<ReturnType<typeof api.personas>>>([]);
   useEffect(() => {
     api.personas().then(setItems).catch(() => {});
@@ -101,10 +101,10 @@ export function ProfileScreen({ id, onPlay, onBack, top }: { id: string; onPlay:
   );
 }
 
-function Header({ title, onBack }: { title: string; onBack: () => void }) {
+function Header({ title, onBack }: { title: string; onBack?: () => void }) {
   return (
     <View style={styles.header}>
-      <Pressable onPress={onBack} hitSlop={12}><Text style={styles.back}>‹</Text></Pressable>
+      {onBack ? <Pressable onPress={onBack} hitSlop={12}><Text style={styles.back}>‹</Text></Pressable> : <View style={{ width: 24 }} />}
       <Text style={styles.headerTitle}>{title}</Text>
       <View style={{ width: 24 }} />
     </View>

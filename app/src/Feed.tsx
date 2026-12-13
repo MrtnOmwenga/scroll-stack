@@ -11,6 +11,8 @@ type Props = {
   items: FeedItem[];
   startIndex?: number;
   topInset: number;
+  /** page height; defaults to the window (the home feed passes window minus the nav bar) */
+  pageHeight?: number;
   bottomInset: number;
   visible: boolean;
   onOpenComments: (v: VideoItem) => void;
@@ -22,8 +24,9 @@ type Props = {
   footer?: React.ReactNode;
 };
 
-export function Feed({ items, startIndex = 0, topInset, bottomInset, footer, visible, onOpenComments, onOpenPersona, onChange, onNearEnd, empty }: Props) {
-  const { height } = useWindowDimensions();
+export function Feed({ items, startIndex = 0, topInset, pageHeight, bottomInset, footer, visible, onOpenComments, onOpenPersona, onChange, onNearEnd, empty }: Props) {
+  const win = useWindowDimensions();
+  const height = pageHeight ?? win.height;
   const [active, setActive] = useState(startIndex);
   const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
     const first = viewableItems.find((v) => v.isViewable);

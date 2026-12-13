@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { AppState, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
+import { useRef } from "react";
+import { AppState, BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
@@ -10,12 +11,14 @@ import { onNotificationTap, registerForPush } from "./src/push";
 import { Comments } from "./src/Comments";
 import { CreatorsScreen, NotificationsScreen, ProfileScreen } from "./src/Screens";
 import { SERVER } from "./src/config";
+import { WebTab, type WebTabHandle } from "./src/WebTab";
 import type { FeedItem, Notification, VideoItem } from "./src/types";
+
+type Tab = "home" | "creators" | "map" | "weekly" | "inbox";
+const NAV_H = 52;
 
 type Screen =
   | { name: "feed" }
-  | { name: "inbox" }
-  | { name: "creators" }
   | { name: "profile"; id: string }
   | { name: "player"; items: FeedItem[]; index: number };
 
@@ -34,6 +37,22 @@ function Main() {
   const screen = stack[stack.length - 1];
   const push = (s: Screen) => setStack((st) => [...st, s]);
   const pop = () => setStack((st) => (st.length > 1 ? st.slice(0, -1) : st));
+  const [tab, setTab] = useState<Tab>("home");
+  const [visited, setVisited] = useState<Set<Tab>>(new Set(["home"]));
+  const mapRef = useRef<WebTabHandle>(null);
+  const weeklyRef = useRef<WebTabHandle>(null);
+  const lastShown = useRef<Record<string, number>>({});
+  const { height: winH } = useWindowDimensions();
+  const navH = NAV_H + insets.bottom;
+  const openTab = (t: Tab) => {
+    // web tabs refresh when you come back after a while (statuses change as you watch)
+    const ref = t === "map" ? mapRef : t === "weekly" ? weeklyRef : null;
+    if (ref && visited.has(t) && Date.now() - (lastShown.current[t] ?? 0) > 60_000) ref.current?.reload();
+    lastShown.current[t] = Date.now();
+    setVisited((v) => new Set(v).add(t));
+    setTab(t);
+    if (t === "inbox") loadUnread();
+  };
 
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -80,10 +99,11 @@ function Main() {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
       if (comments) { setComments(null); return true; }
       if (stack.length > 1) { pop(); return true; }
+      if (tab !== "home") { setTab("home"); return true; }
       return false;
     });
     return () => sub.remove();
-  }, [stack.length, comments]);
+  }, [stack.length, comments, tab]);
 
   // keep like/save/comment counts in sync wherever a video appears
   const updateVideo = useCallback((v: VideoItem) => {
@@ -110,17 +130,26 @@ function Main() {
     return onNotificationTap((n) => openNotification(n as Notification));
   }, []);
 
+  const playFromMap = async (msg: { type: string; [k: string]: unknown }) => {
+    if (msg.type !== "play") return;
+    const ids = msg.ids as number[];
+    const videos = (await Promise.all(ids.map((id) => api.video(id).catch(() => null)))).filter(Boolean) as VideoItem[];
+    if (videos.length) push({ name: "player", items: videos, index: Math.min(Number(msg.index) || 0, videos.length - 1) });
+  };
+
   const openComments = useCallback((v: VideoItem) => setComments({ video: v }), []);
   const openPersona = useCallback((id: string) => push({ name: "profile", id }), []);
 
   return (
     <View style={styles.root}>
       {/* main feed stays mounted so the scroll position survives navigation */}
+      <View style={{ height: winH - navH, display: tab === "home" ? "flex" : "none" }}>
       <Feed
         items={feed}
         topInset={insets.top}
-        bottomInset={insets.bottom}
-        visible={screen.name === "feed" && !comments}
+        bottomInset={0}
+        pageHeight={winH - navH}
+        visible={tab === "home" && screen.name === "feed" && !comments}
         onOpenComments={openComments}
         onOpenPersona={openPersona}
         onChange={updateVideo}
@@ -147,26 +176,54 @@ function Main() {
           </View>
         }
       />
-
       {screen.name === "feed" ? (
         <View style={[styles.topBar, { top: insets.top + 6 }]} pointerEvents="box-none">
-          <Pressable onPress={() => push({ name: "creators" })} hitSlop={10}><Ionicons name="people-outline" size={26} color="#fff" /></Pressable>
           <View style={{ alignItems: "center" }}>
             <Text style={styles.topTitle}>{error && feed.length ? "Offline · saved videos" : "For You"}</Text>
             <View style={styles.tabLine} />
           </View>
-          <Pressable onPress={() => push({ name: "inbox" })} hitSlop={10}>
-            <Ionicons name="notifications-outline" size={26} color="#fff" />
-            {unread ? <View style={styles.badge}><Text style={styles.badgeText}>{unread > 9 ? "9+" : unread}</Text></View> : null}
-          </Pressable>
         </View>
       ) : null}
+      </View>
+
+      {/* other tabs stay mounted once opened, so the map and the weekly session keep their state */}
+      {visited.has("creators") ? (
+        <View style={[styles.tabPage, { bottom: navH, display: tab === "creators" ? "flex" : "none" }]}>
+          <CreatorsScreen top={insets.top} onOpen={openPersona} />
+        </View>
+      ) : null}
+      {visited.has("map") ? (
+        <View style={[styles.tabPage, { bottom: navH, display: tab === "map" ? "flex" : "none" }]}>
+          <WebTab ref={mapRef} path="/study/graph.html" top={insets.top} onMessage={playFromMap} />
+        </View>
+      ) : null}
+      {visited.has("weekly") ? (
+        <View style={[styles.tabPage, { bottom: navH, display: tab === "weekly" ? "flex" : "none" }]}>
+          <WebTab ref={weeklyRef} path="/study/" top={insets.top} />
+        </View>
+      ) : null}
+      {visited.has("inbox") ? (
+        <View style={[styles.tabPage, { bottom: navH, display: tab === "inbox" ? "flex" : "none" }]}>
+          <NotificationsScreen key={tab === "inbox" ? "open" : "closed"} top={insets.top} onOpen={openNotification} />
+        </View>
+      ) : null}
+
+      <View style={[styles.nav, { height: navH, paddingBottom: insets.bottom }]}>
+        <NavItem icon="home" label="Home" on={tab === "home"} onPress={() => openTab("home")} />
+        <NavItem icon="people" label="Creators" on={tab === "creators"} onPress={() => openTab("creators")} />
+        <Pressable onPress={() => openTab("map")} style={styles.navCenter} hitSlop={6}>
+          <View style={[styles.mapBtn, tab === "map" && { backgroundColor: "#fff" }]}>
+            <Ionicons name="git-network-outline" size={20} color={tab === "map" ? "#000" : "#fff"} />
+          </View>
+          <Text style={[styles.navLabel, tab === "map" && styles.navOn]}>Map</Text>
+        </Pressable>
+        <NavItem icon="calendar" label="Weekly" on={tab === "weekly"} onPress={() => openTab("weekly")} />
+        <NavItem icon="chatbox-ellipses" label="Inbox" on={tab === "inbox"} onPress={() => openTab("inbox")} badge={unread} />
+      </View>
 
       {stack.slice(1).map((s, i) => {
         const isTop = i === stack.length - 2;
         const layer = { ...StyleSheet.absoluteFill, display: isTop ? ("flex" as const) : ("none" as const) };
-        if (s.name === "inbox") return <View key={i} style={layer}><NotificationsScreen top={insets.top} onBack={pop} onOpen={openNotification} /></View>;
-        if (s.name === "creators") return <View key={i} style={layer}><CreatorsScreen top={insets.top} onBack={pop} onOpen={openPersona} /></View>;
         if (s.name === "profile")
           return (
             <View key={i} style={layer}>
@@ -202,10 +259,29 @@ function Main() {
   );
 }
 
+function NavItem({ icon, label, on, onPress, badge }: { icon: "home" | "people" | "calendar" | "chatbox-ellipses"; label: string; on: boolean; onPress: () => void; badge?: number }) {
+  return (
+    <Pressable onPress={onPress} style={styles.navItem} hitSlop={6}>
+      <View>
+        <Ionicons name={on ? icon : (`${icon}-outline` as const)} size={25} color={on ? "#fff" : "#9a9a9a"} />
+        {badge ? <View style={styles.badge}><Text style={styles.badgeText}>{badge > 9 ? "9+" : badge}</Text></View> : null}
+      </View>
+      <Text style={[styles.navLabel, on && styles.navOn]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const shadow = { textShadowColor: "rgba(0,0,0,.8)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } };
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#0b0d14" },
-  topBar: { position: "absolute", left: 16, right: 16, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  topBar: { position: "absolute", left: 16, right: 16, flexDirection: "row", justifyContent: "center", alignItems: "center" },
+  tabPage: { position: "absolute", left: 0, right: 0, top: 0 },
+  nav: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", backgroundColor: "#000", borderTopWidth: StyleSheet.hairlineWidth, borderColor: "#222" },
+  navItem: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 6 },
+  navCenter: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 6 },
+  mapBtn: { width: 46, height: 28, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "#222", borderLeftWidth: 3, borderRightWidth: 3, borderLeftColor: "#25f4ee", borderRightColor: "#fe2c55" },
+  navLabel: { color: "#9a9a9a", fontSize: 10, fontWeight: "600", marginTop: 2 },
+  navOn: { color: "#fff" },
   topTitle: { color: "#fff", fontWeight: "800", fontSize: 17, ...shadow },
   tabLine: { width: 28, height: 3, borderRadius: 2, backgroundColor: "#fff", marginTop: 5 },
   topIcon: { fontSize: 22, color: "#fff", ...shadow },
