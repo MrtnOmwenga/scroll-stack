@@ -9,7 +9,7 @@ import { parse } from "yaml";
 import { z } from "zod";
 import { sql } from "../db/index.ts";
 import { HAIKU, json, looseJson } from "../llm.ts";
-import { CURRICULUM, MEDIA } from "../paths.ts";
+import { CURRICULUM, MEDIA, mediaBase } from "../paths.ts";
 import { type Mood, pickMusic } from "./music.ts";
 import { render } from "./render.ts";
 import { localVoice, type VoiceJob } from "./review.ts";
@@ -173,7 +173,7 @@ ${before.length ? `Bites already made on it (do something different): ${before.m
     for (const m of made) await sql`UPDATE videos SET status = 'failed', error = ${String(e)} WHERE id = ${m.id}`;
     throw e;
   }
-  const base = `http://127.0.0.1:${process.env.PORT ?? 8787}/media`;
+  const base = mediaBase();
   let ready = 0;
   for (const { id, dir, b, p } of made) {
     try {

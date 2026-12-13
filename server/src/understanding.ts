@@ -54,7 +54,6 @@ export async function assess(conceptId: string): Promise<Assessment | null> {
     SELECT m.id, m.author, m.body, p.name, m.persona_id FROM messages m JOIN personas p ON p.id = m.persona_id
     WHERE m.persona_id IN (SELECT persona_id FROM messages WHERE concept_id = ${conceptId} AND author = 'me')
     ORDER BY m.id`;
-  const myDms = dms.filter((m) => m.author === "me" && m.id);
   const taggedIds = new Set((await sql`SELECT id FROM messages WHERE concept_id = ${conceptId} AND author = 'me'`).map((r) => r.id));
   const dmLines: string[] = [];
   dms.forEach((m, i) => {
@@ -89,7 +88,7 @@ ${prev ? `\nPrevious assessment: ${prev.level}. ${prev.summary} Gaps then: ${(pr
   const a = await json({ purpose: `understanding:${conceptId}`, model: HAIKU, system: SYSTEM, schema: Assessment, effort: "medium", maxTokens: 3000, messages: [{ role: "user", content }] });
   const days = Math.min(45, Math.max(0.5, a.revisit_in_days));
   const lastComment = Math.max(0, ...mine.map((m) => m.id));
-  const lastMessage = Math.max(0, ...myDms.filter((m) => taggedIds.has(m.id)).map((m) => m.id));
+  const lastMessage = Math.max(0, ...taggedIds);
 
   await sql`INSERT INTO concept_understanding (concept_id, level, summary, gaps, revisit_days, reason, last_comment_id, last_message_id)
     VALUES (${conceptId}, ${a.level}, ${a.summary}, ${sql.json(a.gaps)}, ${days}, ${a.reason}, ${lastComment}, ${lastMessage})

@@ -2,6 +2,7 @@
 //   node --env-file=.env server/src/video/cli.ts plan 10
 //   node --env-file=.env server/src/video/cli.ts batch 10
 //   node --env-file=.env server/src/video/cli.ts rerender <video-id>
+//   node --env-file=.env server/src/video/cli.ts thumbs
 //   node --env-file=.env server/src/video/cli.ts make <concept-id> [intro|deep|pattern|tip|revisit|compare]
 import { sql } from "../db/index.ts";
 import { planNext } from "./plan.ts";
@@ -39,7 +40,7 @@ try {
       try { await produce(p.conceptId, p.type); } catch (e) { console.error(`[${p.conceptId}] failed:`, e); }
     }
   } else {
-    console.log("commands: plan <n> | batch <n> | make <concept> [type]");
+    console.log("commands: plan <n> | batch <n> | make <concept> [type] | rerender <video-id> | thumbs");
   }
 } finally {
   await sql.end();

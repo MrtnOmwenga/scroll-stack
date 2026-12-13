@@ -3,17 +3,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { makeThumb } from "./thumb.ts";
 import { join } from "node:path";
 import { sql } from "../db/index.ts";
-import { MEDIA } from "../paths.ts";
+import { MEDIA, mediaBase } from "../paths.ts";
 import { writeScript } from "./write.ts";
-import type { Script } from "./schema.ts";
+import type { Script, VideoType } from "./schema.ts";
 import { speak } from "./voice.ts";
 import { render } from "./render.ts";
 import { pickMusic } from "./music.ts";
-import type { VideoType } from "./schema.ts";
 import type { Angle } from "./angles.ts";
-
-// The headless browser fetches narration audio from our own server.
-const mediaBase = () => `http://127.0.0.1:${process.env.PORT ?? 8787}/media`;
 
 export async function produce(conceptId: string, type: VideoType, log = console.log, prewritten?: Script, angle?: Angle) {
   const t0 = Date.now();

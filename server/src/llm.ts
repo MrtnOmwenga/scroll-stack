@@ -6,8 +6,7 @@ import type { z } from "zod";
 import { sql } from "./db/index.ts";
 
 export const MODEL = "claude-opus-5-5";
-// Monthly caps (USD). Total budget is $50: Claude gets the larger share, ElevenLabs the rest.
-// monthly budgets in USD: Claude API $20 (kept a dollar under), ElevenLabs Creator $22
+// Monthly caps in USD: Claude API $20 (kept a dollar under), ElevenLabs Creator plan $22
 export const CAPS = { anthropic: 19, elevenlabs: 22 };
 export const HAIKU = "claude-haiku-5-5";
 // list prices per 1M tokens (Haiku: prompts up to 100K tokens)
