@@ -45,11 +45,11 @@
     <div class="meta"><span id="q-track"></span><span id="q-concept"></span></div>
     <h2 id="q-text"></h2>
     <ol id="q-choices" class="choices"></ol>
-    <div id="confidence" class="confidence hidden">
-      <span>How sure were you?</span>
-      <button data-c="sure"><kbd>S</kbd> Sure</button>
-      <button data-c="think"><kbd>T</kbd> Think so</button>
-      <button data-c="guess"><kbd>G</kbd> Guessed</button>
+    <div id="confidence" class="confidence">
+      <label class="toggle" title="Turn on before picking an answer you're not confident about">
+        <input type="checkbox" id="not-sure"> <kbd>N</kbd> I'm not sure
+      </label>
+      <button id="dont-know"><kbd>D</kbd> I don't know</button>
     </div>
     <div id="feedback" class="feedback hidden">
       <div id="fb-verdict"></div>

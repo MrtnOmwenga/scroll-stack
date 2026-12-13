@@ -63,3 +63,6 @@ button.link { background: none; border: none; color: var(--muted); padding: 0; m
 .week-stats b { display: block; font-size: 24px; }
 .week-stats span { color: var(--muted); font-size: 13px; }
 .concept-list { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 24px; }
+.confidence .toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); padding: 8px 12px; border: 1px solid #232a3c; border-radius: 8px; }
+.confidence .toggle:has(input:checked) { border-color: #ffc53d; background: #2a2412; }
+.confidence .toggle input { accent-color: #ffc53d; }

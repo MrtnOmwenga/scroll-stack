@@ -53,7 +53,7 @@ export async function placementRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const id = Number(req.params.id);
       const { questionId, chosen, confidence, ms } = req.body;
-      if (!["sure", "think", "guess"].includes(confidence)) return reply.code(400).send({ error: "bad confidence" });
+      if (!["sure", "think", "guess", "dontknow"].includes(confidence)) return reply.code(400).send({ error: "bad confidence" });
       const q = graph.questions.find((x) => x.id === questionId);
       if (!q) return reply.code(404).send({ error: "no such question" });
       const dup = await sql`SELECT 1 FROM quiz_answers WHERE session_id = ${id} AND question_id = ${questionId}`;
@@ -101,8 +101,8 @@ export async function placementRoutes(app: FastifyInstance) {
       correct: answers.filter((a) => a.correct).length,
       sureAnswers: sure.length,
       sureCorrect: sure.filter((a) => a.correct).length,
-      unsureCorrect: answers.filter((a) => a.confidence !== "sure" && a.correct).length,
-      unsureTotal: answers.filter((a) => a.confidence !== "sure").length,
+      unsureCorrect: answers.filter((a) => !["sure", "dontknow"].includes(a.confidence) && a.correct).length,
+      unsureTotal: answers.filter((a) => !["sure", "dontknow"].includes(a.confidence)).length,
     };
     return { tracks, calibration };
   });
@@ -114,7 +114,7 @@ export async function placementRoutes(app: FastifyInstance) {
     const id = Number(req.params.id);
     const answers = await sql`
       SELECT c.title, t.name AS track, q.question, q.choices->>q.answer AS right_answer,
-             q.choices->>a.chosen AS my_answer, a.correct, a.confidence
+             coalesce(q.choices->>a.chosen, '(said they didn''t know)') AS my_answer, a.correct, a.confidence
       FROM quiz_answers a JOIN quiz_questions q ON q.id = a.question_id
       JOIN concepts c ON c.id = q.concept_id JOIN tracks t ON t.id = c.track_id
       WHERE a.session_id = ${id} ORDER BY a.id`;

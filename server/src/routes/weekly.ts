@@ -166,7 +166,7 @@ export async function weeklyRoutes(app: FastifyInstance) {
     async (req, reply) => {
       const id = Number(req.params.id);
       const { questionId, chosen, confidence, ms } = req.body;
-      if (!["sure", "think", "guess"].includes(confidence)) return reply.code(400).send({ error: "bad confidence" });
+      if (!["sure", "think", "guess", "dontknow"].includes(confidence)) return reply.code(400).send({ error: "bad confidence" });
       const [q] = await sql`SELECT concept_id, answer, why FROM quiz_questions WHERE id = ${questionId}`;
       if (!q) return reply.code(404).send({ error: "no such question" });
       const correct = chosen === q.answer;
@@ -188,7 +188,7 @@ export async function weeklyRoutes(app: FastifyInstance) {
 
   const detail = (id: number) => sql`
     SELECT c.id AS concept_id, c.title, t.name AS track, q.question, q.choices->>q.answer AS right_answer,
-           q.choices->>a.chosen AS my_answer, a.correct, a.confidence
+           coalesce(q.choices->>a.chosen, '(said they didn''t know)') AS my_answer, a.correct, a.confidence
     FROM quiz_answers a JOIN quiz_questions q ON q.id = a.question_id
     JOIN concepts c ON c.id = q.concept_id JOIN tracks t ON t.id = c.track_id
     WHERE a.session_id = ${id} ORDER BY a.id`;
@@ -199,7 +199,7 @@ export async function weeklyRoutes(app: FastifyInstance) {
     if (!s) return reply.code(404).send({ error: "no such session" });
     const rows = await detail(id);
     const sure = rows.filter((a) => a.confidence === "sure");
-    const unsure = rows.filter((a) => a.confidence !== "sure");
+    const unsure = rows.filter((a) => !["sure", "dontknow"].includes(a.confidence));
     return {
       week: s.state.week,
       calibration: {

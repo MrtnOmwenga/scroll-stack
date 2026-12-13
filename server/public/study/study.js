@@ -14,7 +14,7 @@ const base = () => `/api/${mode}/${sessionId}`;
 let max = 120;
 let q = null;          // current question
 let picked = null;     // original choice index
-let stage = "pick";    // pick | confidence | feedback
+let stage = "pick";    // pick | feedback
 let shownAt = 0;
 
 async function boot() {
@@ -78,21 +78,24 @@ async function next() {
   ol.className = "choices";
   ol.innerHTML = q.choices.map((c, n) => `<li data-i="${c.i}"><span class="k">${n + 1}</span><span>${esc(c.text)}</span></li>`).join("");
   ol.querySelectorAll("li").forEach((li) => (li.onclick = () => pick(Number(li.dataset.i))));
-  $("#confidence").classList.add("hidden");
+  $("#not-sure").checked = false;
+  $("#confidence").classList.remove("hidden");
   $("#feedback").classList.add("hidden");
   show("quiz");
 }
 
+// Clicking an answer submits it; "I'm not sure" (toggled first) marks it unconfident; "I don't know" skips.
 function pick(i) {
   if (stage === "feedback") return;
-  picked = i; stage = "confidence";
+  picked = i;
   document.querySelectorAll("#q-choices li").forEach((li) => li.classList.toggle("picked", Number(li.dataset.i) === i));
-  $("#confidence").classList.remove("hidden");
+  submit($("#not-sure").checked ? "think" : "sure");
 }
 
-async function confidence(c) {
-  if (stage !== "confidence") return;
+async function submit(c) {
+  if (stage === "feedback") return;
   stage = "feedback";
+  if (c === "dontknow") picked = -1;
   const r = await api(`${base()}/answer`, {
     method: "POST",
     body: { questionId: q.id, chosen: picked, confidence: c, ms: Date.now() - shownAt },
@@ -107,13 +110,13 @@ async function confidence(c) {
   });
   $("#confidence").classList.add("hidden");
   const v = $("#fb-verdict");
-  v.textContent = r.correct ? (c === "sure" ? "Correct." : "Correct. You knew more than you thought.") : "Not quite.";
-  v.className = r.correct ? "good" : "bad";
+  v.textContent = c === "dontknow" ? "Fair enough. Here's the answer." : r.correct ? (c === "sure" ? "Correct." : "Correct. You knew more than you thought.") : "Not quite.";
+  v.className = r.correct ? "good" : c === "dontknow" ? "" : "bad";
   $("#fb-why").textContent = r.why;
   $("#feedback").classList.remove("hidden");
   $("#next").focus();
 }
-document.querySelectorAll("#confidence button").forEach((b) => (b.onclick = () => confidence(b.dataset.c)));
+$("#dont-know").onclick = () => submit("dontknow");
 $("#next").onclick = () => next();
 $("#finish-early").onclick = () => {
   const msg = mode === "weekly" ? "Finish now and go to the chat?" : "Finish now? Unanswered areas will be estimated from the concept graph.";
@@ -126,8 +129,10 @@ document.addEventListener("keydown", (e) => {
   if (/^[1-4]$/.test(k) && stage !== "feedback") {
     const li = document.querySelectorAll("#q-choices li")[Number(k) - 1];
     if (li) pick(Number(li.dataset.i));
-  } else if (stage === "confidence" && ({ s: "sure", t: "think", g: "guess" })[k]) {
-    confidence({ s: "sure", t: "think", g: "guess" }[k]);
+  } else if (stage === "pick" && k === "n") {
+    $("#not-sure").checked = !$("#not-sure").checked;
+  } else if (stage === "pick" && k === "d") {
+    submit("dontknow");
   } else if (stage === "feedback" && k === "enter") {
     e.preventDefault(); next();
   }
