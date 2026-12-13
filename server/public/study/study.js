@@ -96,10 +96,19 @@ async function submit(c) {
   if (stage === "feedback") return;
   stage = "feedback";
   if (c === "dontknow") picked = -1;
-  const r = await api(`${base()}/answer`, {
-    method: "POST",
-    body: { questionId: q.id, chosen: picked, confidence: c, ms: Date.now() - shownAt },
-  });
+  let r;
+  try {
+    r = await api(`${base()}/answer`, {
+      method: "POST",
+      body: { questionId: q.id, chosen: picked, confidence: c, ms: Date.now() - shownAt },
+    });
+  } catch (e) {
+    // let the answer be given again instead of leaving the question stuck
+    stage = "pick";
+    document.querySelectorAll("#q-choices li").forEach((li) => li.classList.remove("picked"));
+    alert(`Couldn't save the answer: ${e.message}`);
+    return;
+  }
   const ol = $("#q-choices");
   ol.classList.add("locked");
   ol.querySelectorAll("li").forEach((li) => {

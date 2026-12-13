@@ -82,8 +82,10 @@ export async function messageRoutes(app: FastifyInstance) {
   });
 
   app.post<{ Params: { persona: string }; Body: { body: string; clientId?: string } }>("/api/messages/:persona", async (req, reply) => {
-    const body = (req.body.body ?? "").trim();
+    const body = (req.body?.body ?? "").trim();
     if (!body) return reply.code(400).send({ error: "empty" });
+    const [persona] = await sql`SELECT 1 FROM personas WHERE id = ${req.params.persona}`;
+    if (!persona) return reply.code(404).send({ error: "no such creator" });
     const [m] = await sql`
       INSERT INTO messages (persona_id, author, body, client_id) VALUES (${req.params.persona}, 'me', ${body}, ${req.body.clientId ?? null})
       ON CONFLICT (client_id) DO UPDATE SET body = EXCLUDED.body

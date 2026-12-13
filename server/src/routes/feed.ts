@@ -22,23 +22,28 @@ const videoRow = sql`
   coalesce(r.liked, false) AS liked, coalesce(r.saved, false) AS saved,
   (SELECT p2.name FROM videos o JOIN personas p2 ON p2.id = o.persona_id WHERE o.id = v.revisit_of) AS reviewing,
   (SELECT count(*)::int FROM comments cm WHERE cm.video_id = v.id) AS comments`;
+const videoJoins = sql`
+  JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
+  LEFT JOIN reactions r ON r.video_id = v.id`;
+
+/** A video row as the app wants it: with its file and thumbnail URLs. */
+const asVideo = (v: Record<string, unknown>) => {
+  const file = String(v.file);
+  return { kind: "video" as const, ...v, url: `/media/${file}`, thumb: `/media/${file.replace(/[^/]+$/, "thumb.jpg")}` };
+};
 
 export async function feedRoutes(app: FastifyInstance) {
   // The feed: unwatched videos first, then videos whose concept is due for review, with quiz cards mixed in.
   app.get<{ Querystring: { limit?: string } }>("/api/feed", async (req) => {
-    const limit = Math.min(Number(req.query.limit ?? 30), 60);
+    const limit = Math.min(Number(req.query.limit) || 30, 60);
     const fresh = await sql`
-      SELECT ${videoRow}, false AS revisit FROM videos v
-      JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
-      LEFT JOIN reactions r ON r.video_id = v.id
+      SELECT ${videoRow}, false AS revisit FROM videos v ${videoJoins}
       WHERE v.status = 'ready' AND v.type NOT IN ('review', 'bite')
         AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
       ORDER BY v.ready_at, v.id LIMIT ${limit}`;
     const due = await sql`
       SELECT DISTINCT ON (v.concept_id) ${videoRow}, true AS revisit FROM videos v
-      JOIN review_schedule rs ON rs.concept_id = v.concept_id AND rs.due_at <= now()
-      JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
-      LEFT JOIN reactions r ON r.video_id = v.id
+      JOIN review_schedule rs ON rs.concept_id = v.concept_id AND rs.due_at <= now() ${videoJoins}
       WHERE v.status = 'ready'
         -- a due concept comes back as its unwatched review if one is ready, else as the original again
         AND (
@@ -48,9 +53,7 @@ export async function feedRoutes(app: FastifyInstance) {
                         WHERE v2.concept_id = v.concept_id AND v2.type <> 'bite' AND w.at > now() - interval '12 hours')
       ORDER BY v.concept_id, (v.type = 'review') DESC, v.id DESC LIMIT 10`;
     const bites = await sql`
-      SELECT ${videoRow}, false AS revisit FROM videos v
-      JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
-      LEFT JOIN reactions r ON r.video_id = v.id
+      SELECT ${videoRow}, false AS revisit FROM videos v ${videoJoins}
       WHERE v.status = 'ready' AND v.type = 'bite'
         AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
       ORDER BY v.id LIMIT 12`;
@@ -72,7 +75,7 @@ export async function feedRoutes(app: FastifyInstance) {
     videos.push(...bites);
     let sinceQuiz = 0;
     for (const v of videos) {
-      items.push({ kind: "video", ...v, url: `/media/${v.file}`, thumb: `/media/${String(v.file).replace(/[^/]+$/, "thumb.jpg")}` });
+      items.push(asVideo(v));
       if (++sinceQuiz >= QUIZ_EVERY && quizzes.length) {
         const q = quizzes.shift()!;
         items.push({ kind: "quiz", ...q });
@@ -84,19 +87,18 @@ export async function feedRoutes(app: FastifyInstance) {
   });
 
   app.get<{ Params: { id: string } }>("/api/videos/:id", async (req, reply) => {
-    const [v] = await sql`
-      SELECT ${videoRow} FROM videos v
-      JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
-      LEFT JOIN reactions r ON r.video_id = v.id WHERE v.id = ${Number(req.params.id)}`;
+    const [v] = await sql`SELECT ${videoRow} FROM videos v ${videoJoins} WHERE v.id = ${Number(req.params.id)} AND v.status = 'ready'`;
     if (!v) return reply.code(404).send({ error: "not found" });
-    return { kind: "video", ...v, url: `/media/${v.file}`, thumb: `/media/${String(v.file).replace(/[^/]+$/, "thumb.jpg")}` };
+    return asVideo(v);
   });
 
   app.post<{ Params: { id: string }; Body: { watchedMs: number; durationMs?: number; completed?: boolean } }>(
     "/api/videos/:id/watch",
-    async (req) => {
+    async (req, reply) => {
       const id = Number(req.params.id);
-      const { watchedMs, durationMs } = req.body;
+      const { watchedMs, durationMs } = req.body ?? {};
+      if (!Number.isFinite(watchedMs) || (durationMs != null && !Number.isFinite(durationMs)))
+        return reply.code(400).send({ error: "watchedMs and durationMs must be numbers" });
       // finished = actually played (not scrubbed) at least 90% of it; anything less comes back in the feed later
       const completed = !!req.body.completed && !!durationMs && watchedMs >= durationMs * 0.9;
       await sql`INSERT INTO watch_events (video_id, watched_ms, duration_ms, completed)
@@ -114,14 +116,15 @@ export async function feedRoutes(app: FastifyInstance) {
     },
   );
 
-  app.post<{ Params: { id: string }; Body: { liked?: boolean; saved?: boolean } }>("/api/videos/:id/react", async (req) => {
+  app.post<{ Params: { id: string }; Body: { liked?: boolean; saved?: boolean } }>("/api/videos/:id/react", async (req, reply) => {
     const id = Number(req.params.id);
+    const [v] = await sql`SELECT concept_id FROM videos WHERE id = ${id}`;
+    if (!v) return reply.code(404).send({ error: "not found" });
     const [cur] = await sql`SELECT liked, saved FROM reactions WHERE video_id = ${id}`;
-    const liked = req.body.liked ?? cur?.liked ?? false;
-    const saved = req.body.saved ?? cur?.saved ?? false;
+    const liked = req.body?.liked ?? cur?.liked ?? false;
+    const saved = req.body?.saved ?? cur?.saved ?? false;
     await sql`INSERT INTO reactions (video_id, liked, saved) VALUES (${id}, ${liked}, ${saved})
       ON CONFLICT (video_id) DO UPDATE SET liked = EXCLUDED.liked, saved = EXCLUDED.saved, updated_at = now()`;
-    const [v] = await sql`SELECT concept_id FROM videos WHERE id = ${id}`;
     if (liked || saved) await review(v.concept_id, liked && saved ? "both" : liked ? "liked" : "saved");
     return { liked, saved };
   });
@@ -141,7 +144,7 @@ export async function feedRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string }; Body: { body: string; parentId?: number; clientId?: string } }>(
     "/api/videos/:id/comments",
     async (req, reply) => {
-      const body = (req.body.body ?? "").trim();
+      const body = (req.body?.body ?? "").trim();
       if (!body) return reply.code(400).send({ error: "empty" });
       const [c] = await sql`
         INSERT INTO comments (video_id, parent_id, author, body, client_id)
@@ -178,8 +181,10 @@ export async function feedRoutes(app: FastifyInstance) {
   app.post<{ Params: { id: string }; Body: { chosen: number } }>("/api/quiz/:id/answer", async (req, reply) => {
     const [q] = await sql`SELECT id, answer, why, concept_id FROM quiz_questions WHERE id = ${Number(req.params.id)}`;
     if (!q) return reply.code(404).send({ error: "not found" });
-    const correct = req.body.chosen === q.answer;
-    await sql`INSERT INTO feed_answers (question_id, chosen, correct) VALUES (${q.id}, ${req.body.chosen}, ${correct})`;
+    const chosen = req.body?.chosen;
+    if (!Number.isInteger(chosen)) return reply.code(400).send({ error: "chosen must be an integer" });
+    const correct = chosen === q.answer;
+    await sql`INSERT INTO feed_answers (question_id, chosen, correct) VALUES (${q.id}, ${chosen}, ${correct})`;
     await review(q.concept_id, correct ? "quiz_right" : "quiz_wrong");
     return { correct, answer: q.answer, why: q.why };
   });
@@ -197,8 +202,7 @@ export async function feedRoutes(app: FastifyInstance) {
       SELECT ${videoRow},
         EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed) AS watched,
         coalesce(m.level, 'untested') AS level
-      FROM videos v JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
-      LEFT JOIN reactions r ON r.video_id = v.id LEFT JOIN mastery m ON m.concept_id = v.concept_id
+      FROM videos v ${videoJoins} LEFT JOIN mastery m ON m.concept_id = v.concept_id
       WHERE v.persona_id = ${p.id} AND v.status = 'ready' ORDER BY v.ready_at DESC`;
     const tracks = await sql`SELECT DISTINCT t.name FROM concepts c JOIN tracks t ON t.id = c.track_id WHERE c.persona_id = ${p.id}`;
     const [stats] = await sql`
@@ -212,11 +216,12 @@ export async function feedRoutes(app: FastifyInstance) {
       bio: p.data.bio ?? p.data.tagline, signature: p.data.signature ?? null,
       stats: { videos: videos.length, watched: stats.watched, topics: stats.topics, messages },
       topics: tracks.map((t) => t.name),
-      videos: videos.map((v) => ({ kind: "video", ...v, url: `/media/${v.file}`, thumb: `/media/${String(v.file).replace(/[^/]+$/, "thumb.jpg")}` })),
+      videos: videos.map(asVideo),
     };
   });
 
-  app.post<{ Body: { token: string } }>("/api/devices", async (req) => {
+  app.post<{ Body: { token: string } }>("/api/devices", async (req, reply) => {
+    if (typeof req.body?.token !== "string" || !req.body.token) return reply.code(400).send({ error: "token required" });
     await sql`INSERT INTO devices (token) VALUES (${req.body.token}) ON CONFLICT (token) DO UPDATE SET last_seen = now()`;
     return { ok: true };
   });

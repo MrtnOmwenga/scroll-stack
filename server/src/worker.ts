@@ -126,19 +126,21 @@ async function make(p: Item, script?: Script) {
 /** Make reviews for concepts coming due, then top up bites (local voices, so only the Haiku scripts cost anything). */
 export async function reviews(reason: string) {
   if (running) return;
-  if ((await spentThisMonth("anthropic")) >= CAPS.anthropic * 0.97) return;
-  running = true;
+  running = true; // before any await, so a refill can't start in between
   try {
-    const n = await makeReviews(12, log);
-    if (n) log(`[worker] ${reason}: ${n} reviews ready`);
-  } catch (e) {
-    log(`[worker] reviews failed: ${e}`);
-  }
-  try {
-    const n = await makeBites(4, log);
-    if (n) log(`[worker] ${reason}: ${n} bites ready`);
-  } catch (e) {
-    log(`[worker] bites failed: ${e}`);
+    if ((await spentThisMonth("anthropic")) >= CAPS.anthropic * 0.97) return;
+    try {
+      const n = await makeReviews(12, log);
+      if (n) log(`[worker] ${reason}: ${n} reviews ready`);
+    } catch (e) {
+      log(`[worker] reviews failed: ${e}`);
+    }
+    try {
+      const n = await makeBites(4, log);
+      if (n) log(`[worker] ${reason}: ${n} bites ready`);
+    } catch (e) {
+      log(`[worker] bites failed: ${e}`);
+    }
   } finally {
     running = false;
   }
@@ -187,13 +189,19 @@ async function reminders(now: Date) {
 export function startWorker(logger: (msg: string) => void) {
   log = logger;
   let lastNightly = "";
+  // A tick can outlast the 10-minute interval (Haiku calls, renders); never run two at once, or the same
+  // pinned answer or assessment could be written twice.
+  let ticking = false;
   const tick = async () => {
+    if (ticking) return;
+    ticking = true;
     const now = new Date();
     try {
       const day = now.toDateString();
       if (now.getHours() === 3 && lastNightly !== day) {
         lastNightly = day;
-        await refill("nightly");
+        // can take hours (batch scripts, renders): runs alongside the ticks, which skip video work meanwhile
+        refill("nightly").catch((e) => log(`[worker] nightly refill failed: ${e}`));
       }
       await assessPending(log); // comments -> understanding -> review timing, before reviews are made
       await reviews(now.getHours() === 3 ? "nightly" : "tick");
@@ -202,6 +210,8 @@ export function startWorker(logger: (msg: string) => void) {
       kick("tick");
     } catch (e) {
       log(`[worker] tick failed: ${e}`);
+    } finally {
+      ticking = false;
     }
   };
   setInterval(tick, 10 * 60 * 1000); // every 10 minutes

@@ -40,7 +40,7 @@ up to 10. Each must be clearly distinct from the earlier videos and from the oth
 /** Plan a concept's follow-up angles once (stored even when Haiku decides there are none). */
 export async function planAngles(conceptId: string): Promise<number> {
   const [c] = await sql`SELECT c.title, c.kind, t.name AS track FROM concepts c JOIN tracks t ON t.id = c.track_id WHERE c.id = ${conceptId}`;
-  const vids = await sql`SELECT type, title, script FROM videos WHERE concept_id = ${conceptId} AND type <> 'review' AND status = 'ready' ORDER BY id`;
+  const vids = await sql`SELECT type, title, script FROM videos WHERE concept_id = ${conceptId} AND type NOT IN ('review', 'bite') AND status = 'ready' ORDER BY id`;
   const next = await sql`SELECT c.title FROM concept_edges e JOIN concepts c ON c.id = e.concept_id WHERE e.prereq_id = ${conceptId} LIMIT 8`;
   const brief = `Concept: "${c.title}" (track: ${c.track}${c.kind !== "concept" ? `, kind: ${c.kind}` : ""})
 Later concepts that get their own videos (don't plan these as follow-ups): ${next.map((r) => r.title).join("; ") || "-"}
@@ -70,7 +70,7 @@ export async function nextFollowUps(n: number, log = console.log): Promise<{ con
        + CASE WHEN c.track_id = 'patterns' THEN 1 ELSE 0 END)::int AS score,
       EXISTS (SELECT 1 FROM concept_angle_plans ap WHERE ap.concept_id = c.id) AS planned
     FROM concepts c
-    JOIN videos v ON v.concept_id = c.id AND v.type <> 'review' AND v.status = 'ready'
+    JOIN videos v ON v.concept_id = c.id AND v.type NOT IN ('review', 'bite') AND v.status = 'ready'
     LEFT JOIN reactions r ON r.video_id = v.id
     LEFT JOIN mastery m ON m.concept_id = c.id
     WHERE coalesce(m.level, '') <> 'shaky'

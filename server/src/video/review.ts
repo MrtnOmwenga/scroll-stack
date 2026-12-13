@@ -4,13 +4,11 @@ import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sql } from "../db/index.ts";
-import { MEDIA, ROOT } from "../paths.ts";
+import { MEDIA, ROOT, mediaBase } from "../paths.ts";
 import { type Recap, type Reviewer, reviewers, writeRecap } from "./recap.ts";
 import { render } from "./render.ts";
 import { type Mood, pickMusic } from "./music.ts";
 import { makeThumb } from "./thumb.ts";
-
-const mediaBase = () => `http://127.0.0.1:${process.env.PORT ?? 8787}/media`;
 
 // what the closing card says above the question, per format
 const ASK_HEADING: Record<Reviewer["format"], string> = {
@@ -29,15 +27,15 @@ const VISUAL_KINDS = ["code", "array", "diagram", "compare", "fact"];
 
 type Due = { conceptId: string; concept: string; sourceId: number; reviewerId: string };
 
-/** Concepts due within a day that have a watched video and no review yet in this scheduling cycle. */
 // formats that re-explain or fill a hole, for concepts my comments showed I hadn't fully got
 const GAP_FORMATS = ["new-angle", "fill-gap", "refute", "scenario"];
 
+/** Concepts due within a day that have a watched video and no review yet in this scheduling cycle. */
 export async function dueForReview(limit: number): Promise<Due[]> {
   const rows = await sql<{ concept_id: string; concept: string; source_id: number | null; past: string[] | null; understanding: string | null }[]>`
     SELECT rs.concept_id, c.title AS concept,
       (SELECT u.level FROM concept_understanding u WHERE u.concept_id = rs.concept_id) AS understanding,
-      (SELECT v.id FROM videos v WHERE v.concept_id = rs.concept_id AND v.type <> 'review' AND v.status = 'ready'
+      (SELECT v.id FROM videos v WHERE v.concept_id = rs.concept_id AND v.type NOT IN ('review', 'bite') AND v.status = 'ready'
          AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
        ORDER BY v.id DESC LIMIT 1) AS source_id,
       (SELECT array_agg(v.persona_id ORDER BY v.created_at DESC) FROM videos v
@@ -94,9 +92,16 @@ export function localVoice(jobs: VoiceJob[], log: (m: string) => void): Promise<
         const line = buf.slice(0, i);
         buf = buf.slice(i + 1);
         if (!line.trim()) continue;
-        const r = JSON.parse(line) as Voiced;
+        // a stray non-JSON line (a library printing to stdout) must not throw here: it would take the server down
+        let r: Voiced;
+        try {
+          r = JSON.parse(line) as Voiced;
+        } catch {
+          log(`[voice] ignoring output: ${line.slice(0, 200)}`);
+          continue;
+        }
         done.set(r.out, r);
-        if (r.error) log(`[reviews] voice failed for ${r.out}: ${r.error}`);
+        if (r.error) log(`[voice] failed for ${r.out}: ${r.error}`);
       }
     });
     p.stderr.on("data", (d) => (err = (err + d).slice(-2000)));
@@ -112,7 +117,7 @@ const originalScenes = async (videoId: number) => {
 };
 
 /** The review's main scene: the original's chosen visual (steps re-timed evenly), else heading + notes. */
-function reviewScene(s: Recap, _src: number, blank: Record<string, null>, orig: Record<string, any>[]) {
+function reviewScene(s: Recap, blank: Record<string, null>, orig: Record<string, any>[]) {
   const o = s.visual != null ? orig[s.visual] : null;
   if (o && VISUAL_KINDS.includes(o.kind) && o[o.kind]) {
     const viz = structuredClone(o[o.kind]);
@@ -170,7 +175,7 @@ export async function makeReviews(limit: number, log = console.log, reviewerFor?
           title: `Review: ${d.concept}`,
           takeaway: s.question,
           scenes: [
-            reviewScene(s, d.sourceId, blank, await originalScenes(d.sourceId)),
+            reviewScene(s, blank, await originalScenes(d.sourceId)),
             { kind: "outro", narration: s.ask, heading: ASK_HEADING[r.format], lines: [], ...blank },
           ],
         },
