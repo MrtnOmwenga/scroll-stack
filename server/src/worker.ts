@@ -15,7 +15,8 @@ import { produce } from "./video/produce.ts";
 import { voiceQuota } from "./video/voice.ts";
 import { BudgetExceeded, CAPS, spentThisMonth } from "./llm.ts";
 
-const CHARS_PER_VIDEO = 1200;
+// ElevenLabs credits per video, measured: about 500 with eleven_v4 (0.4 credits per character); 600 leaves margin
+const CHARS_PER_VIDEO = 600;
 let running = false;
 let log: (msg: string) => void = console.log;
 

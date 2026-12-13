@@ -8,7 +8,8 @@ export type Voiced = { file: string; duration: number; words: Word[] };
 const MODEL = "eleven_v4";
 // Starter plan: ~$5 for 40k characters. Used only for the spend ledger.
 // Creator plan: $22 for 121k credits a month (the quota check in the worker is the real limit)
-const USD_PER_CHAR = 22 / 121000;
+// $22 for 121k credits; eleven_v4 measured at about 0.41 credits per character
+const USD_PER_CHAR = (22 / 121000) * 0.41;
 
 export async function voiceQuota() {
   const r = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": key() } });
