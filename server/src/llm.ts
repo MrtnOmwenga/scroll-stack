@@ -7,7 +7,8 @@ import { sql } from "./db/index.ts";
 
 export const MODEL = "claude-opus-5-5";
 // Monthly caps (USD). Total budget is $50: Claude gets the larger share, ElevenLabs the rest.
-export const CAPS = { anthropic: 35, elevenlabs: 15 };
+// monthly budgets in USD: Claude API $20 (kept a dollar under), ElevenLabs Creator $22
+export const CAPS = { anthropic: 19, elevenlabs: 22 };
 // Claude Opus 5.5 list prices per 1M tokens
 const PRICE = { input: 4, output: 20, cacheRead: 0.2, cacheWrite: 5 };
 
