@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sql } from "./db/index.ts";
 import { ROOT } from "./paths.ts";
+import { isViewing, threadKey } from "./presence.ts";
 
 type ServiceAccount = { project_id: string; client_email: string; private_key: string; token_uri: string };
 const KEY_FILE = join(ROOT, "firebase-service-account.json");
@@ -58,9 +59,13 @@ async function sendTo(token: string, title: string, body: string, data: Record<s
 }
 
 export async function notify(n: { kind: string; title: string; body?: string; videoId?: number; commentId?: number; personaId?: string }) {
-  const [row] = await sql`INSERT INTO notifications (kind, title, body, video_id, comment_id, persona_id)
-    VALUES (${n.kind}, ${n.title}, ${n.body ?? null}, ${n.videoId ?? null}, ${n.commentId ?? null}, ${n.personaId ?? null}) RETURNING id`;
-  if (!account) return row.id;
+  // a reply landing in the comments sheet or chat that's open right now is already seen
+  const key = n.personaId ? threadKey.chat(n.personaId) : n.videoId && n.commentId ? threadKey.video(n.videoId) : null;
+  const seen = key !== null && isViewing(key);
+  const [row] = await sql`INSERT INTO notifications (kind, title, body, video_id, comment_id, persona_id, read_at)
+    VALUES (${n.kind}, ${n.title}, ${n.body ?? null}, ${n.videoId ?? null}, ${n.commentId ?? null}, ${n.personaId ?? null},
+      ${seen ? sql`now()` : null}) RETURNING id`;
+  if (!account || seen) return row.id;
   const tokens = await sql`SELECT token FROM devices`;
   // FCM data values must be strings
   const data: Record<string, string> = { notificationId: String(row.id), kind: n.kind };

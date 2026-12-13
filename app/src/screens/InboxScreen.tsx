@@ -1,3 +1,4 @@
+import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Avatar } from "../components/Avatar";
@@ -13,10 +14,12 @@ type Props = {
   top: number;
   onOpen: (n: Notification) => void;
   onOpenChat: (c: { id: string; name: string; handle: string; color: string; avatar_url: string | null }) => void;
+  /** the unread count changed here (mark all as read) */
+  onRead: () => void;
 };
 
 /** Messages with creators on top, then activity (replies, reminders). */
-export function InboxScreen({ top, onOpen, onOpenChat }: Props) {
+export function InboxScreen({ top, onOpen, onOpenChat, onRead }: Props) {
   const [items, setItems] = useState<Notification[] | null>(null);
   const [convos, setConvos] = useState<Conversation[]>([]);
   const [people, setPeople] = useState<Map<string, CreatorSummary>>(new Map());
@@ -26,9 +29,25 @@ export function InboxScreen({ top, onOpen, onOpenChat }: Props) {
     api.personas().then((ps) => setPeople(new Map(ps.map((p) => [p.id, p])))).catch(() => {});
   }, []);
 
+  const anyUnread = (items ?? []).some((n) => !n.read_at) || convos.some((c) => c.unread);
+  const readAll = async () => {
+    const now = new Date().toISOString();
+    setItems((xs) => xs && xs.map((n) => ({ ...n, read_at: n.read_at ?? now })));
+    setConvos((cs) => cs.map((c) => ({ ...c, unread: 0 })));
+    await api.readAll().catch(() => {});
+    onRead();
+  };
+
   return (
     <View style={[styles.screen, { paddingTop: top }]}>
-      <ScreenHeader title="Inbox" />
+      <ScreenHeader
+        title="Inbox"
+        right={anyUnread ? (
+          <Pressable onPress={readAll} hitSlop={12} accessibilityLabel="Mark all as read">
+            <Ionicons name="checkmark-done" size={24} color={C.accent} />
+          </Pressable>
+        ) : null}
+      />
       <ScrollView contentContainerStyle={{ paddingBottom: 20 }}>
         <T v="label" style={styles.section}>Messages</T>
         {convos.length ? (

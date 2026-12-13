@@ -113,6 +113,8 @@ function Main() {
   }, []);
 
   const loadUnread = useCallback(() => api.notifications().then((r) => setUnread(r.unread)).catch(() => {}), []);
+  // opening comments or a chat reads its notifications on the server, so refresh the badge as they open and close
+  useEffect(() => { loadUnread(); }, [comments, stack.length, loadUnread]);
 
   useEffect(() => {
     loadFeed();
@@ -241,7 +243,7 @@ function Main() {
       ) : null}
       {visited.has("inbox") ? (
         <View style={[styles.tabPage, { bottom: navH, display: tab === "inbox" ? "flex" : "none" }]}>
-          <InboxScreen key={tab === "inbox" ? "open" : "closed"} top={insets.top} onOpen={openNotification} onOpenChat={openChat} />
+          <InboxScreen key={tab === "inbox" ? "open" : "closed"} top={insets.top} onOpen={openNotification} onOpenChat={openChat} onRead={loadUnread} />
         </View>
       ) : null}
 

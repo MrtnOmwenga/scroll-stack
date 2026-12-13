@@ -38,6 +38,7 @@ export const api = {
     call<Comment>(`/api/videos/${id}/comments`, { body, clientId, parentId }),
   notifications: () => call<{ items: Notification[]; unread: number }>("/api/notifications"),
   read: (id: number) => call(`/api/notifications/${id}/read`, {}),
+  readAll: () => call("/api/notifications/read-all", {}),
   answer: (id: number, chosen: number) => call<{ correct: boolean; answer: number; why: string }>(`/api/quiz/${id}/answer`, { chosen }),
   device: (token: string) => call("/api/devices", { token }),
   personas: () => call<CreatorSummary[]>("/api/personas"),

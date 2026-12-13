@@ -6,6 +6,7 @@ import { kick } from "../worker.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { MEDIA } from "../paths.ts";
+import { threadKey, viewing } from "../presence.ts";
 
 // a generated profile picture if there is one (media/avatars/<id>.png), else the app draws the initial
 const avatarUrl = (id: string) => (existsSync(join(MEDIA, "avatars", `${id}.png`)) ? `/media/avatars/${id}.png` : null);
@@ -126,12 +127,15 @@ export async function feedRoutes(app: FastifyInstance) {
   });
 
   app.get<{ Params: { id: string } }>("/api/videos/:id/comments", async (req) => {
+    const videoId = Number(req.params.id);
+    viewing(threadKey.video(videoId));
+    await sql`UPDATE notifications SET read_at = now() WHERE video_id = ${videoId} AND comment_id IS NOT NULL AND read_at IS NULL`;
     return sql`
       SELECT cm.id, cm.parent_id, cm.author, cm.body, cm.created_at,
         CASE WHEN cm.author = 'me' THEN NULL ELSE json_build_object('name', p.name, 'handle', p.handle, 'color', p.data->'visuals'->>'color',
           'avatar_url', '/media/avatars/' || p.id || '.png') END AS persona
       FROM comments cm LEFT JOIN personas p ON p.id = cm.author
-      WHERE cm.video_id = ${Number(req.params.id)} ORDER BY cm.id`;
+      WHERE cm.video_id = ${videoId} ORDER BY cm.id`;
   });
 
   app.post<{ Params: { id: string }; Body: { body: string; parentId?: number; clientId?: string } }>(
@@ -157,6 +161,13 @@ export async function feedRoutes(app: FastifyInstance) {
       WHERE n.title <> 'dedupe'
       ORDER BY n.id DESC LIMIT 100`;
     return { items, unread: items.filter((i) => !i.read_at).length };
+  });
+
+  // marks the whole inbox read: notifications and unread direct messages
+  app.post("/api/notifications/read-all", async () => {
+    await sql`UPDATE notifications SET read_at = now() WHERE read_at IS NULL`;
+    await sql`UPDATE messages SET read_at = now() WHERE author <> 'me' AND read_at IS NULL`;
+    return { ok: true };
   });
 
   app.post<{ Params: { id: string } }>("/api/notifications/:id/read", async (req) => {

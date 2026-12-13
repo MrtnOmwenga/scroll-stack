@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Avatar } from "../components/Avatar";
 import { T } from "../components/T";
 import { C, F } from "../theme";
@@ -29,9 +29,29 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const [offline, setOffline] = useState(false);
   const [open, setOpen] = useState<Set<number>>(new Set()); // threads with their replies shown
-  const input = useRef<{ focus: () => void } | null>(null);
+  const input = useRef<{ focus: () => void; blur: () => void } | null>(null);
   const scroll = useRef<{ scrollTo: (o: { y: number; animated?: boolean }) => void; scrollToEnd: (o?: { animated?: boolean }) => void } | null>(null);
   const positions = useRef(new Map<number, number>());
+
+  // pull the sheet down to close it, like TikTok: from anywhere when the list is at the top, or by the header
+  const drag = useRef(new Animated.Value(0)).current;
+  const scrollY = useRef(0);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const pull = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) => g.dy > 8 && g.dy > Math.abs(g.dx) * 1.5 && scrollY.current <= 0,
+      onPanResponderMove: (_, g) => drag.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 120 || g.vy > 0.9) closeRef.current();
+        else Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
+      },
+      onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
+    }),
+  ).current;
+  useEffect(() => {
+    if (video) { drag.setValue(0); scrollY.current = 0; }
+  }, [video, drag]);
 
   const load = useCallback(async () => {
     if (!video) return;
@@ -112,7 +132,10 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
 
   const startReply = (c: Comment) => {
     setReplyTo(c);
-    input.current?.focus();
+    // Android drops a focus() made inside the same tap, and ignores it if the input is already focused with the
+    // keyboard dismissed: blur, then focus on the next frame
+    input.current?.blur();
+    setTimeout(() => input.current?.focus(), 60);
   };
 
   const row = (c: Comment, isReply: boolean) => {
@@ -169,47 +192,54 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
   return (
     <Modal visible={!!video} animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.sheet}>
-        <View style={styles.header}>
-          <T style={styles.headerText}>{all.length} comments</T>
-          <Pressable onPress={onClose} hitSlop={12} style={styles.closeBtn}>
-            <Ionicons name="close" size={18} color="#fff" />
-          </Pressable>
-        </View>
-        {offline ? <T style={styles.offline}>Can’t reach your PC. Comments will send when it’s back.</T> : null}
-        <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
-          {top.length ? top.map(thread) : <T style={styles.empty}>Ask anything you didn’t get. The creators reply.</T>}
-        </ScrollView>
-        {replyTo ? (
-          <View style={styles.replyingBar}>
-            <T style={styles.replying}>Replying to {replyTo.persona?.name ?? "yourself"}</T>
-            <Pressable onPress={() => setReplyTo(null)} hitSlop={10}><Ionicons name="close" size={16} color="#a1a1a1" /></Pressable>
+      <Animated.View style={[styles.sheet, { transform: [{ translateY: drag }] }]} {...pull.panHandlers}>
+        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+          <View style={styles.grab} />
+          <View style={styles.header}>
+            <T style={styles.headerText}>{all.length} comments</T>
+            <Pressable onPress={onClose} hitSlop={12} style={styles.closeBtn}>
+              <Ionicons name="close" size={18} color="#fff" />
+            </Pressable>
           </View>
-        ) : null}
-        <View style={[styles.inputRow, { paddingBottom: insets.bottom + 8 }]}>
-          <View style={[styles.avatar, { width: 36, height: 36, borderRadius: 18, backgroundColor: "#3a3a3a" }]}>
-            <Ionicons name="person" size={18} color="#bbb" />
+          {offline ? <T style={styles.offline}>Can’t reach your PC. Comments will send when it’s back.</T> : null}
+          <ScrollView
+            ref={scroll as never}
+            onScroll={(e) => { scrollY.current = e.nativeEvent.contentOffset.y; }}
+            scrollEventThrottle={32}
+            style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
+            {top.length ? top.map(thread) : <T style={styles.empty}>Ask anything you didn’t get. The creators reply.</T>}
+          </ScrollView>
+          {replyTo ? (
+            <View style={styles.replyingBar}>
+              <T style={styles.replying}>Replying to {replyTo.persona?.name ?? "yourself"}</T>
+              <Pressable onPress={() => setReplyTo(null)} hitSlop={10}><Ionicons name="close" size={16} color="#a1a1a1" /></Pressable>
+            </View>
+          ) : null}
+          <View style={[styles.inputRow, { paddingBottom: insets.bottom + 8 }]}>
+            <View style={[styles.avatar, { width: 36, height: 36, borderRadius: 18, backgroundColor: "#3a3a3a" }]}>
+              <Ionicons name="person" size={18} color="#bbb" />
+            </View>
+            <View style={styles.inputPill}>
+              <TextInput
+                ref={input as never}
+                style={styles.input}
+                value={text}
+                onChangeText={setText}
+                placeholder={replyTo ? `Reply to ${replyTo.persona?.name ?? "yourself"}…` : "Add comment…"}
+                placeholderTextColor="#8a8a8a"
+                multiline
+              />
+              {text.trim() ? (
+                <Pressable onPress={submit} style={styles.send} hitSlop={8}>
+                  <Ionicons name="arrow-up" size={18} color={C.onAccent} />
+                </Pressable>
+              ) : (
+                <Ionicons name="at" size={22} color="#cfcfcf" style={{ marginRight: 6 }} />
+              )}
+            </View>
           </View>
-          <View style={styles.inputPill}>
-            <TextInput
-              ref={input as never}
-              style={styles.input}
-              value={text}
-              onChangeText={setText}
-              placeholder={replyTo ? `Reply to ${replyTo.persona?.name ?? "yourself"}…` : "Add comment…"}
-              placeholderTextColor="#8a8a8a"
-              multiline
-            />
-            {text.trim() ? (
-              <Pressable onPress={submit} style={styles.send} hitSlop={8}>
-                <Ionicons name="arrow-up" size={18} color={C.onAccent} />
-              </Pressable>
-            ) : (
-              <Ionicons name="at" size={22} color="#cfcfcf" style={{ marginRight: 6 }} />
-            )}
-          </View>
-        </View>
-      </KeyboardAvoidingView>
+        </KeyboardAvoidingView>
+      </Animated.View>
     </Modal>
   );
 }
@@ -227,6 +257,7 @@ function CommentAvatar({ c, size }: { c: Comment; size: number }) {
 const styles = StyleSheet.create({
   backdrop: { flex: 0.3 },
   sheet: { flex: 0.7, backgroundColor: C.surface, borderTopLeftRadius: 14, borderTopRightRadius: 14 },
+  grab: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: C.line, marginTop: 8 },
   header: { alignItems: "center", justifyContent: "center", paddingVertical: 14 },
   headerText: { color: "#fff", fontFamily: F.bold, fontSize: 14 },
   closeBtn: { position: "absolute", right: 14, top: 10, width: 28, height: 28, borderRadius: 14, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },

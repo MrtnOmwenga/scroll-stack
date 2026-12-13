@@ -77,7 +77,9 @@ export function ProfileScreen({ id, top, lastWatched, onBack, onPlay, onMessage 
     return (
       <View style={styles.screen}>
         {bar}
+        {/* a list's column count can't change in place (React Native throws), so each tab gets its own */}
         <FlatList
+          key="topics"
           data={concepts}
           keyExtractor={(v) => v.concept_id}
           ListHeaderComponent={head}
@@ -98,6 +100,7 @@ export function ProfileScreen({ id, top, lastWatched, onBack, onPlay, onMessage 
     <View style={styles.screen}>
       {bar}
       <FlatList
+        key="videos"
         data={p.videos}
         numColumns={3}
         keyExtractor={(v) => String(v.id)}

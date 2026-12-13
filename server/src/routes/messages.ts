@@ -6,6 +6,7 @@ import { z } from "zod";
 import { sql } from "../db/index.ts";
 import { json } from "../llm.ts";
 import { notify } from "../push.ts";
+import { threadKey, viewing } from "../presence.ts";
 
 const SYSTEM = `You play an AI "creator" persona in a personal app that teaches computer science through short videos.
 The viewer is a working full-stack engineer. They're messaging you directly: a question or a
@@ -74,7 +75,9 @@ export async function messageRoutes(app: FastifyInstance) {
     const rows = await sql`
       SELECT m.id, m.author, m.body, m.created_at, c.title AS concept FROM messages m LEFT JOIN concepts c ON c.id = m.concept_id
       WHERE m.persona_id = ${req.params.persona} ORDER BY m.id`;
+    viewing(threadKey.chat(req.params.persona));
     await sql`UPDATE messages SET read_at = now() WHERE persona_id = ${req.params.persona} AND author <> 'me' AND read_at IS NULL`;
+    await sql`UPDATE notifications SET read_at = now() WHERE persona_id = ${req.params.persona} AND read_at IS NULL`;
     return rows;
   });
 
