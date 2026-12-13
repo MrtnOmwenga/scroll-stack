@@ -81,6 +81,9 @@ export async function feedRoutes(app: FastifyInstance) {
         // finishing a review counts as a light review: the concept comes back later, mastery unchanged
         const [v] = await sql`SELECT concept_id, type FROM videos WHERE id = ${id}`;
         if (v?.type === "review") await review(v.concept_id, "reviewed");
+        // watched to the end without reacting: still worth one review in about a week
+        else if (v) await sql`INSERT INTO review_schedule (concept_id, due_at, interval_d)
+          VALUES (${v.concept_id}, now() + interval '7 days', 7) ON CONFLICT (concept_id) DO NOTHING`;
       }
       return { ok: true };
     },

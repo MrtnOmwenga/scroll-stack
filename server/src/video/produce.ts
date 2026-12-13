@@ -9,14 +9,15 @@ import type { Script } from "./schema.ts";
 import { speak } from "./voice.ts";
 import { render } from "./render.ts";
 import type { VideoType } from "./schema.ts";
+import type { Angle } from "./angles.ts";
 
 // The headless browser fetches narration audio from our own server.
 const mediaBase = () => `http://127.0.0.1:${process.env.PORT ?? 8787}/media`;
 
-export async function produce(conceptId: string, type: VideoType, log = console.log, prewritten?: Script) {
+export async function produce(conceptId: string, type: VideoType, log = console.log, prewritten?: Script, angle?: Angle) {
   const t0 = Date.now();
   if (!prewritten) log(`[${conceptId}] writing ${type} script…`);
-  const script = prewritten ?? (await writeScript(conceptId, type));
+  const script = prewritten ?? (await writeScript(conceptId, type, angle));
   const [c] = await sql`SELECT c.title, c.persona_id, p.data AS persona FROM concepts c JOIN personas p ON p.id = c.persona_id WHERE c.id = ${conceptId}`;
   const [v] = await sql`INSERT INTO videos (concept_id, persona_id, type, title, script, status, pinned_question)
     VALUES (${conceptId}, ${c.persona_id}, ${type}, ${script.title}, ${sql.json(script)}, 'draft', ${script.pinned_question})
@@ -62,6 +63,7 @@ export async function produce(conceptId: string, type: VideoType, log = console.
         await tx`INSERT INTO quiz_questions (concept_id, question, choices, answer, why, source, video_id)
           VALUES (${conceptId}, ${q.question}, ${tx.json(q.choices)}, ${q.answer}, ${q.why}, 'feed', ${id})
           ON CONFLICT (concept_id, question) DO NOTHING`;
+      if (angle) await tx`UPDATE concept_angles SET video_id = ${id} WHERE id = ${angle.id}`;
       if (script.pinned_question)
         await tx`INSERT INTO comments (video_id, author, body) VALUES (${id}, ${c.persona_id}, ${"📌 " + script.pinned_question})`;
     });

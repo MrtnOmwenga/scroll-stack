@@ -12,6 +12,7 @@
 import { sql } from "./db/index.ts";
 import { notify } from "./push.ts";
 import { planNext } from "./video/plan.ts";
+import { type Angle, nextFollowUps } from "./video/angles.ts";
 import { produce } from "./video/produce.ts";
 import { makeReviews } from "./video/review.ts";
 import { writeScripts } from "./video/write.ts";
@@ -21,6 +22,8 @@ import { BudgetExceeded, CAPS, spentThisMonth } from "./llm.ts";
 
 // ElevenLabs credits per video, measured: about 270 with eleven_v4_turbo (0.22 credits per character); 350 leaves margin
 const CHARS_PER_VIDEO = 350;
+const FOLLOWUP_SHARE = 0.3;
+type Item = { conceptId: string; type: VideoType; angle?: Angle };
 let running = false;
 let log: (msg: string) => void = console.log;
 
@@ -75,18 +78,26 @@ export async function refill(reason: string) {
         return;
       }
     }
-    const plan = await planNext(need);
-    log(`[worker] ${reason}: ${s.unwatched} unwatched, target ${s.target}, making ${plan.length}`);
+    // up to 30% follow-ups on concepts you've already met; new concepts get the rest,
+    // and follow-ups fill whatever new concepts can't (e.g. near the end of the curriculum)
+    const follow = await nextFollowUps(Math.floor(need * FOLLOWUP_SHARE), log);
+    const fresh = await planNext(need - follow.length);
+    if (fresh.length + follow.length < need) follow.push(...(await nextFollowUps(need - fresh.length, log)).filter((f) => !follow.some((g) => g.angle.id === f.angle.id)));
+    const plan: Item[] = [
+      ...fresh.map((p) => ({ conceptId: p.conceptId, type: p.type })),
+      ...follow.slice(0, need - fresh.length).map((f) => ({ conceptId: f.conceptId, type: "followup" as const, angle: f.angle })),
+    ];
+    log(`[worker] ${reason}: ${s.unwatched} unwatched, target ${s.target}, making ${plan.length} (${plan.length - fresh.length} follow-ups)`);
     // Scripts go through the batch API at half price. When the feed is already empty, the first one
     // is written in real time so there's something new within minutes.
     const urgent = s.unwatched === 0 ? plan.slice(0, 1) : [];
     const batched = plan.slice(urgent.length);
-    for (const p of urgent) await make(p.conceptId, p.type);
+    for (const p of urgent) await make(p);
     if (batched.length >= 3) {
       const scripts = await writeScripts(batched, log);
-      for (const [i, p] of batched.entries()) if (scripts[i] && !(await make(p.conceptId, p.type, scripts[i]!))) break;
+      for (const [i, p] of batched.entries()) if (scripts[i] && !(await make(p, scripts[i]!))) break;
     } else {
-      for (const p of batched) if (!(await make(p.conceptId, p.type))) break;
+      for (const p of batched) if (!(await make(p))) break;
     }
   } finally {
     running = false;
@@ -94,12 +105,12 @@ export async function refill(reason: string) {
 }
 
 /** Produce one video; false means stop this refill (budget reached). */
-async function make(conceptId: string, type: VideoType, script?: Script) {
+async function make(p: Item, script?: Script) {
   try {
-    await produce(conceptId, type, log, script);
+    await produce(p.conceptId, p.type, log, script, p.angle);
     return true;
   } catch (e) {
-    log(`[worker] ${conceptId} failed: ${e}`);
+    log(`[worker] ${p.conceptId} failed: ${e}`);
     return !(e instanceof BudgetExceeded);
   }
 }

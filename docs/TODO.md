@@ -7,6 +7,11 @@ Decided and waiting, in rough order. Details for most items are in [IDEAS.md](ID
 - [x] **Reviews**: three reviewer personas (Bram: myth bust, Wren: new analogy, Pax: what-if) instead of each creator recapping their own video, so voices never have to match. Scripts by Haiku (~$0.001 each), voices local on the GPU with Orpheus (leah, dan, zac at 1.2x), checked against the script with whisper. Made for concepts due within a day; the feed shows the review in place of a rerun. Kokoro, Qwen3-TTS and Chatterbox were tried and dropped.
 - [ ] Spare Orpheus voices (tara, jess, mia, zoe, leo) for more reviewers if three feel repetitive.
 
+## Content supply (decided 2026-12-13)
+- [x] **Follow-ups**: further videos on concepts you liked or commented on, each bringing new information (apply, problem, pitfall, internals, compare). Haiku plans how many each concept deserves (0-10) once; up to 30% of each refill, same ElevenLabs budget. Re-explaining is the reviews' job, never a follow-up's.
+- [x] Finishing a video without reacting schedules one light review a week later.
+- [ ] An empty feed (credits used up) could fall back to early reviews and quiz cards.
+
 ## Music
 - [ ] **Music library**: generate the rest (about 3–4 tracks per creator, 60 s, instrumental, music_v2_5, about 825 credits each). Tag each track with a **mood** as well as a creator (mystery, tension, wonder, hype, calm, playful…) so the script can ask for the mood that fits the content. Samples so far: dex-1 (hype), juno-1 (calm/wonder), rook-1 (tension). Spread over two months if credits are tight.
 

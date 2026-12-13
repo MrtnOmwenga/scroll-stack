@@ -59,4 +59,4 @@ export const ScriptSchema = z.object({
 });
 
 export type Script = z.infer<typeof ScriptSchema>;
-export type VideoType = "intro" | "deep" | "pattern" | "tip" | "revisit" | "compare";
+export type VideoType = "intro" | "deep" | "pattern" | "tip" | "revisit" | "compare" | "followup";

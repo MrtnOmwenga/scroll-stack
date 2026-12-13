@@ -1,6 +1,7 @@
 import { sql } from "../db/index.ts";
 import { batchText, looseJson } from "../llm.ts";
 import { ScriptSchema, type Script, type VideoType } from "./schema.ts";
+import type { Angle } from "./angles.ts";
 
 const SYSTEM = `You write scripts for short vertical videos (45-90 seconds) in a personal "TikTok for computer science" app.
 
@@ -18,6 +19,9 @@ Video types:
 - tip: a best practice they can apply at work tomorrow. What goes wrong without it, then the fix.
 - compare: "when would you use X vs Y", ending with a clear rule of thumb.
 - revisit: a refresher. A cool fact or a real-world problem the concept solved, plus a quick recap. Make it stick.
+- followup: the viewer already knows this concept from an earlier video. Teach ONLY the new thing in the brief's
+  follow-up angle (an application, a worked problem, a pitfall, what's underneath, or a comparison). At most one
+  sentence of callback; never re-explain the concept itself, that's another feature's job.
 
 Rules that make videos work:
 - One idea per video. Cut anything that isn't needed for that idea.
@@ -60,7 +64,7 @@ Reply with one JSON object only, in a \`\`\`json block, with exactly this shape:
 }`;
 
 /** The request for one script: shared by the real-time and batch paths. */
-async function scriptRequest(conceptId: string, type: VideoType) {
+async function scriptRequest(conceptId: string, type: VideoType, angle?: Angle) {
   const [c] = await sql`
     SELECT c.id, c.title, c.kind, t.name AS track, p.data AS persona, m.level
     FROM concepts c JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = c.persona_id
@@ -68,7 +72,8 @@ async function scriptRequest(conceptId: string, type: VideoType) {
   if (!c) throw new Error(`unknown concept ${conceptId}`);
   const prereqs = await sql`SELECT c.title FROM concept_edges e JOIN concepts c ON c.id = e.prereq_id WHERE e.concept_id = ${conceptId}`;
   const next = await sql`SELECT c.title FROM concept_edges e JOIN concepts c ON c.id = e.concept_id WHERE e.prereq_id = ${conceptId} LIMIT 6`;
-  const existing = await sql`SELECT type, title FROM videos WHERE concept_id = ${conceptId} ORDER BY id`;
+  const existing = await sql`SELECT type, title, script->>'takeaway' AS takeaway FROM videos
+    WHERE concept_id = ${conceptId} AND type <> 'review' AND status <> 'failed' ORDER BY id`;
   const p = c.persona;
 
   const brief = `Creator persona:
@@ -82,12 +87,13 @@ Builds on (assume the viewer has seen these): ${prereqs.map((r) => r.title).join
 Leads to (don't teach these yet, a teaser is fine): ${next.map((r) => r.title).join("; ") || "-"}
 Viewer's current level on this concept: ${c.level ?? "untested"}
 Video type: ${type}
-${existing.length ? `Videos already made on this concept (take a different angle):\n${existing.map((v) => `- ${v.type}: ${v.title}`).join("\n")}` : ""}
+${existing.length ? `Videos already made on this concept (don't repeat them):\n${existing.map((v) => `- ${v.type}: ${v.title} (takeaway: ${v.takeaway})`).join("\n")}` : ""}
+${angle ? `Follow-up angle (${angle.kind}): ${angle.title}\n${angle.brief}` : ""}
 
 Write the script.`;
 
   return {
-    purpose: `script:${conceptId}:${type}`,
+    purpose: `script:${conceptId}:${type}${angle ? `:${angle.id}` : ""}`,
     system: SYSTEM,
     messages: [{ role: "user" as const, content: brief }],
     effort: "medium" as const,
@@ -95,16 +101,16 @@ Write the script.`;
   };
 }
 
-export async function writeScript(conceptId: string, type: VideoType): Promise<Script> {
-  return looseJson({ ...(await scriptRequest(conceptId, type)), schema: ScriptSchema });
+export async function writeScript(conceptId: string, type: VideoType, angle?: Angle): Promise<Script> {
+  return looseJson({ ...(await scriptRequest(conceptId, type, angle)), schema: ScriptSchema });
 }
 
 /**
  * Several scripts through the batch API at half price. A script the batch couldn't deliver
  * (refused, errored, or invalid JSON) is retried in real time, so every item still gets one.
  */
-export async function writeScripts(items: { conceptId: string; type: VideoType }[], log = console.log) {
-  const reqs = await Promise.all(items.map(async (it, i) => ({ id: `s${i}`, ...(await scriptRequest(it.conceptId, it.type)) })));
+export async function writeScripts(items: { conceptId: string; type: VideoType; angle?: Angle }[], log = console.log) {
+  const reqs = await Promise.all(items.map(async (it, i) => ({ id: `s${i}`, ...(await scriptRequest(it.conceptId, it.type, it.angle)) })));
   const replies = await batchText(reqs, log);
   return Promise.all(
     reqs.map(async (r) => {
