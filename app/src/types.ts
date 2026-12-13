@@ -16,6 +16,7 @@ export type VideoItem = {
   saved: boolean;
   comments: number;
   revisit?: boolean;
+  reviewing?: string | null; // a review video: the creator whose video it reviews
   pinned_question: string | null;
 };
 

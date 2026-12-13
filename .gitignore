@@ -10,3 +10,5 @@ app/android/
 firebase-service-account.json
 tts/.venv*/
 tts/models/
+tts/__pycache__/
+gpucore.*

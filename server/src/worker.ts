@@ -7,11 +7,13 @@
 //   Nightly at 03:00 the buffer is topped up to target. If unwatched videos drop under one day's worth
 //   (or the feed asks via kick()), a refill starts right away. One video is produced at a time.
 // Limits: stops when the ElevenLabs quota or either monthly spend cap is nearly used up, and says so once.
+// Reviews: every tick, concepts due within a day get a review video (see video/review.ts).
 // Reminders: revisit nudge at 18:00 when 3+ concepts are due; weekly session reminder Saturday 10:00.
 import { sql } from "./db/index.ts";
 import { notify } from "./push.ts";
 import { planNext } from "./video/plan.ts";
 import { produce } from "./video/produce.ts";
+import { makeReviews } from "./video/review.ts";
 import { writeScripts } from "./video/write.ts";
 import type { Script, VideoType } from "./video/schema.ts";
 import { voiceQuota } from "./video/voice.ts";
@@ -24,10 +26,11 @@ let log: (msg: string) => void = console.log;
 
 export async function stockStatus() {
   const [{ rate }] = await sql`
-    SELECT coalesce(count(*) FILTER (WHERE completed) / 7.0, 0)::float AS rate
-    FROM watch_events WHERE at > now() - interval '7 days'`;
+    SELECT coalesce(count(*) FILTER (WHERE w.completed) / 7.0, 0)::float AS rate
+    FROM watch_events w JOIN videos v ON v.id = w.video_id
+    WHERE w.at > now() - interval '7 days' AND v.type <> 'review'`;
   const [{ unwatched }] = await sql`
-    SELECT count(*)::int AS unwatched FROM videos v WHERE v.status = 'ready'
+    SELECT count(*)::int AS unwatched FROM videos v WHERE v.status = 'ready' AND v.type <> 'review'
       AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)`;
   // pace voice credits over the month: never plan for more per day than the quota can sustain (with some slack)
   const q = await voiceQuota().catch(() => null);
@@ -101,6 +104,21 @@ async function make(conceptId: string, type: VideoType, script?: Script) {
   }
 }
 
+/** Make reviews for concepts coming due (local voices, so only the Haiku scripts cost anything). */
+export async function reviews(reason: string) {
+  if (running) return;
+  if ((await spentThisMonth("anthropic")) >= CAPS.anthropic * 0.97) return;
+  running = true;
+  try {
+    const n = await makeReviews(12, log);
+    if (n) log(`[worker] ${reason}: ${n} reviews ready`);
+  } catch (e) {
+    log(`[worker] reviews failed: ${e}`);
+  } finally {
+    running = false;
+  }
+}
+
 /** Ask for a refill if stock is under the low-water mark (cheap to call often). */
 export function kick(reason: string) {
   stockStatus()
@@ -136,6 +154,7 @@ export function startWorker(logger: (msg: string) => void) {
         lastNightly = day;
         await refill("nightly");
       }
+      await reviews(now.getHours() === 3 ? "nightly" : "tick");
       await reminders(now);
       kick("tick");
     } catch (e) {

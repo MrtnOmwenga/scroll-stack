@@ -8,6 +8,9 @@ import os
 import sys
 import time
 
+# before huggingface_hub is imported, or it caches the default path
+os.environ.setdefault("HF_HOME", os.path.join(os.path.dirname(os.path.abspath(__file__)), "models/hf"))
+
 import numpy as np
 import soundfile as sf
 import torch
@@ -16,7 +19,6 @@ from qwen_tts import Qwen3TTSModel
 from speech_text import normalize
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-os.environ.setdefault("HF_HOME", os.path.join(HERE, "models/hf"))
 VOICES = os.path.join(HERE, "models/voices")
 
 

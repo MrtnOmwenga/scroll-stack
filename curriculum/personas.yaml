@@ -137,3 +137,50 @@ personas:
     visuals: {color: "#C77DFF", avatar: "a small dragon tinkering with a robot", music: "upbeat future-bass"}
     signature: "Ends with 'Now you build it' and a tiny challenge."
     chimes_in: [Python, AI angles on any topic, automation, customer-facing engineering]
+
+# Reviewers: they never teach new material. They bring back videos other creators made, a few days
+# later, in a different format each time (varied revisits beat reruns). Voiced locally (free), so
+# their voices never have to match a creator's ElevenLabs voice. A concept's reviews rotate between
+# them, so the same idea comes back from a new angle each time.
+reviewers:
+  bram:
+    name: Bram
+    handle: "@bram.checks"
+    format: refute
+    tagline: "Close. Now let's make it exact."
+    personality: >
+      Dry, precise examiner with a soft spot for good mistakes. Opens on a confident wrong claim
+      people often believe about the idea ("Postgres updates the row in place"), lets it hang, then
+      takes it apart and lands the correct version. Never mean, just exact. Short sentences.
+    voice: "low, dry, measured, a little wry"
+    tts: {provider: orpheus, voice: dan, speed: 1.2}
+    visuals: {color: "#E8C547", avatar: "a heron in reading glasses holding a red pen"}
+    signature: "Opens with 'Common belief:' on screen."
+
+  wren:
+    name: Wren
+    handle: "@wren.links"
+    format: new-angle
+    tagline: "Same idea, different door."
+    personality: >
+      Warm, curious, loves connections. Brings the idea back through a fresh analogy the original
+      video didn't use, and sometimes links it to one other concept that really works the same way.
+      Ends by asking you to explain it in your own words.
+    voice: "warm, clear, curious"
+    tts: {provider: orpheus, voice: leah, speed: 1.2}
+    visuals: {color: "#7FD1AE", avatar: "a wren carrying a thread between two nodes"}
+    signature: "Ends with 'Say it back in one sentence.'"
+
+  pax:
+    name: Pax
+    handle: "@pax.whatif"
+    format: what-if
+    tagline: "Okay, but what if..."
+    personality: >
+      Quick, playful quizmaster. Recaps the idea in two lines, then throws a scenario where it gets
+      tested: change one condition and ask what happens ("now the array isn't sorted"). Transfer,
+      not recall. Never answers; the next review or the comments do.
+    voice: "quick, bright, playful, lower register"
+    tts: {provider: orpheus, voice: zac, speed: 1.2}
+    visuals: {color: "#FF9F5A", avatar: "a fox flipping a coin"}
+    signature: "Ends on 'What if…' on screen with a ticking sound."

@@ -11,6 +11,7 @@ const videoRow = sql`
   c.title AS concept, t.name AS track,
   json_build_object('id', p.id, 'name', p.name, 'handle', p.handle, 'color', p.data->'visuals'->>'color', 'style', p.style) AS persona,
   coalesce(r.liked, false) AS liked, coalesce(r.saved, false) AS saved,
+  (SELECT p2.name FROM videos o JOIN personas p2 ON p2.id = o.persona_id WHERE o.id = v.revisit_of) AS reviewing,
   (SELECT count(*)::int FROM comments cm WHERE cm.video_id = v.id) AS comments`;
 
 export async function feedRoutes(app: FastifyInstance) {
@@ -21,7 +22,8 @@ export async function feedRoutes(app: FastifyInstance) {
       SELECT ${videoRow}, false AS revisit FROM videos v
       JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
       LEFT JOIN reactions r ON r.video_id = v.id
-      WHERE v.status = 'ready' AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
+      WHERE v.status = 'ready' AND v.type <> 'review'
+        AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
       ORDER BY v.ready_at, v.id LIMIT ${limit}`;
     const due = await sql`
       SELECT DISTINCT ON (v.concept_id) ${videoRow}, true AS revisit FROM videos v
@@ -29,10 +31,13 @@ export async function feedRoutes(app: FastifyInstance) {
       JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
       LEFT JOIN reactions r ON r.video_id = v.id
       WHERE v.status = 'ready'
-        AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
+        -- a due concept comes back as its unwatched review if one is ready, else as the original again
+        AND (
+          (v.type = 'review' AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed))
+          OR (v.type <> 'review' AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)))
         AND NOT EXISTS (SELECT 1 FROM watch_events w JOIN videos v2 ON v2.id = w.video_id
                         WHERE v2.concept_id = v.concept_id AND w.at > now() - interval '12 hours')
-      ORDER BY v.concept_id, v.id DESC LIMIT 10`;
+      ORDER BY v.concept_id, (v.type = 'review') DESC, v.id DESC LIMIT 10`;
     const quizzes = await sql`
       SELECT q.id, q.question, q.choices, q.concept_id, c.title AS concept, q.video_id
       FROM quiz_questions q JOIN concepts c ON c.id = q.concept_id
@@ -72,6 +77,11 @@ export async function feedRoutes(app: FastifyInstance) {
       const { watchedMs, durationMs, completed } = req.body;
       await sql`INSERT INTO watch_events (video_id, watched_ms, duration_ms, completed)
         VALUES (${id}, ${Math.round(watchedMs)}, ${durationMs ? Math.round(durationMs) : null}, ${!!completed})`;
+      if (completed) {
+        // finishing a review counts as a light review: the concept comes back later, mastery unchanged
+        const [v] = await sql`SELECT concept_id, type FROM videos WHERE id = ${id}`;
+        if (v?.type === "review") await review(v.concept_id, "reviewed");
+      }
       return { ok: true };
     },
   );

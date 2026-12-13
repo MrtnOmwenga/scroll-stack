@@ -113,7 +113,10 @@ export function VideoCard({ item, active, height, bottomInset, onOpenComments, o
 
       <View style={[styles.info, { bottom: bottomInset + 24 }]}>
         <Pressable onPress={() => onOpenPersona(p.id)}>
-          <Text style={styles.handle}>{p.handle}{item.revisit ? "  · ↻ refresh" : ""}</Text>
+          <Text style={styles.handle}>
+            {p.handle}
+            {item.reviewing ? `  · reviewing ${item.reviewing}` : item.revisit ? "  · ↻ refresh" : ""}
+          </Text>
         </Pressable>
         <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
         <Text style={styles.concept} numberOfLines={1}>{item.track.split(":")[0]} · {item.concept}</Text>

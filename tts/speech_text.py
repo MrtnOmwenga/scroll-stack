@@ -114,3 +114,27 @@ def align(wav_path: str, text: str) -> list[dict]:
             times[k] = (lo + step * (k - i), lo + step * (k - i + 1))
         i = j
     return [{"text": w, "start": round(t[0], 3), "end": round(t[1], 3)} for w, t in zip(script, times)]
+
+
+def heard_ok(wav_path: str, text: str) -> tuple[bool, float, str]:
+    """Did the audio say the text? Catches TTS that repeats, skips or rambles.
+    Returns (ok, similarity 0-1, what was heard)."""
+    global _whisper
+    import difflib
+    import soundfile as sf
+    from faster_whisper import WhisperModel
+
+    if _whisper is None:
+        _whisper = WhisperModel("small.en", device="cpu", compute_type="int8", cpu_threads=8)
+    audio, sr = sf.read(wav_path, dtype="float32")
+    if audio.ndim > 1:
+        audio = audio.mean(axis=1)
+    if sr != 16000:
+        import numpy as np
+        idx = np.linspace(0, len(audio) - 1, int(len(audio) * 16000 / sr))
+        audio = np.interp(idx, np.arange(len(audio)), audio).astype("float32")
+    heard = " ".join(s.text.strip() for s in _whisper.transcribe(audio, language="en")[0])
+    key = lambda t: [re.sub(r"[^a-z0-9]", "", w.lower()) for w in t.split() if re.sub(r"[^a-z0-9]", "", w.lower())]
+    a, b = key(text), key(heard)
+    sim = difflib.SequenceMatcher(None, a, b, autojunk=False).ratio()
+    return sim >= 0.85 and len(b) <= len(a) + 3, round(sim, 3), heard
