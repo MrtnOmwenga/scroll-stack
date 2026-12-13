@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { sql } from "../db/index.ts";
 import { MEDIA } from "../paths.ts";
 import { writeScript } from "./write.ts";
+import type { Script } from "./schema.ts";
 import { speak } from "./voice.ts";
 import { render } from "./render.ts";
 import type { VideoType } from "./schema.ts";
@@ -12,10 +13,10 @@ import type { VideoType } from "./schema.ts";
 // The headless browser fetches narration audio from our own server.
 const mediaBase = () => `http://127.0.0.1:${process.env.PORT ?? 8787}/media`;
 
-export async function produce(conceptId: string, type: VideoType, log = console.log) {
+export async function produce(conceptId: string, type: VideoType, log = console.log, prewritten?: Script) {
   const t0 = Date.now();
-  log(`[${conceptId}] writing ${type} script…`);
-  const script = await writeScript(conceptId, type);
+  if (!prewritten) log(`[${conceptId}] writing ${type} script…`);
+  const script = prewritten ?? (await writeScript(conceptId, type));
   const [c] = await sql`SELECT c.title, c.persona_id, p.data AS persona FROM concepts c JOIN personas p ON p.id = c.persona_id WHERE c.id = ${conceptId}`;
   const [v] = await sql`INSERT INTO videos (concept_id, persona_id, type, title, script, status, pinned_question)
     VALUES (${conceptId}, ${c.persona_id}, ${type}, ${script.title}, ${sql.json(script)}, 'draft', ${script.pinned_question})

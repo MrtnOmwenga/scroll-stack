@@ -5,11 +5,12 @@ import { sql } from "../db/index.ts";
 export type Word = { text: string; start: number; end: number };
 export type Voiced = { file: string; duration: number; words: Word[] };
 
-const MODEL = "eleven_v4";
+// v4 Turbo: same voices as v4 at half the credits; no audible difference in our test (2026-12-13)
+const MODEL = "eleven_v4_turbo";
 // Starter plan: ~$5 for 40k characters. Used only for the spend ledger.
 // Creator plan: $22 for 121k credits a month (the quota check in the worker is the real limit)
-// $22 for 121k credits; eleven_v4 measured at about 0.41 credits per character
-const USD_PER_CHAR = (22 / 121000) * 0.41;
+// $22 for 121k credits; eleven_v4_turbo measured at about 0.22 credits per character
+const USD_PER_CHAR = (22 / 121000) * 0.22;
 
 export async function voiceQuota() {
   const r = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": key() } });

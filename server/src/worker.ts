@@ -12,11 +12,13 @@ import { sql } from "./db/index.ts";
 import { notify } from "./push.ts";
 import { planNext } from "./video/plan.ts";
 import { produce } from "./video/produce.ts";
+import { writeScripts } from "./video/write.ts";
+import type { Script, VideoType } from "./video/schema.ts";
 import { voiceQuota } from "./video/voice.ts";
 import { BudgetExceeded, CAPS, spentThisMonth } from "./llm.ts";
 
-// ElevenLabs credits per video, measured: about 500 with eleven_v4 (0.4 credits per character); 600 leaves margin
-const CHARS_PER_VIDEO = 600;
+// ElevenLabs credits per video, measured: about 270 with eleven_v4_turbo (0.22 credits per character); 350 leaves margin
+const CHARS_PER_VIDEO = 350;
 let running = false;
 let log: (msg: string) => void = console.log;
 
@@ -72,16 +74,30 @@ export async function refill(reason: string) {
     }
     const plan = await planNext(need);
     log(`[worker] ${reason}: ${s.unwatched} unwatched, target ${s.target}, making ${plan.length}`);
-    for (const p of plan) {
-      try {
-        await produce(p.conceptId, p.type, log);
-      } catch (e) {
-        log(`[worker] ${p.conceptId} failed: ${e}`);
-        if (e instanceof BudgetExceeded) break;
-      }
+    // Scripts go through the batch API at half price. When the feed is already empty, the first one
+    // is written in real time so there's something new within minutes.
+    const urgent = s.unwatched === 0 ? plan.slice(0, 1) : [];
+    const batched = plan.slice(urgent.length);
+    for (const p of urgent) await make(p.conceptId, p.type);
+    if (batched.length >= 3) {
+      const scripts = await writeScripts(batched, log);
+      for (const [i, p] of batched.entries()) if (scripts[i] && !(await make(p.conceptId, p.type, scripts[i]!))) break;
+    } else {
+      for (const p of batched) if (!(await make(p.conceptId, p.type))) break;
     }
   } finally {
     running = false;
+  }
+}
+
+/** Produce one video; false means stop this refill (budget reached). */
+async function make(conceptId: string, type: VideoType, script?: Script) {
+  try {
+    await produce(conceptId, type, log, script);
+    return true;
+  } catch (e) {
+    log(`[worker] ${conceptId} failed: ${e}`);
+    return !(e instanceof BudgetExceeded);
   }
 }
 

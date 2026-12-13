@@ -1,5 +1,5 @@
 import { sql } from "../db/index.ts";
-import { looseJson } from "../llm.ts";
+import { batchText, looseJson } from "../llm.ts";
 import { ScriptSchema, type Script, type VideoType } from "./schema.ts";
 
 const SYSTEM = `You write scripts for short vertical videos (45-90 seconds) in a personal "TikTok for computer science" app.
@@ -59,7 +59,8 @@ Reply with one JSON object only, in a \`\`\`json block, with exactly this shape:
   ]
 }`;
 
-export async function writeScript(conceptId: string, type: VideoType): Promise<Script> {
+/** The request for one script: shared by the real-time and batch paths. */
+async function scriptRequest(conceptId: string, type: VideoType) {
   const [c] = await sql`
     SELECT c.id, c.title, c.kind, t.name AS track, p.data AS persona, m.level
     FROM concepts c JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = c.persona_id
@@ -85,5 +86,34 @@ ${existing.length ? `Videos already made on this concept (take a different angle
 
 Write the script.`;
 
-  return looseJson({ purpose: `script:${conceptId}:${type}`, system: SYSTEM, schema: ScriptSchema, messages: [{ role: "user", content: brief }], effort: "medium", maxTokens: 16000 });
+  return {
+    purpose: `script:${conceptId}:${type}`,
+    system: SYSTEM,
+    messages: [{ role: "user" as const, content: brief }],
+    effort: "medium" as const,
+    maxTokens: 16000,
+  };
+}
+
+export async function writeScript(conceptId: string, type: VideoType): Promise<Script> {
+  return looseJson({ ...(await scriptRequest(conceptId, type)), schema: ScriptSchema });
+}
+
+/**
+ * Several scripts through the batch API at half price. A script the batch couldn't deliver
+ * (refused, errored, or invalid JSON) is retried in real time, so every item still gets one.
+ */
+export async function writeScripts(items: { conceptId: string; type: VideoType }[], log = console.log) {
+  const reqs = await Promise.all(items.map(async (it, i) => ({ id: `s${i}`, ...(await scriptRequest(it.conceptId, it.type)) })));
+  const replies = await batchText(reqs, log);
+  return Promise.all(
+    reqs.map(async (r) => {
+      try {
+        return await looseJson({ ...r, schema: ScriptSchema, prior: replies.get(r.id) ?? undefined });
+      } catch (e) {
+        log(`[${r.purpose}] failed: ${e}`);
+        return null;
+      }
+    }),
+  );
 }

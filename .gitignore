@@ -8,3 +8,5 @@ app/.expo/
 app/android/
 .playwright-mcp/
 firebase-service-account.json
+tts/.venv*/
+tts/models/
