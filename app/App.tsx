@@ -17,7 +17,7 @@ import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { ChatScreen, type ChatPeer } from "./src/screens/ChatScreen";
 import { EmptyState } from "./src/components/EmptyState";
 import { T } from "./src/components/T";
-import { C, F, shadow } from "./src/theme";
+import { C, F, V, shadow } from "./src/theme";
 import { SERVER } from "./src/lib/config";
 import { WebTab, type WebTabHandle } from "./src/screens/WebTab";
 import type { FeedItem, Notification, VideoItem } from "./src/lib/types";
@@ -251,8 +251,8 @@ function Main() {
         <NavItem icon="home" label="Home" on={tab === "home"} onPress={() => openTab("home")} />
         <NavItem icon="people" label="Creators" on={tab === "creators"} onPress={() => openTab("creators")} />
         <Pressable onPress={() => openTab("map")} style={styles.navCenter} hitSlop={6}>
-          <View style={[styles.mapBtn, tab === "map" && { backgroundColor: "#fff" }]}>
-            <Ionicons name="git-network-outline" size={20} color={tab === "map" ? "#000" : "#fff"} />
+          <View style={[styles.mapBtn, tab === "map" && { backgroundColor: C.text }]}>
+            <Ionicons name="git-network-outline" size={20} color={tab === "map" ? C.ink : C.text} />
           </View>
           <T style={[styles.navLabel, tab === "map" && styles.navOn]}>Map</T>
         </Pressable>
@@ -284,7 +284,7 @@ function Main() {
           );
         if (s.name === "player")
           return (
-            <View key={i} style={[layer, { backgroundColor: "#000" }]}>
+            <View key={i} style={[layer, { backgroundColor: V.bg }]}>
               <Feed
                 items={s.items}
                 startIndex={s.index}
@@ -315,7 +315,7 @@ function NavItem({ icon, label, on, onPress, badge }: { icon: "home" | "people" 
   return (
     <Pressable onPress={onPress} style={styles.navItem} hitSlop={6}>
       <View>
-        <Ionicons name={on ? icon : (`${icon}-outline` as const)} size={25} color={on ? "#fff" : "#9a9a9a"} />
+        <Ionicons name={on ? icon : (`${icon}-outline` as const)} size={25} color={on ? C.text : C.muted} />
         {badge ? <View style={styles.badge}><T style={styles.badgeText}>{badge > 9 ? "9+" : badge}</T></View> : null}
       </View>
       <T style={[styles.navLabel, on && styles.navOn]}>{label}</T>
@@ -327,15 +327,15 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.ink },
   topBar: { position: "absolute", left: 16, right: 16, flexDirection: "row", justifyContent: "center", alignItems: "center" },
   tabPage: { position: "absolute", left: 0, right: 0, top: 0 },
-  nav: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", backgroundColor: "#000", borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  nav: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", backgroundColor: V.bg, borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   navItem: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 6 },
   navCenter: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 6 },
   mapBtn: { width: 46, height: 28, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: C.raised, borderLeftWidth: 3, borderRightWidth: 3, borderLeftColor: C.accent, borderRightColor: C.like },
-  navLabel: { color: "#9a9a9a", fontFamily: F.semibold, fontSize: 10, marginTop: 2 },
-  navOn: { color: "#fff" },
-  topTitle: { color: "#fff", fontFamily: F.bold, fontSize: 17, ...shadow },
+  navLabel: { color: C.muted, fontFamily: F.semibold, fontSize: 10, marginTop: 2 },
+  navOn: { color: C.text },
+  topTitle: { color: V.fg, fontFamily: F.bold, fontSize: 17, ...shadow },
   tabLine: { width: 28, height: 3, borderRadius: 2, backgroundColor: C.accent, marginTop: 5 },
   badge: { position: "absolute", right: -8, top: -6, backgroundColor: C.like, borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  badgeText: { color: "#fff", fontFamily: F.monoBold, fontSize: 10 },
+  badgeText: { color: C.text, fontFamily: F.monoBold, fontSize: 10 },
   close: { position: "absolute", left: 16 },
 });

@@ -6,20 +6,10 @@ import { C, F } from "../theme";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../lib/api";
+import { ago } from "../lib/format";
 import type { Comment, VideoItem } from "../lib/types";
 
 type Props = { video: VideoItem | null; highlight?: number | null; onClose: () => void; onCount: (n: number) => void };
-
-// TikTok-style dates: "now", "5m", "3h", "2d", then "12-13"
-const when = (iso: string) => {
-  const d = new Date(iso);
-  const s = (Date.now() - d.getTime()) / 1000;
-  if (s < 60) return "now";
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h`;
-  if (s < 7 * 86400) return `${Math.floor(s / 86400)}d`;
-  return `${d.getMonth() + 1}-${d.getDate()}`;
-};
 
 export function Comments({ video, highlight, onClose, onCount }: Props) {
   const insets = useSafeAreaInsets();
@@ -36,8 +26,11 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
   // pull the sheet down to close it, like TikTok: from anywhere when the list is at the top, or by the header
   const drag = useRef(new Animated.Value(0)).current;
   const scrollY = useRef(0);
+  // the latest callbacks, for the PanResponder and the poll (both created once per open sheet)
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const countRef = useRef(onCount);
+  countRef.current = onCount;
   const pull = useRef(
     PanResponder.create({
       onMoveShouldSetPanResponderCapture: (_, g) => g.dy > 8 && g.dy > Math.abs(g.dx) * 1.5 && scrollY.current <= 0,
@@ -49,21 +42,26 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
       onPanResponderTerminate: () => Animated.spring(drag, { toValue: 0, useNativeDriver: true }).start(),
     }),
   ).current;
+  // keyed on the id: the video object is replaced whenever its counts change, and that mustn't reset the sheet
+  const videoId = video?.id;
   useEffect(() => {
-    if (video) { drag.setValue(0); scrollY.current = 0; }
-  }, [video, drag]);
+    if (videoId != null) { drag.setValue(0); scrollY.current = 0; }
+  }, [videoId, drag]);
 
   const load = useCallback(async () => {
     if (!video) return;
     try {
       const c = await api.comments(video.id);
       setItems(c);
-      onCount(c.length);
+      countRef.current(c.length);
       setOffline(false);
     } catch {
       setOffline(true);
     }
   }, [video?.id]);
+
+  const outboxRef = useRef<Comment[]>([]);
+  outboxRef.current = outbox;
 
   // poll while open so creator replies appear; also retry anything that failed to send
   useEffect(() => {
@@ -77,9 +75,6 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
     }, 4000);
     return () => clearInterval(t);
   }, [video?.id]);
-
-  const outboxRef = useRef<Comment[]>([]);
-  outboxRef.current = outbox;
 
   const send = async (body: string, parentId?: number, clientId = `${Date.now()}-${Math.random()}`) => {
     if (!video) return;
@@ -155,7 +150,7 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
             {c.body}
           </T>
           <View style={styles.meta}>
-            <T style={styles.date}>{c.pending ? "sending…" : when(c.created_at)}</T>
+            <T style={styles.date}>{c.pending ? "sending…" : ago(c.created_at)}</T>
             {!c.pending ? (
               <Pressable onPress={() => startReply(c)} hitSlop={8}>
                 <T style={styles.replyBtn}>Reply</T>
@@ -182,7 +177,7 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
           >
             <View style={styles.dash} />
             <T style={styles.viewRepliesText}>{shown ? "Hide" : `View ${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}</T>
-            <Ionicons name={shown ? "chevron-up" : "chevron-down"} size={14} color="#a1a1a1" />
+            <Ionicons name={shown ? "chevron-up" : "chevron-down"} size={14} color={C.muted} />
           </Pressable>
         ) : null}
       </View>
@@ -198,7 +193,7 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
           <View style={styles.header}>
             <T style={styles.headerText}>{all.length} comments</T>
             <Pressable onPress={onClose} hitSlop={12} style={styles.closeBtn}>
-              <Ionicons name="close" size={18} color="#fff" />
+              <Ionicons name="close" size={18} color={C.text} />
             </Pressable>
           </View>
           {offline ? <T style={styles.offline}>Can’t reach your PC. Comments will send when it’s back.</T> : null}
@@ -212,13 +207,11 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
           {replyTo ? (
             <View style={styles.replyingBar}>
               <T style={styles.replying}>Replying to {replyTo.persona?.name ?? "yourself"}</T>
-              <Pressable onPress={() => setReplyTo(null)} hitSlop={10}><Ionicons name="close" size={16} color="#a1a1a1" /></Pressable>
+              <Pressable onPress={() => setReplyTo(null)} hitSlop={10}><Ionicons name="close" size={16} color={C.muted} /></Pressable>
             </View>
           ) : null}
           <View style={[styles.inputRow, { paddingBottom: insets.bottom + 8 }]}>
-            <View style={[styles.avatar, { width: 36, height: 36, borderRadius: 18, backgroundColor: "#3a3a3a" }]}>
-              <Ionicons name="person" size={18} color="#bbb" />
-            </View>
+            <YouAvatar size={36} />
             <View style={styles.inputPill}>
               <TextInput
                 ref={input as never}
@@ -226,7 +219,7 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
                 value={text}
                 onChangeText={setText}
                 placeholder={replyTo ? `Reply to ${replyTo.persona?.name ?? "yourself"}…` : "Add comment…"}
-                placeholderTextColor="#8a8a8a"
+                placeholderTextColor={C.faint}
                 multiline
               />
               {text.trim() ? (
@@ -234,7 +227,7 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
                   <Ionicons name="arrow-up" size={18} color={C.onAccent} />
                 </Pressable>
               ) : (
-                <Ionicons name="at" size={22} color="#cfcfcf" style={{ marginRight: 6 }} />
+                <Ionicons name="at" size={22} color={C.muted} style={{ marginRight: 6 }} />
               )}
             </View>
           </View>
@@ -244,13 +237,16 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
   );
 }
 
+function YouAvatar({ size }: { size: number }) {
+  return (
+    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: C.raised }]}>
+      <Ionicons name="person" size={size * 0.5} color={C.muted} />
+    </View>
+  );
+}
+
 function CommentAvatar({ c, size }: { c: Comment; size: number }) {
-  if (!c.persona)
-    return (
-      <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: C.raised }]}>
-        <Ionicons name="person" size={size * 0.5} color={C.muted} />
-      </View>
-    );
+  if (!c.persona) return <YouAvatar size={size} />;
   return <Avatar name={c.persona.name} color={c.persona.color} url={c.persona.avatar_url} size={size} />;
 }
 
@@ -259,31 +255,31 @@ const styles = StyleSheet.create({
   sheet: { flex: 0.7, backgroundColor: C.surface, borderTopLeftRadius: 14, borderTopRightRadius: 14 },
   grab: { alignSelf: "center", width: 36, height: 4, borderRadius: 2, backgroundColor: C.line, marginTop: 8 },
   header: { alignItems: "center", justifyContent: "center", paddingVertical: 14 },
-  headerText: { color: "#fff", fontFamily: F.bold, fontSize: 14 },
+  headerText: { color: C.text, fontFamily: F.bold, fontSize: 14 },
   closeBtn: { position: "absolute", right: 14, top: 10, width: 28, height: 28, borderRadius: 14, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
-  offline: { color: "#ffb547", paddingHorizontal: 16, paddingBottom: 8, fontSize: 13 },
-  empty: { color: "#8a8a8a", textAlign: "center", marginTop: 40 },
+  offline: { color: C.save, paddingHorizontal: 16, paddingBottom: 8, fontSize: 13 },
+  empty: { color: C.muted, textAlign: "center", marginTop: 40 },
   thread: { marginTop: 14 },
   row: { flexDirection: "row", gap: 12 },
   replyRow: { marginLeft: 50, marginTop: 12, gap: 8 },
-  highlight: { backgroundColor: "#2a2f3d", borderRadius: 8, marginHorizontal: -6, padding: 6 },
+  highlight: { backgroundColor: C.line, borderRadius: 8, marginHorizontal: -6, padding: 6 },
   avatar: { alignItems: "center", justifyContent: "center" },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  name: { color: "#a1a1a1", fontSize: 13, fontFamily: F.semibold },
+  name: { color: C.muted, fontSize: 13, fontFamily: F.semibold },
   creatorTag: { color: C.accent, fontFamily: F.monoBold, fontSize: 11 },
-  pinned: { color: "#8a8a8a", fontSize: 11, fontFamily: F.bold },
-  body: { color: "#f1f1f1", fontSize: 15, lineHeight: 21, marginTop: 2 },
-  mention: { color: "#a1a1a1", fontFamily: F.semibold },
+  pinned: { color: C.faint, fontSize: 11, fontFamily: F.bold },
+  body: { color: C.text, fontSize: 15, lineHeight: 21, marginTop: 2 },
+  mention: { color: C.muted, fontFamily: F.semibold },
   meta: { flexDirection: "row", alignItems: "center", gap: 18, marginTop: 6 },
-  date: { color: "#8a8a8a", fontSize: 13 },
-  replyBtn: { color: "#a1a1a1", fontSize: 13, fontFamily: F.bold },
+  date: { color: C.faint, fontSize: 13 },
+  replyBtn: { color: C.muted, fontSize: 13, fontFamily: F.bold },
   viewReplies: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: 50, marginTop: 10 },
-  dash: { width: 28, height: 1, backgroundColor: "#4a4a4a", marginRight: 4 },
-  viewRepliesText: { color: "#a1a1a1", fontSize: 13, fontFamily: F.semibold },
-  replyingBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: "#262626", paddingHorizontal: 16, paddingVertical: 8 },
-  replying: { color: "#a1a1a1", fontSize: 13 },
-  inputRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: "#333" },
+  dash: { width: 28, height: 1, backgroundColor: C.line, marginRight: 4 },
+  viewRepliesText: { color: C.muted, fontSize: 13, fontFamily: F.semibold },
+  replyingBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: C.raised, paddingHorizontal: 16, paddingVertical: 8 },
+  replying: { color: C.muted, fontSize: 13 },
+  inputRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   inputPill: { flex: 1, flexDirection: "row", alignItems: "center", backgroundColor: C.raised, borderRadius: 22, paddingLeft: 16, paddingRight: 6, minHeight: 44 },
-  input: { flex: 1, color: "#fff", fontFamily: F.regular, fontSize: 15, paddingVertical: 10, maxHeight: 120 },
+  input: { flex: 1, color: C.text, fontFamily: F.regular, fontSize: 15, paddingVertical: 10, maxHeight: 120 },
   send: { backgroundColor: C.accent, width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
 });

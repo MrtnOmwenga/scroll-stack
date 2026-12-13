@@ -91,16 +91,17 @@ export async function flush() {
   if (flushing) return;
   flushing = true;
   try {
-    let pending = readOutbox();
-    while (pending.length) {
-      const r = await fetch(SERVER + pending[0].path, {
+    let next: Pending | undefined;
+    while ((next = readOutbox()[0])) {
+      const r = await fetch(SERVER + next.path, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(pending[0].body),
+        body: JSON.stringify(next.body),
       }).catch(() => null);
-      if (!r) break;        // still offline
-      pending = pending.slice(1); // sent, or rejected by the server: either way don't retry it
-      writeOutbox(pending);
+      if (!r) break; // still offline
+      // sent, or rejected by the server: either way don't retry it. Re-read the file rather than writing back a
+      // copy from before the request, which would drop anything queued while it was in flight.
+      writeOutbox(readOutbox().slice(1));
     }
   } finally {
     flushing = false;

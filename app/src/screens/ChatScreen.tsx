@@ -9,11 +9,12 @@ import type { Message } from "../lib/types";
 import { C, F, R } from "../theme";
 
 export type ChatPeer = { id: string; name: string; handle: string; color: string; avatar_url: string | null };
+type Pending = Message & { clientId: string };
 
 /** Direct messages with one creator. Questions asked here count toward that topic's reviews. */
 export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile }: { peer: ChatPeer; top: number; bottom: number; onBack: () => void; onOpenProfile: () => void }) {
   const [items, setItems] = useState<Message[]>([]);
-  const [outbox, setOutbox] = useState<Message[]>([]);
+  const [outbox, setOutbox] = useState<Pending[]>([]);
   const [text, setText] = useState("");
   const [loaded, setLoaded] = useState(false);
   const list = useRef<FlatList<Message>>(null);
@@ -25,29 +26,34 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile }: { peer:
     } catch {}
   }, [peer.id]);
 
-  // poll while open so the reply shows up (it takes a few seconds to write)
+  // a message stays in the outbox (shown as pending) until the server has it; the client id makes retries safe
+  const deliver = useCallback(async (m: Pending) => {
+    try {
+      await api.message(peer.id, m.body, m.clientId);
+      await load();
+      setOutbox((o) => o.filter((x) => x.clientId !== m.clientId));
+    } catch {}
+  }, [peer.id, load]);
+  const outboxRef = useRef<Pending[]>([]);
+  outboxRef.current = outbox;
+
+  // poll while open so the reply shows up (it takes a few seconds to write), and retry anything unsent
   useEffect(() => {
     load();
-    const t = setInterval(load, 3000);
+    const t = setInterval(() => {
+      load();
+      outboxRef.current.forEach(deliver);
+    }, 3000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, deliver]);
 
-  const send = async () => {
+  const send = () => {
     const body = text.trim();
     if (!body) return;
     setText("");
-    const clientId = `${Date.now()}-${Math.random()}`;
-    const temp: Message = { id: -Date.now(), author: "me", body, created_at: new Date().toISOString(), pending: true };
-    setOutbox((o) => [...o, temp]);
-    try {
-      await api.message(peer.id, body, clientId);
-      await load();
-    } catch {
-      // keep it visible; it's retried with the same id on the next send attempt
-      setTimeout(() => api.message(peer.id, body, clientId).then(load).catch(() => {}), 5000);
-    } finally {
-      setOutbox((o) => o.filter((m) => m !== temp));
-    }
+    const m: Pending = { id: -Date.now(), clientId: `${Date.now()}-${Math.random()}`, author: "me", body, created_at: new Date().toISOString(), pending: true };
+    setOutbox((o) => [...o, m]);
+    deliver(m);
   };
 
   const all = [...items, ...outbox];
@@ -134,7 +140,7 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: "82%", borderRadius: R.lg, paddingHorizontal: 14, paddingVertical: 10 },
   mine: { backgroundColor: C.accent, borderBottomRightRadius: 4 },
   theirs: { backgroundColor: C.raised, borderBottomLeftRadius: 4 },
-  tag: { fontFamily: F.mono, fontSize: 10, color: "rgba(10,11,15,.6)", marginTop: 4 },
+  tag: { fontFamily: F.mono, fontSize: 10, color: C.onAccent, opacity: 0.6, marginTop: 4 },
   inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, paddingTop: 8, borderTopWidth: 1, borderColor: C.line },
   input: { flex: 1, color: C.text, fontFamily: F.regular, fontSize: 15, backgroundColor: C.raised, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, maxHeight: 120 },
   send: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },

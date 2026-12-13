@@ -14,6 +14,17 @@ export const C = {
   save: "#FFC53D",
   good: "#34D399",
   bad: "#FF5C6C",
+  goodSoft: "#11261F", // backgrounds behind a right / wrong answer
+  badSoft: "#2A1519",
+} as const;
+
+// Drawn over video, like TikTok: pure black behind it, pure white on top (with `shadow` for text)
+export const V = {
+  bg: "#000",
+  fg: "#fff",
+  fgSoft: "rgba(255,255,255,.7)",
+  fgFaint: "rgba(255,255,255,.2)",
+  scrim: "rgba(0,0,0,.55)",
 } as const;
 
 // Android picks the face by family name, so each weight is its own family (don't also set fontWeight)

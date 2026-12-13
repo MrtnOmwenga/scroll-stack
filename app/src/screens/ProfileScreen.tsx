@@ -8,7 +8,7 @@ import { T } from "../components/T";
 import { api, mediaUrl } from "../lib/api";
 import { clock } from "../lib/format";
 import type { Profile, VideoItem } from "../lib/types";
-import { C, F, R } from "../theme";
+import { C, F, R, V } from "../theme";
 
 type Props = {
   id: string;
@@ -112,12 +112,12 @@ export function ProfileScreen({ id, top, lastWatched, onBack, onPlay, onMessage 
           <Pressable style={{ width: tile, height: tile * (16 / 9), backgroundColor: C.surface }} onPress={() => onPlay(p.videos, index)}>
             {v.thumb ? <Image source={{ uri: mediaUrl(v.thumb) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
             {v.id === lastWatched ? (
-              <View style={styles.justWatched}><Ionicons name="play" size={13} color="#fff" /><T style={styles.tileText}>Just watched</T></View>
+              <View style={styles.justWatched}><Ionicons name="play" size={13} color={V.fg} /><T style={styles.tileText}>Just watched</T></View>
             ) : null}
             {!v.watched ? <View style={styles.newTag}><T style={styles.newText}>NEW</T></View> : null}
             {v.type === "review" || v.type === "bite" ? <View style={styles.kindTag}><T style={styles.tileText}>{v.type}</T></View> : null}
             <View style={styles.tileFoot}>
-              <Ionicons name={v.watched ? "checkmark-circle" : "play-outline"} size={13} color="#fff" />
+              <Ionicons name={v.watched ? "checkmark-circle" : "play-outline"} size={13} color={V.fg} />
               <T style={styles.tileText}>{clock(v.duration_s ?? 0)}</T>
               {v.saved ? <Ionicons name="bookmark" size={12} color={C.save} /> : null}
             </View>
@@ -156,12 +156,12 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: "center", paddingVertical: 10 },
   tabOn: { borderBottomWidth: 2, borderColor: C.text },
   empty: { textAlign: "center", margin: 30 },
-  justWatched: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: "rgba(0,0,0,.55)", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
+  justWatched: { position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: V.scrim, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 4 },
   newTag: { position: "absolute", left: 4, top: 4, backgroundColor: C.accent, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
   newText: { fontFamily: F.monoBold, fontSize: 10, color: C.onAccent },
-  kindTag: { position: "absolute", right: 4, top: 4, backgroundColor: "rgba(0,0,0,.6)", borderRadius: 4, paddingHorizontal: 5 },
+  kindTag: { position: "absolute", right: 4, top: 4, backgroundColor: V.scrim, borderRadius: 4, paddingHorizontal: 5 },
   tileFoot: { position: "absolute", left: 6, bottom: 5, flexDirection: "row", alignItems: "center", gap: 4 },
-  tileText: { fontFamily: F.monoBold, fontSize: 11, color: "#fff" },
+  tileText: { fontFamily: F.monoBold, fontSize: 11, color: V.fg },
   topic: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 18, paddingVertical: 14, borderBottomWidth: 1, borderColor: C.line },
   dot: { width: 8, height: 8, borderRadius: R.pill },
 });

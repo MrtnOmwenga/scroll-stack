@@ -9,7 +9,7 @@ import { api, mediaUrl } from "../lib/api";
 import { clock } from "../lib/format";
 import { localVideo } from "../lib/offline";
 import type { VideoItem } from "../lib/types";
-import { C, F, shadow } from "../theme";
+import { C, F, V, shadow } from "../theme";
 
 type Props = {
   item: VideoItem;
@@ -26,7 +26,10 @@ const TOP_BAR = 44; // the "For you" bar sits above the video, like TikTok's tab
 const DOUBLE_TAP_MS = 250;
 
 export function VideoCard({ item, active, height, topInset, bottomInset, onOpenComments, onOpenPersona, onChange }: Props) {
-  const player = useVideoPlayer({ uri: localVideo(item.id) ?? mediaUrl(item.url), useCaching: true }, (p) => {
+  // Chosen once per card: useVideoPlayer rebuilds the player whenever the source changes, so switching to the
+  // downloaded copy mid-play (prefetch finishing) would restart the video and drop its watch time.
+  const [uri] = useState(() => localVideo(item.id) ?? mediaUrl(item.url));
+  const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
     p.preservesPitch = true;
@@ -97,6 +100,7 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
   // double tap = got it (with a heart where you tapped); single tap = pause, once the double-tap window has passed
   const lastTap = useRef(0);
   const tapTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (tapTimer.current) clearTimeout(tapTimer.current); }, []);
   const [burst, setBurst] = useState<{ x: number; y: number; key: number } | null>(null);
   const onTap = (x: number, y: number) => {
     const now = Date.now();
@@ -186,7 +190,7 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
           setFast(false);
         }}
       />
-      {paused && scrub == null ? <Ionicons name="play" size={84} color="rgba(255,255,255,.75)" style={styles.pause} pointerEvents="none" /> : null}
+      {paused && scrub == null ? <Ionicons name="play" size={84} color={V.fgSoft} style={styles.pause} pointerEvents="none" /> : null}
       {isFast ? <T style={[styles.fast, { top: videoTop + 16 }]} pointerEvents="none">2× ▶▶</T> : null}
       {burst ? <HeartBurst key={burst.key} x={burst.x} y={burst.y} onDone={() => setBurst(null)} /> : null}
 
@@ -194,16 +198,16 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
         <Pressable onPress={() => onOpenPersona(p.id, item.id)} style={{ marginBottom: 6 }}>
           <Avatar name={p.name} color={p.color} url={p.avatar_url} size={48} ring />
         </Pressable>
-        <RailButton icon="heart" label="got it" color={item.liked ? C.like : "#fff"} onPress={() => react({ liked: !item.liked })} />
+        <RailButton icon="heart" label="got it" color={item.liked ? C.like : V.fg} onPress={() => react({ liked: !item.liked })} />
         <RailButton icon="chatbubble-ellipses" label={String(item.comments)} onPress={() => onOpenComments(item)} />
-        <RailButton icon="bookmark" label="revisit" color={item.saved ? C.save : "#fff"} onPress={() => react({ saved: !item.saved })} />
+        <RailButton icon="bookmark" label="revisit" color={item.saved ? C.save : V.fg} onPress={() => react({ saved: !item.saved })} />
       </View>
 
       {scrub != null ? (
         <View style={[styles.scrubTime, { bottom: bottomInset + 60 }]} pointerEvents="none">
           <T style={styles.scrubText}>
-            <T style={[styles.scrubText, { color: "#fff" }]}>{clock(scrub * dur)}</T>
-            <T style={[styles.scrubText, { color: "#aaa" }]}> / {clock(dur)}</T>
+            <T style={[styles.scrubText, { color: V.fg }]}>{clock(scrub * dur)}</T>
+            <T style={[styles.scrubText, { color: V.fgSoft }]}> / {clock(dur)}</T>
           </T>
         </View>
       ) : (
@@ -225,7 +229,7 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
       {/* progress strip: a tall invisible touch area over a thin bar, thicker with a knob while dragging */}
       <View style={[styles.scrubArea, { bottom: bottomInset }]} {...pan.panHandlers}>
         <View style={[styles.track, scrub != null && styles.trackActive]}>
-          <View style={{ width: `${shown * 100}%`, height: "100%", backgroundColor: scrub != null ? "#fff" : "rgba(255,255,255,.85)" }} />
+          <View style={{ width: `${shown * 100}%`, height: "100%", backgroundColor: V.fg, opacity: scrub != null ? 1 : 0.85 }} />
         </View>
         <View style={[styles.knob, scrub != null && styles.knobActive, { left: `${shown * 100}%` }]} />
       </View>
@@ -255,7 +259,7 @@ function HeartBurst({ x, y, onDone }: { x: number; y: number; onDone: () => void
   );
 }
 
-function RailButton({ icon, label, onPress, color = "#fff" }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; color?: string }) {
+function RailButton({ icon, label, onPress, color = V.fg }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; color?: string }) {
   return (
     <Pressable onPress={onPress} style={styles.railBtn} hitSlop={8}>
       <Ionicons name={icon} size={36} color={color} style={styles.iconShadow} />
@@ -265,23 +269,23 @@ function RailButton({ icon, label, onPress, color = "#fff" }: { icon: keyof type
 }
 
 const styles = StyleSheet.create({
-  wrap: { width: "100%", backgroundColor: "#000" },
+  wrap: { width: "100%", backgroundColor: V.bg },
   pause: { position: "absolute", alignSelf: "center", top: "42%" },
-  fast: { position: "absolute", alignSelf: "center", color: "#fff", fontFamily: F.monoBold, fontSize: 13, backgroundColor: "rgba(0,0,0,.55)", paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, overflow: "hidden" },
+  fast: { position: "absolute", alignSelf: "center", color: V.fg, fontFamily: F.monoBold, fontSize: 13, backgroundColor: V.scrim, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, overflow: "hidden" },
   rail: { position: "absolute", right: 8, alignItems: "center", gap: 16 },
   railBtn: { alignItems: "center" },
   iconShadow: { ...shadow },
-  railLabel: { color: "#fff", fontFamily: F.monoBold, fontSize: 11, marginTop: 1, ...shadow },
+  railLabel: { color: V.fg, fontFamily: F.monoBold, fontSize: 11, marginTop: 1, ...shadow },
   info: { position: "absolute", left: 14, right: 84 },
-  name: { color: "#fff", fontFamily: F.bold, fontSize: 17, ...shadow },
-  handle: { color: "rgba(255,255,255,.7)", fontFamily: F.mono, fontSize: 12 },
-  title: { color: "#fff", fontFamily: F.regular, fontSize: 15, marginTop: 4, lineHeight: 20, ...shadow },
-  concept: { color: "rgba(255,255,255,.65)", fontFamily: F.mono, fontSize: 11, marginTop: 3, ...shadow },
+  name: { color: V.fg, fontFamily: F.bold, fontSize: 17, ...shadow },
+  handle: { color: V.fgSoft, fontFamily: F.mono, fontSize: 12 },
+  title: { color: V.fg, fontFamily: F.regular, fontSize: 15, marginTop: 4, lineHeight: 20, ...shadow },
+  concept: { color: V.fgSoft, fontFamily: F.mono, fontSize: 11, marginTop: 3, ...shadow },
   scrubTime: { position: "absolute", left: 0, right: 0, alignItems: "center" },
   scrubText: { fontFamily: F.monoBold, fontSize: 26, ...shadow },
   scrubArea: { position: "absolute", left: 0, right: 0, height: 22, justifyContent: "center" },
-  track: { height: 2, backgroundColor: "rgba(255,255,255,.2)", overflow: "hidden" },
+  track: { height: 2, backgroundColor: V.fgFaint, overflow: "hidden" },
   trackActive: { height: 6, borderRadius: 3 },
-  knob: { position: "absolute", width: 8, height: 8, borderRadius: 4, marginLeft: -4, backgroundColor: "#fff", opacity: 0.9 },
+  knob: { position: "absolute", width: 8, height: 8, borderRadius: 4, marginLeft: -4, backgroundColor: V.fg, opacity: 0.9 },
   knobActive: { width: 16, height: 16, borderRadius: 8, marginLeft: -8, opacity: 1 },
 });

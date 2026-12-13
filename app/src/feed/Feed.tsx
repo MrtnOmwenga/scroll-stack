@@ -5,6 +5,7 @@ import { VideoCard } from "./VideoCard";
 import { QuizCard } from "./QuizCard";
 import type { FeedItem, VideoItem } from "../lib/types";
 import { prefetch } from "../lib/offline";
+import { C } from "../theme";
 
 type ViewToken = { index?: number | null; isViewable: boolean };
 
@@ -85,6 +86,6 @@ export function Feed({ items, startIndex = 0, topInset, pageHeight, bottomInset,
 }
 
 const styles = StyleSheet.create({
-  empty: { backgroundColor: "#0b0d14", alignItems: "center", justifyContent: "center", padding: 30 },
-  emptyText: { color: "#9aa1b5", textAlign: "center", lineHeight: 22 },
+  empty: { backgroundColor: C.ink, alignItems: "center", justifyContent: "center", padding: 30 },
+  emptyText: { color: C.muted, textAlign: "center", lineHeight: 22 },
 });
