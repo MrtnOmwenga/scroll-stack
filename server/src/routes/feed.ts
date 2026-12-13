@@ -5,6 +5,7 @@ import { replyTo } from "../replies.ts";
 import { kick } from "../worker.ts";
 
 const QUIZ_EVERY = 6; // a quiz card after every ~6 videos
+const BITE_EVERY = 3; // a bite after every 3 videos, and all the rest once the videos run out
 
 const videoRow = sql`
   v.id, v.title, v.type, v.file, v.duration_s, v.pinned_question, v.concept_id, v.ready_at,
@@ -22,7 +23,7 @@ export async function feedRoutes(app: FastifyInstance) {
       SELECT ${videoRow}, false AS revisit FROM videos v
       JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
       LEFT JOIN reactions r ON r.video_id = v.id
-      WHERE v.status = 'ready' AND v.type <> 'review'
+      WHERE v.status = 'ready' AND v.type NOT IN ('review', 'bite')
         AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
       ORDER BY v.ready_at, v.id LIMIT ${limit}`;
     const due = await sql`
@@ -34,10 +35,17 @@ export async function feedRoutes(app: FastifyInstance) {
         -- a due concept comes back as its unwatched review if one is ready, else as the original again
         AND (
           (v.type = 'review' AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed))
-          OR (v.type <> 'review' AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)))
+          OR (v.type NOT IN ('review', 'bite') AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)))
         AND NOT EXISTS (SELECT 1 FROM watch_events w JOIN videos v2 ON v2.id = w.video_id
-                        WHERE v2.concept_id = v.concept_id AND w.at > now() - interval '12 hours')
+                        WHERE v2.concept_id = v.concept_id AND v2.type <> 'bite' AND w.at > now() - interval '12 hours')
       ORDER BY v.concept_id, (v.type = 'review') DESC, v.id DESC LIMIT 10`;
+    const bites = await sql`
+      SELECT ${videoRow}, false AS revisit FROM videos v
+      JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
+      LEFT JOIN reactions r ON r.video_id = v.id
+      WHERE v.status = 'ready' AND v.type = 'bite'
+        AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
+      ORDER BY v.id LIMIT 12`;
     const quizzes = await sql`
       SELECT q.id, q.question, q.choices, q.concept_id, c.title AS concept, q.video_id
       FROM quiz_questions q JOIN concepts c ON c.id = q.concept_id
@@ -47,7 +55,13 @@ export async function feedRoutes(app: FastifyInstance) {
       ORDER BY random() LIMIT 5`;
 
     const items: unknown[] = [];
-    const videos = [...fresh, ...due.filter((d) => !fresh.some((f) => f.id === d.id))];
+    const main = [...fresh, ...due.filter((d) => !fresh.some((f) => f.id === d.id))];
+    const videos: (typeof main)[number][] = [];
+    main.forEach((v, i) => {
+      videos.push(v);
+      if ((i + 1) % BITE_EVERY === 0 && bites.length) videos.push(bites.shift()!);
+    });
+    videos.push(...bites);
     let sinceQuiz = 0;
     for (const v of videos) {
       items.push({ kind: "video", ...v, url: `/media/${v.file}`, thumb: `/media/${String(v.file).replace(/[^/]+$/, "thumb.jpg")}` });
@@ -81,6 +95,7 @@ export async function feedRoutes(app: FastifyInstance) {
         // finishing a review counts as a light review: the concept comes back later, mastery unchanged
         const [v] = await sql`SELECT concept_id, type FROM videos WHERE id = ${id}`;
         if (v?.type === "review") await review(v.concept_id, "reviewed");
+        else if (v?.type === "bite") { /* bites don't schedule anything */ }
         // watched to the end without reacting: still worth one review in about a week
         else if (v) await sql`INSERT INTO review_schedule (concept_id, due_at, interval_d)
           VALUES (${v.concept_id}, now() + interval '7 days', 7) ON CONFLICT (concept_id) DO NOTHING`;

@@ -15,7 +15,7 @@ export const Root: React.FC = () => (
     durationInFrames={300}
     defaultProps={sample as unknown as VideoProps}
     calculateMetadata={({ props }) => ({
-      durationInFrames: Math.max(30, props.audio.reduce((s, a) => s + sceneFrames(a.duration), 0)),
+      durationInFrames: Math.max(30, props.audio.reduce((s, a) => s + sceneFrames(a.duration + (a.think ?? 0)), 0)),
     })}
   />
 );

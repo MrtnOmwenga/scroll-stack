@@ -12,7 +12,7 @@ export const Video: React.FC<VideoProps> = (p) => {
   let start = 0;
   const seqs = p.script.scenes.map((scene, i) => {
     const a = p.audio[i];
-    const len = sceneFrames(a.duration);
+    const len = sceneFrames(a.duration + (a.think ?? 0));
     const s = { scene, a, from: start, len, i };
     start += len;
     return s;
@@ -28,6 +28,11 @@ export const Video: React.FC<VideoProps> = (p) => {
           </SceneShell>
           {a.src ? <Html5Audio src={a.src} /> : null}
           <Captions words={a.words} color={p.persona.color} />
+          {a.think ? (
+            <Sequence from={Math.ceil(a.duration * FPS)} durationInFrames={Math.ceil(a.think * FPS)}>
+              <ThinkTimer seconds={a.think} color={p.persona.color} />
+            </Sequence>
+          ) : null}
         </Sequence>
       ))}
       {p.music ? <Html5Audio src={p.music} volume={(f) => musicVolume(f, seqs, durationInFrames)} loop /> : null}
@@ -51,6 +56,28 @@ function musicVolume(f: number, seqs: { from: number; a: { duration: number }; i
   const fade = Math.min(1, f / 10, (total - f) / 24);
   return Math.max(0, v * fade);
 }
+
+// A shrinking ring with the seconds left: "your turn" before the answer.
+const ThinkTimer: React.FC<{ seconds: number; color: string }> = ({ seconds, color }) => {
+  const frame = useCurrentFrame();
+  const total = seconds * FPS;
+  const left = Math.max(0, 1 - frame / total);
+  const pop = spring({ frame, fps: FPS, config: { damping: 14 } });
+  const R = 70, L = 2 * Math.PI * R;
+  return (
+    <AbsoluteFill style={{ alignItems: "center", justifyContent: "flex-end", paddingBottom: 300 }}>
+      <div style={{ transform: `scale(${pop})`, display: "flex", flexDirection: "column", alignItems: "center", gap: 18 }}>
+        <svg width={180} height={180} viewBox="0 0 180 180">
+          <circle cx={90} cy={90} r={R} stroke={`${C.text}22`} strokeWidth={12} fill="none" />
+          <circle cx={90} cy={90} r={R} stroke={color} strokeWidth={12} fill="none" strokeLinecap="round"
+            strokeDasharray={L} strokeDashoffset={L * (1 - left)} transform="rotate(-90 90 90)" />
+          <text x={90} y={106} textAnchor="middle" fontSize={52} fontWeight={800} fill={C.text}>{Math.ceil(left * seconds)}</text>
+        </svg>
+        <div style={{ fontSize: 40, fontWeight: 800, color }}>your turn</div>
+      </div>
+    </AbsoluteFill>
+  );
+};
 
 const Background: React.FC<{ color: string }> = ({ color }) => {
   const frame = useCurrentFrame();

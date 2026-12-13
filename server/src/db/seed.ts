@@ -11,6 +11,7 @@ const cast = parse(readFileSync(join(CURRICULUM, "personas.yaml"), "utf8"));
 const personas = cast.personas;
 // reviewers live in the same table (videos and comments point at them) but own no concepts
 const reviewers = cast.reviewers ?? {};
+const biteHosts = cast.bite_hosts ?? {};
 const questions = parse(readFileSync(join(CURRICULUM, "placement.yaml"), "utf8")).questions;
 
 const concepts = new Map<string, Concept & { track: string }>();
@@ -56,6 +57,12 @@ await sql.begin(async (tx) => {
       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, handle = EXCLUDED.handle,
         style = EXCLUDED.style, data = EXCLUDED.data`;
   }
+  for (const [id, r] of Object.entries<any>(biteHosts)) {
+    await tx`INSERT INTO personas (id, name, handle, style, data)
+      VALUES (${id}, ${r.name}, ${r.handle}, 'bite', ${tx.json({ ...r, role: "bite" })})
+      ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, handle = EXCLUDED.handle,
+        style = EXCLUDED.style, data = EXCLUDED.data`;
+  }
   for (const [id, c] of concepts) {
     await tx`INSERT INTO concepts (id, track_id, title, kind, persona_id, depth)
       VALUES (${id}, ${c.track}, ${c.t}, ${c.kind ?? "concept"}, ${owner(id, c.track)}, ${d(id)})
@@ -75,5 +82,5 @@ await sql.begin(async (tx) => {
 
 const [{ n }] = await sql`SELECT count(*)::int AS n FROM concepts`;
 const [{ q }] = await sql`SELECT count(*)::int AS q FROM quiz_questions`;
-console.log(`seeded ${n} concepts, ${Object.keys(personas).length} personas, ${Object.keys(reviewers).length} reviewers, ${q} questions`);
+console.log(`seeded ${n} concepts, ${Object.keys(personas).length} personas, ${Object.keys(reviewers).length} reviewers, ${Object.keys(biteHosts).length} bite hosts, ${q} questions`);
 await sql.end();

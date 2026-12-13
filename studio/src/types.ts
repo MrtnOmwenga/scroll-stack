@@ -42,7 +42,8 @@ export type VideoProps = {
   script: Script;
   persona: Persona;
   // one entry per scene, same order: narration audio + word timings (seconds, relative to scene start)
-  audio: { src: string; duration: number; words: Word[] }[];
+  // think: seconds held after the narration with a countdown (bites: time to answer before the reveal)
+  audio: { src: string; duration: number; words: Word[]; think?: number }[];
   music: string | null;
   conceptTitle: string;
   videoType: string;

@@ -65,11 +65,11 @@ export async function dueForReview(limit: number): Promise<Due[]> {
   return out;
 }
 
-type VoiceJob = { text: string; out: string; tts: Reviewer["tts"] };
-type Voiced = { out: string; duration: number; words: { text: string; start: number; end: number }[]; error?: string };
+export type VoiceJob = { text: string; out: string; tts: Reviewer["tts"] };
+export type Voiced = { out: string; duration: number; words: { text: string; start: number; end: number }[]; error?: string };
 
 /** Runs tts/local_voice.py once for the whole batch (it starts and stops the Orpheus server itself). */
-function localVoice(jobs: VoiceJob[], log: (m: string) => void): Promise<Map<string, Voiced>> {
+export function localVoice(jobs: VoiceJob[], log: (m: string) => void): Promise<Map<string, Voiced>> {
   return new Promise((resolve, reject) => {
     const tts = join(ROOT, "tts");
     const p = spawn(join(tts, ".venv-chatter/bin/python"), ["local_voice.py"], {

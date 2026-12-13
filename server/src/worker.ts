@@ -17,6 +17,7 @@ import { notify } from "./push.ts";
 import { planNext } from "./video/plan.ts";
 import { type Angle, nextFollowUps } from "./video/angles.ts";
 import { produce } from "./video/produce.ts";
+import { makeBites } from "./video/bites.ts";
 import { makeReviews } from "./video/review.ts";
 import { writeScripts } from "./video/write.ts";
 import type { Script, VideoType } from "./video/schema.ts";
@@ -34,9 +35,9 @@ export async function stockStatus() {
   const [{ rate }] = await sql`
     SELECT coalesce(count(*) FILTER (WHERE w.completed) / 7.0, 0)::float AS rate
     FROM watch_events w JOIN videos v ON v.id = w.video_id
-    WHERE w.at > now() - interval '7 days' AND v.type <> 'review'`;
+    WHERE w.at > now() - interval '7 days' AND v.type NOT IN ('review', 'bite')`;
   const [{ unwatched }] = await sql`
-    SELECT count(*)::int AS unwatched FROM videos v WHERE v.status = 'ready' AND v.type <> 'review'
+    SELECT count(*)::int AS unwatched FROM videos v WHERE v.status = 'ready' AND v.type NOT IN ('review', 'bite')
       AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)`;
   // pace voice credits over the month: never plan for more per day than the quota can sustain (with some slack)
   const q = await voiceQuota().catch(() => null);
@@ -121,7 +122,7 @@ async function make(p: Item, script?: Script) {
   }
 }
 
-/** Make reviews for concepts coming due (local voices, so only the Haiku scripts cost anything). */
+/** Make reviews for concepts coming due, then top up bites (local voices, so only the Haiku scripts cost anything). */
 export async function reviews(reason: string) {
   if (running) return;
   if ((await spentThisMonth("anthropic")) >= CAPS.anthropic * 0.97) return;
@@ -131,6 +132,12 @@ export async function reviews(reason: string) {
     if (n) log(`[worker] ${reason}: ${n} reviews ready`);
   } catch (e) {
     log(`[worker] reviews failed: ${e}`);
+  }
+  try {
+    const n = await makeBites(4, log);
+    if (n) log(`[worker] ${reason}: ${n} bites ready`);
+  } catch (e) {
+    log(`[worker] bites failed: ${e}`);
   } finally {
     running = false;
   }

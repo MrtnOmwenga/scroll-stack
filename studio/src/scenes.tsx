@@ -118,7 +118,9 @@ const Code: React.FC<P> = ({ scene, len, persona, words }) => {
   const active = new Set(code.steps[step]?.lines ?? []);
   const source = code.source.replace(/\t/g, "    ").trimEnd();
   const nLines = source.split("\n").length;
-  const fontSize = nLines > 14 ? 30 : nLines > 10 ? 34 : 38;
+  // shrink for long lines too: ~766px of code width inside the safe area, monospace glyphs ~0.6em wide
+  const longest = Math.max(...source.split("\n").map((l) => l.length));
+  const fontSize = Math.max(24, Math.min(nLines > 14 ? 30 : nLines > 10 ? 34 : 38, Math.floor(766 / (longest * 0.61))));
   return (
     <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", height: "100%" }}>
       <Heading text={scene.heading} color={persona.color} size={64} />
