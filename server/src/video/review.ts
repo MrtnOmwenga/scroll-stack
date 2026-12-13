@@ -7,6 +7,7 @@ import { sql } from "../db/index.ts";
 import { MEDIA, ROOT } from "../paths.ts";
 import { type Recap, type Reviewer, reviewers, writeRecap } from "./recap.ts";
 import { render } from "./render.ts";
+import { type Mood, pickMusic } from "./music.ts";
 import { makeThumb } from "./thumb.ts";
 
 const mediaBase = () => `http://127.0.0.1:${process.env.PORT ?? 8787}/media`;
@@ -16,7 +17,15 @@ const ASK_HEADING: Record<Reviewer["format"], string> = {
   refute: "Why does it fail?",
   "new-angle": "Say it back",
   "what-if": "What if…",
+  "fill-gap": "What's the missing step?",
+  connect: "What do they share?",
+  scenario: "What do you check first?",
+  quickfire: "Last one's yours",
 };
+const FORMAT_MOOD: Record<Reviewer["format"], Mood> = {
+  refute: "calm", "new-angle": "wonder", "what-if": "playful", "fill-gap": "calm", connect: "wonder", scenario: "calm", quickfire: "playful",
+};
+const VISUAL_KINDS = ["code", "array", "diagram", "compare", "fact"];
 
 type Due = { conceptId: string; concept: string; sourceId: number; reviewerId: string };
 
@@ -90,9 +99,25 @@ function localVoice(jobs: VoiceJob[], log: (m: string) => void): Promise<Map<str
   });
 }
 
+const originalScenes = async (videoId: number) => {
+  const [v] = await sql`SELECT script FROM videos WHERE id = ${videoId}`;
+  return (v?.script?.scenes ?? []) as Record<string, any>[];
+};
+
+/** The review's main scene: the original's chosen visual (steps re-timed evenly), else heading + notes. */
+function reviewScene(s: Recap, _src: number, blank: Record<string, null>, orig: Record<string, any>[]) {
+  const o = s.visual != null ? orig[s.visual] : null;
+  if (o && VISUAL_KINDS.includes(o.kind) && o[o.kind]) {
+    const viz = structuredClone(o[o.kind]);
+    if (Array.isArray(viz.steps)) viz.steps = viz.steps.map((st: Record<string, unknown>) => ({ ...st, cue: "" }));
+    return { ...blank, kind: o.kind, narration: s.body, heading: s.heading, lines: [], [o.kind]: viz };
+  }
+  return { ...blank, kind: "text", narration: s.body, heading: s.heading, lines: s.lines.slice(0, 3) };
+}
+
 /** Make reviews for up to `limit` due concepts. Returns how many became ready. */
-export async function makeReviews(limit: number, log = console.log): Promise<number> {
-  const due = await dueForReview(limit);
+export async function makeReviews(limit: number, log = console.log, reviewerFor?: (conceptId: string) => string | undefined): Promise<number> {
+  const due = (await dueForReview(limit)).map((d) => ({ ...d, reviewerId: reviewerFor?.(d.conceptId) ?? d.reviewerId }));
   if (!due.length) return 0;
   const R = reviewers();
   log(`[reviews] ${due.length} due: ${due.map((d) => `${d.conceptId}→${d.reviewerId}`).join(", ")}`);
@@ -138,12 +163,16 @@ export async function makeReviews(limit: number, log = console.log): Promise<num
           title: `Review: ${d.concept}`,
           takeaway: s.question,
           scenes: [
-            { kind: "text", narration: s.body, heading: s.heading, lines: s.lines.slice(0, 3), ...blank },
+            reviewScene(s, d.sourceId, blank, await originalScenes(d.sourceId)),
             { kind: "outro", narration: s.ask, heading: ASK_HEADING[r.format], lines: [], ...blank },
           ],
         },
-        audio: a.map((x, k) => ({ src: `${mediaBase()}/videos/${id}/scene-${k}.mp3`, duration: x!.duration, words: x!.words })),
-        music: null,
+        // captions skip beats like "..." (punctuation-only words)
+        audio: a.map((x, k) => ({ src: `${mediaBase()}/videos/${id}/scene-${k}.mp3`, duration: x!.duration, words: x!.words.filter((w) => /[a-z0-9]/i.test(w.text)) })),
+        music: (() => {
+          const m = pickMusic("shared", FORMAT_MOOD[r.format], id);
+          return m ? `${mediaBase()}/${m}` : null;
+        })(),
         conceptTitle: d.concept,
         videoType: "review",
         persona: { id: d.reviewerId, name: r.name, handle: r.handle, color: r.visuals.color, style: "review", signature: r.signature },
