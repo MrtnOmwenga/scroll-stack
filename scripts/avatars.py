@@ -13,7 +13,6 @@ import yaml
 STYLE = ("mascot character avatar of {desc}, cute flat vector illustration, bold clean shapes, thick outlines, "
          "soft cel shading, centered head and shoulders, facing the viewer, plain solid {color} background, "
          "app icon, sticker style, high quality")
-NEG = "text, letters, watermark, signature, photo, realistic, blurry, frame, border, multiple characters, cropped"
 
 COLOR_NAMES = {}
 def color_name(hex_):
@@ -52,16 +51,33 @@ def main():
     # direct import: the auto pipeline pulls in modules that break against this venv's transformers
     from diffusers.pipelines.stable_diffusion_xl.pipeline_stable_diffusion_xl import StableDiffusionXLPipeline
     pipe = StableDiffusionXLPipeline.from_pretrained(os.path.join(ROOT, "tts/models/sdxl-turbo"), torch_dtype=torch.float16, variant="fp16")
-    pipe.to("cuda")
+    # the fp16 weights (~6.9 GB) nearly fill an 8 GB card: the text encoders visit the GPU only to read
+    # the prompt, so the UNet and VAE have room for the image itself
+    pipe.unet.to("cuda")
+    # the VAE decode alone wants ~2 GB more than is left next to the UNet, so it runs on the CPU in fp32
+    vae = pipe.vae.to("cpu", torch.float32)
+    pipe.vae = None  # detached so the pipeline keeps running on the GPU
+    encoders = [pipe.text_encoder, pipe.text_encoder_2]
     who = people()
     only = [x for x in a.only.split(",") if x]
     for pid, v in who.items():
         if only and pid not in only:
             continue
         prompt = STYLE.format(desc=v["avatar"], color=color_name(v["color"]))
+        pipe.text_encoder, pipe.text_encoder_2 = (e.to("cuda") for e in encoders)
+        with torch.no_grad():
+            emb, _, pooled, _ = pipe.encode_prompt(prompt, device="cuda", num_images_per_prompt=1, do_classifier_free_guidance=False)
+        for e in encoders:
+            e.to("cpu")
+        # with the encoders detached the pipeline runs on the UNet's device (it picks the first module it finds)
+        pipe.text_encoder = pipe.text_encoder_2 = None
+        torch.cuda.empty_cache()
         for i in range(a.n):
             g = torch.Generator("cuda").manual_seed(1000 + i)
-            img = pipe(prompt=prompt, negative_prompt=NEG, num_inference_steps=4, guidance_scale=0.0, width=512, height=512, generator=g).images[0]
+            lat = pipe(prompt_embeds=emb, pooled_prompt_embeds=pooled, num_inference_steps=4, guidance_scale=0.0, width=512, height=512, generator=g, output_type="latent").images
+            with torch.no_grad():
+                px = vae.decode(lat.to("cpu", torch.float32) / vae.config.scaling_factor).sample
+            img = pipe.image_processor.postprocess(px, output_type="pil")[0]
             img.save(os.path.join(cand, f"{pid}-{i}.png"))
         print("done", pid, flush=True)
 
