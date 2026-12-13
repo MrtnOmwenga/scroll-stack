@@ -7,7 +7,6 @@ Details for most items are in [IDEAS.md](IDEAS.md). Updated 2026-12-13.
 All six MVP steps were built on the night of 2026-12-13 (see Done). Left to check in real use:
 - [ ] Music levels under the voice on the first real batch (raised after the first test; not yet heard on a full video).
 - [ ] Bite length: the first two came out at 17-18 s including the thinking countdown; the target is 15-30 s.
-- [ ] TikTok layout and comments sheet on the phone (built from the screenshots, not yet seen on the device).
 
 ## After the MVP
 
@@ -27,6 +26,13 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 - [ ] Phone fallback to Claude when the PC is down (needs an API key; low priority).
 
 ## Done
+- [x] One identity across the app, web pages and videos: ink background, signal-lime accent, Space Grotesk text, JetBrains Mono labels, a three-bar stack logo that doubles as the loader, new app icon and splash.
+- [x] App code split into components/ (T, Loader, Avatar, Button, ScreenHeader, EmptyState), feed/, screens/, lib/ and theme.ts.
+- [x] A video only counts as watched when about 90% of it was actually played (skipping ahead doesn't count, checked again on the server); unfinished ones come back.
+- [x] Revisit is a bookmark, like TikTok's save.
+- [x] Swipe left on a video opens the creator's profile (TikTok-style: avatar, stats, Message, grid of their videos with "Just watched").
+- [x] Message a creator directly: they reply in character, the message is tagged with the concept, and it feeds the understanding check and the next review like a comment does.
+- [x] Profile pictures for every persona (SDXL-Turbo, local, scripts/avatars.py).
 - [x] Reviews read my comments: about 20 minutes after I comment on a concept (once the replies are in), Haiku judges my understanding (solid / partial / confused, with specific gaps) and sets when it comes back (confused about a day, partial 1–3 days, solid 1–3 weeks). The next review is written to address the gaps, by a reviewer whose format re-explains (new angle, fill the gap, refute, scenario).
 - [x] Mind map (Map tab): an Obsidian-style graph of all 345 concepts, clustered by track, prerequisite links, coloured by status (due, shaky, in progress, in review, mastered, knew it already, up next, not started); tap for details, what the comments showed, and videos to play.
 - [x] Bottom nav like TikTok: Home, Creators, Map, Weekly (the weekly session page), Inbox.

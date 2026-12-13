@@ -30,11 +30,16 @@ on quizzes before. Gaps must be specific enough that a reviewer can address each
 /** Concepts where I've commented since the last assessment and the thread has settled (replies had time to land). */
 async function pending() {
   return sql<{ concept_id: string }[]>`
-    SELECT v.concept_id FROM comments c JOIN videos v ON v.id = c.video_id
-    LEFT JOIN concept_understanding u ON u.concept_id = v.concept_id
-    WHERE c.author = 'me' AND c.id > coalesce(u.last_comment_id, 0)
-    GROUP BY v.concept_id
-    HAVING max(c.created_at) < now() - interval '20 minutes'`;
+    SELECT concept_id FROM (
+      SELECT v.concept_id, max(c.created_at) AS last FROM comments c JOIN videos v ON v.id = c.video_id
+      LEFT JOIN concept_understanding u ON u.concept_id = v.concept_id
+      WHERE c.author = 'me' AND c.id > coalesce(u.last_comment_id, 0) GROUP BY v.concept_id
+      UNION ALL
+      -- direct messages to a creator, tagged with a concept when the creator replied
+      SELECT m.concept_id, max(m.created_at) AS last FROM messages m
+      LEFT JOIN concept_understanding u ON u.concept_id = m.concept_id
+      WHERE m.author = 'me' AND m.concept_id IS NOT NULL AND m.id > coalesce(u.last_message_id, 0) GROUP BY m.concept_id
+    ) x GROUP BY concept_id HAVING max(last) < now() - interval '20 minutes'`;
 }
 
 export async function assess(conceptId: string): Promise<Assessment | null> {
@@ -44,7 +49,22 @@ export async function assess(conceptId: string): Promise<Assessment | null> {
     FROM comments cm JOIN videos v ON v.id = cm.video_id LEFT JOIN personas p ON p.id = cm.author
     WHERE v.concept_id = ${conceptId} ORDER BY v.id, cm.id`;
   const mine = thread.filter((t) => t.author === "me");
-  if (!mine.length) return null;
+  // direct-message exchanges about this concept: my tagged messages plus the creator's reply right after each
+  const dms = await sql`
+    SELECT m.id, m.author, m.body, p.name, m.persona_id FROM messages m JOIN personas p ON p.id = m.persona_id
+    WHERE m.persona_id IN (SELECT persona_id FROM messages WHERE concept_id = ${conceptId} AND author = 'me')
+    ORDER BY m.id`;
+  const myDms = dms.filter((m) => m.author === "me" && m.id);
+  const taggedIds = new Set((await sql`SELECT id FROM messages WHERE concept_id = ${conceptId} AND author = 'me'`).map((r) => r.id));
+  const dmLines: string[] = [];
+  dms.forEach((m, i) => {
+    if (m.author === "me" && taggedIds.has(m.id)) {
+      dmLines.push(`- LEARNER (to ${m.name}): ${m.body}`);
+      const next = dms[i + 1];
+      if (next && next.author !== "me") dmLines.push(`  ↳ ${next.name} (creator): ${next.body}`);
+    }
+  });
+  if (!mine.length && !dmLines.length) return null;
   const quiz = await sql`
     SELECT q.question, q.choices->>a.chosen AS chosen, a.correct, a.answered_at
     FROM feed_answers a JOIN quiz_questions q ON q.id = a.question_id
@@ -59,7 +79,8 @@ export async function assess(conceptId: string): Promise<Assessment | null> {
     lines.push(`${t.parent_id ? "  ↳ " : "- "}${t.author === "me" ? "LEARNER" : `${t.name} (creator)`}: ${t.body}`);
   }
   const content = `Concept: ${c.title}
-Comment threads (oldest first):${lines.join("\n")}
+Comment threads (oldest first):${lines.join("\n") || " (none)"}
+${dmLines.length ? `\nDirect messages about it:\n${dmLines.join("\n")}` : ""}
 
 Quiz answers on this concept (newest first):
 ${quiz.map((q) => `- ${q.correct ? "right" : "wrong"}: "${q.question}" → ${q.chosen ?? "(no answer)"}`).join("\n") || "(none)"}
@@ -67,12 +88,15 @@ ${prev ? `\nPrevious assessment: ${prev.level}. ${prev.summary} Gaps then: ${(pr
 
   const a = await json({ purpose: `understanding:${conceptId}`, model: HAIKU, system: SYSTEM, schema: Assessment, effort: "medium", maxTokens: 3000, messages: [{ role: "user", content }] });
   const days = Math.min(45, Math.max(0.5, a.revisit_in_days));
-  const lastComment = Math.max(...mine.map((m) => m.id));
+  const lastComment = Math.max(0, ...mine.map((m) => m.id));
+  const lastMessage = Math.max(0, ...myDms.filter((m) => taggedIds.has(m.id)).map((m) => m.id));
 
-  await sql`INSERT INTO concept_understanding (concept_id, level, summary, gaps, revisit_days, reason, last_comment_id)
-    VALUES (${conceptId}, ${a.level}, ${a.summary}, ${sql.json(a.gaps)}, ${days}, ${a.reason}, ${lastComment})
+  await sql`INSERT INTO concept_understanding (concept_id, level, summary, gaps, revisit_days, reason, last_comment_id, last_message_id)
+    VALUES (${conceptId}, ${a.level}, ${a.summary}, ${sql.json(a.gaps)}, ${days}, ${a.reason}, ${lastComment}, ${lastMessage})
     ON CONFLICT (concept_id) DO UPDATE SET level = EXCLUDED.level, summary = EXCLUDED.summary, gaps = EXCLUDED.gaps,
-      revisit_days = EXCLUDED.revisit_days, reason = EXCLUDED.reason, last_comment_id = EXCLUDED.last_comment_id, assessed_at = now()`;
+      revisit_days = EXCLUDED.revisit_days, reason = EXCLUDED.reason, assessed_at = now(),
+      last_comment_id = greatest(concept_understanding.last_comment_id, EXCLUDED.last_comment_id),
+      last_message_id = greatest(concept_understanding.last_message_id, EXCLUDED.last_message_id)`;
   // the AI's timing replaces the schedule; a confused/partial verdict also marks the concept shaky on the map
   await sql`INSERT INTO review_schedule (concept_id, due_at, interval_d)
     VALUES (${conceptId}, now() + ${days + " days"}::interval, ${days})
@@ -98,10 +122,13 @@ export async function assessPending(log: (m: string) => void) {
 export async function understandingBrief(conceptId: string): Promise<{ text: string; level: string | null }> {
   const [u] = await sql`SELECT level, summary, gaps FROM concept_understanding WHERE concept_id = ${conceptId}`;
   const mine = await sql`
-    SELECT cm.body FROM comments cm JOIN videos v ON v.id = cm.video_id
-    WHERE v.concept_id = ${conceptId} AND cm.author = 'me' ORDER BY cm.id DESC LIMIT 6`;
+    SELECT body FROM (
+      SELECT cm.body, cm.created_at FROM comments cm JOIN videos v ON v.id = cm.video_id WHERE v.concept_id = ${conceptId} AND cm.author = 'me'
+      UNION ALL
+      SELECT m.body, m.created_at FROM messages m WHERE m.concept_id = ${conceptId} AND m.author = 'me'
+    ) x ORDER BY created_at DESC LIMIT 6`;
   if (!u && !mine.length) return { text: "", level: null };
-  const parts = ["\n\nWhat the viewer said about this concept in the comments (newest first):", ...mine.map((m) => `- "${m.body}"`)];
+  const parts = ["\n\nWhat the viewer asked or said about this concept, in comments and direct messages (newest first):", ...mine.map((m) => `- "${m.body}"`)];
   if (u) {
     parts.push(`Assessment of their understanding: ${u.level}. ${u.summary}`);
     if ((u.gaps as string[]).length) parts.push(`Gaps to address (pick the most important; answer it plainly, don't quote them back):\n${(u.gaps as string[]).map((g) => `- ${g}`).join("\n")}`);

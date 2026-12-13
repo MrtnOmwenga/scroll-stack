@@ -1,18 +1,26 @@
-import { useCallback, useEffect, useState } from "react";
-import { useRef } from "react";
-import { AppState, BackHandler, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Animated, AppState, BackHandler, Easing, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
+import * as SplashScreen from "expo-splash-screen";
+import { useFonts, SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold } from "@expo-google-fonts/space-grotesk";
+import { JetBrainsMono_400Regular, JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
-import { api } from "./src/api";
-import { Feed } from "./src/Feed";
-import { cachedFeed, flush, saveFeed } from "./src/offline";
-import { onNotificationTap, registerForPush } from "./src/push";
-import { Comments } from "./src/Comments";
-import { CreatorsScreen, NotificationsScreen, ProfileScreen } from "./src/Screens";
-import { SERVER } from "./src/config";
-import { WebTab, type WebTabHandle } from "./src/WebTab";
-import type { FeedItem, Notification, VideoItem } from "./src/types";
+import { api } from "./src/lib/api";
+import { Feed } from "./src/feed/Feed";
+import { cachedFeed, flush, saveFeed } from "./src/lib/offline";
+import { onNotificationTap, registerForPush } from "./src/lib/push";
+import { Comments } from "./src/feed/Comments";
+import { CreatorsScreen } from "./src/screens/CreatorsScreen";
+import { InboxScreen } from "./src/screens/InboxScreen";
+import { ProfileScreen } from "./src/screens/ProfileScreen";
+import { ChatScreen, type ChatPeer } from "./src/screens/ChatScreen";
+import { EmptyState } from "./src/components/EmptyState";
+import { T } from "./src/components/T";
+import { C, F, shadow } from "./src/theme";
+import { SERVER } from "./src/lib/config";
+import { WebTab, type WebTabHandle } from "./src/screens/WebTab";
+import type { FeedItem, Notification, VideoItem } from "./src/lib/types";
 
 type Tab = "home" | "creators" | "map" | "weekly" | "inbox";
 const NAV_H = 52;
@@ -20,15 +28,36 @@ const NAV_H = 52;
 type Screen =
   | { name: "feed" }
   | { name: "profile"; id: string }
+  | { name: "chat"; peer: ChatPeer }
   | { name: "player"; items: FeedItem[]; index: number };
 
+SplashScreen.preventAutoHideAsync().catch(() => {});
+
 export default function App() {
+  const [fontsReady] = useFonts({
+    SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold,
+    JetBrainsMono_400Regular, JetBrainsMono_700Bold,
+  });
+  useEffect(() => {
+    if (fontsReady) SplashScreen.hideAsync().catch(() => {});
+  }, [fontsReady]);
+  if (!fontsReady) return null;
   return (
     <SafeAreaProvider>
       <StatusBar style="light" />
       <Main />
     </SafeAreaProvider>
   );
+}
+
+/** Pages pushed over the tabs slide in from the right (like TikTok's swipe to a profile). */
+function SlideIn({ children, style }: { children: React.ReactNode; style: object }) {
+  const { width } = useWindowDimensions();
+  const x = useRef(new Animated.Value(width)).current;
+  useEffect(() => {
+    Animated.timing(x, { toValue: 0, duration: 220, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, []);
+  return <Animated.View style={[style, { transform: [{ translateX: x }] }]}>{children}</Animated.View>;
 }
 
 function Main() {
@@ -113,9 +142,17 @@ function Main() {
     setComments((c) => (c && c.video.id === v.id ? { ...c, video: { ...c.video, ...v } } : c));
   }, []);
 
-  const openNotification = async (n: Notification) => {
+  const openNotification = async (n: Pick<Notification, "id" | "video_id" | "comment_id" | "persona_id">) => {
     api.read(n.id).catch(() => {});
     loadUnread();
+    if (n.persona_id) {
+      // a creator answered a direct message
+      try {
+        const p = await api.persona(n.persona_id);
+        push({ name: "chat", peer: { id: p.id, name: p.name, handle: p.handle, color: p.color, avatar_url: p.avatar_url } });
+      } catch {}
+      return;
+    }
     if (!n.video_id) return;
     try {
       const v = await api.video(n.video_id);
@@ -127,7 +164,7 @@ function Main() {
   // phone notifications: register this device, and open the video when one is tapped
   useEffect(() => {
     registerForPush().catch(() => {});
-    return onNotificationTap((n) => openNotification(n as Notification));
+    return onNotificationTap((n) => openNotification(n));
   }, []);
 
   const playFromMap = async (msg: { type: string; [k: string]: unknown }) => {
@@ -138,7 +175,13 @@ function Main() {
   };
 
   const openComments = useCallback((v: VideoItem) => setComments({ video: v }), []);
-  const openPersona = useCallback((id: string) => push({ name: "profile", id }), []);
+  // the video you were on when you opened a profile, marked "Just watched" in its grid
+  const lastVideo = useRef<number | null>(null);
+  const openPersona = useCallback((id: string, fromVideo?: number) => {
+    if (fromVideo) lastVideo.current = fromVideo;
+    push({ name: "profile", id });
+  }, []);
+  const openChat = useCallback((peer: ChatPeer) => push({ name: "chat", peer }), []);
 
   return (
     <View style={styles.root}>
@@ -155,31 +198,25 @@ function Main() {
         onChange={updateVideo}
         onNearEnd={() => loadFeed(true)}
         footer={
-          <View style={{ alignItems: "center", gap: 14 }}>
-            <Text style={styles.caughtIcon}>✓</Text>
-            <Text style={styles.emptyTitle}>You're caught up</Text>
-            <Text style={styles.emptyText}>
-              {error ? "Can't reach your PC right now. Videos already on your phone are above." : "New videos are being made for you. Check back in a few minutes."}
-            </Text>
-            <Pressable onPress={() => loadFeed(true)} style={styles.retry}><Text style={styles.retryText}>Check for new videos</Text></Pressable>
-          </View>
+          <EmptyState
+            title="You're caught up"
+            text={error ? "Can't reach your PC right now. Videos already on your phone are above." : "New videos are being made for you. Check back in a few minutes."}
+            action={{ label: "Check for new videos", onPress: () => loadFeed(true) }}
+          />
         }
         empty={
-          <View style={{ alignItems: "center", gap: 14 }}>
-            <Text style={styles.emptyTitle}>{loading ? "Loading…" : error ? "Can't reach your PC" : "You're all caught up"}</Text>
-            <Text style={styles.emptyText}>
-              {error
-                ? `Check Tailscale is on and the server is running at ${SERVER}.`
-                : "New videos are being made for you. Pull back in a few minutes."}
-            </Text>
-            <Pressable onPress={() => { setLoading(true); loadFeed(); }} style={styles.retry}><Text style={styles.retryText}>Retry</Text></Pressable>
-          </View>
+          <EmptyState
+            loading={loading}
+            title={loading ? "Loading your feed" : error ? "Can't reach your PC" : "You're all caught up"}
+            text={loading ? undefined : error ? `Check Tailscale is on and the server is running at ${SERVER}.` : "New videos are being made for you. Pull back in a few minutes."}
+            action={loading ? undefined : { label: "Retry", onPress: () => { setLoading(true); loadFeed(); } }}
+          />
         }
       />
       {screen.name === "feed" ? (
         <View style={[styles.topBar, { top: insets.top + 6 }]} pointerEvents="box-none">
           <View style={{ alignItems: "center" }}>
-            <Text style={styles.topTitle}>{error && feed.length ? "Offline · saved videos" : "For You"}</Text>
+            <T style={styles.topTitle}>{error && feed.length ? "Offline · saved videos" : "For You"}</T>
             <View style={styles.tabLine} />
           </View>
         </View>
@@ -204,7 +241,7 @@ function Main() {
       ) : null}
       {visited.has("inbox") ? (
         <View style={[styles.tabPage, { bottom: navH, display: tab === "inbox" ? "flex" : "none" }]}>
-          <NotificationsScreen key={tab === "inbox" ? "open" : "closed"} top={insets.top} onOpen={openNotification} />
+          <InboxScreen key={tab === "inbox" ? "open" : "closed"} top={insets.top} onOpen={openNotification} onOpenChat={openChat} />
         </View>
       ) : null}
 
@@ -215,7 +252,7 @@ function Main() {
           <View style={[styles.mapBtn, tab === "map" && { backgroundColor: "#fff" }]}>
             <Ionicons name="git-network-outline" size={20} color={tab === "map" ? "#000" : "#fff"} />
           </View>
-          <Text style={[styles.navLabel, tab === "map" && styles.navOn]}>Map</Text>
+          <T style={[styles.navLabel, tab === "map" && styles.navOn]}>Map</T>
         </Pressable>
         <NavItem icon="calendar" label="Weekly" on={tab === "weekly"} onPress={() => openTab("weekly")} />
         <NavItem icon="chatbox-ellipses" label="Inbox" on={tab === "inbox"} onPress={() => openTab("inbox")} badge={unread} />
@@ -226,9 +263,22 @@ function Main() {
         const layer = { ...StyleSheet.absoluteFill, display: isTop ? ("flex" as const) : ("none" as const) };
         if (s.name === "profile")
           return (
-            <View key={i} style={layer}>
-              <ProfileScreen top={insets.top} id={s.id} onBack={pop} onPlay={(videos, index) => push({ name: "player", items: videos, index })} />
-            </View>
+            <SlideIn key={i} style={layer}>
+              <ProfileScreen
+                top={insets.top}
+                id={s.id}
+                lastWatched={lastVideo.current}
+                onBack={pop}
+                onPlay={(videos, index) => push({ name: "player", items: videos, index })}
+                onMessage={openChat}
+              />
+            </SlideIn>
+          );
+        if (s.name === "chat")
+          return (
+            <SlideIn key={i} style={layer}>
+              <ChatScreen peer={s.peer} top={insets.top} bottom={insets.bottom} onBack={pop} onOpenProfile={() => openPersona(s.peer.id)} />
+            </SlideIn>
           );
         if (s.name === "player")
           return (
@@ -243,7 +293,7 @@ function Main() {
                 onOpenPersona={openPersona}
                 onChange={updateVideo}
               />
-              <Pressable style={[styles.close, { top: insets.top + 8 }]} onPress={pop} hitSlop={12}><Ionicons name="chevron-back" size={30} color="#fff" /></Pressable>
+              <Pressable style={[styles.close, { top: insets.top + 8 }]} onPress={pop} hitSlop={12}><Ionicons name="chevron-back" size={30} color={C.text} /></Pressable>
             </View>
           );
         return null;
@@ -264,33 +314,26 @@ function NavItem({ icon, label, on, onPress, badge }: { icon: "home" | "people" 
     <Pressable onPress={onPress} style={styles.navItem} hitSlop={6}>
       <View>
         <Ionicons name={on ? icon : (`${icon}-outline` as const)} size={25} color={on ? "#fff" : "#9a9a9a"} />
-        {badge ? <View style={styles.badge}><Text style={styles.badgeText}>{badge > 9 ? "9+" : badge}</Text></View> : null}
+        {badge ? <View style={styles.badge}><T style={styles.badgeText}>{badge > 9 ? "9+" : badge}</T></View> : null}
       </View>
-      <Text style={[styles.navLabel, on && styles.navOn]}>{label}</Text>
+      <T style={[styles.navLabel, on && styles.navOn]}>{label}</T>
     </Pressable>
   );
 }
 
-const shadow = { textShadowColor: "rgba(0,0,0,.8)", textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } };
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#0b0d14" },
+  root: { flex: 1, backgroundColor: C.ink },
   topBar: { position: "absolute", left: 16, right: 16, flexDirection: "row", justifyContent: "center", alignItems: "center" },
   tabPage: { position: "absolute", left: 0, right: 0, top: 0 },
-  nav: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", backgroundColor: "#000", borderTopWidth: StyleSheet.hairlineWidth, borderColor: "#222" },
+  nav: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", backgroundColor: "#000", borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   navItem: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 6 },
   navCenter: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 6 },
-  mapBtn: { width: 46, height: 28, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: "#222", borderLeftWidth: 3, borderRightWidth: 3, borderLeftColor: "#25f4ee", borderRightColor: "#fe2c55" },
-  navLabel: { color: "#9a9a9a", fontSize: 10, fontWeight: "600", marginTop: 2 },
+  mapBtn: { width: 46, height: 28, borderRadius: 9, alignItems: "center", justifyContent: "center", backgroundColor: C.raised, borderLeftWidth: 3, borderRightWidth: 3, borderLeftColor: C.accent, borderRightColor: C.like },
+  navLabel: { color: "#9a9a9a", fontFamily: F.semibold, fontSize: 10, marginTop: 2 },
   navOn: { color: "#fff" },
-  topTitle: { color: "#fff", fontWeight: "800", fontSize: 17, ...shadow },
-  tabLine: { width: 28, height: 3, borderRadius: 2, backgroundColor: "#fff", marginTop: 5 },
-  topIcon: { fontSize: 22, color: "#fff", ...shadow },
-  badge: { position: "absolute", right: -8, top: -6, backgroundColor: "#ff4d6d", borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
-  badgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
+  topTitle: { color: "#fff", fontFamily: F.bold, fontSize: 17, ...shadow },
+  tabLine: { width: 28, height: 3, borderRadius: 2, backgroundColor: C.accent, marginTop: 5 },
+  badge: { position: "absolute", right: -8, top: -6, backgroundColor: C.like, borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
+  badgeText: { color: "#fff", fontFamily: F.monoBold, fontSize: 10 },
   close: { position: "absolute", left: 16 },
-  caughtIcon: { color: "#7aa2ff", fontSize: 48, fontWeight: "900" },
-  emptyTitle: { color: "#fff", fontSize: 20, fontWeight: "800" },
-  emptyText: { color: "#9aa1b5", textAlign: "center", lineHeight: 21 },
-  retry: { backgroundColor: "#7aa2ff", borderRadius: 10, paddingHorizontal: 20, paddingVertical: 10 },
-  retryText: { color: "#0b0f1a", fontWeight: "800" },
 });

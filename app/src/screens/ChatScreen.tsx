@@ -1,0 +1,141 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Avatar } from "../components/Avatar";
+import { Loader } from "../components/Loader";
+import { T } from "../components/T";
+import { api } from "../lib/api";
+import type { Message } from "../lib/types";
+import { C, F, R } from "../theme";
+
+export type ChatPeer = { id: string; name: string; handle: string; color: string; avatar_url: string | null };
+
+/** Direct messages with one creator. Questions asked here count toward that topic's reviews. */
+export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile }: { peer: ChatPeer; top: number; bottom: number; onBack: () => void; onOpenProfile: () => void }) {
+  const [items, setItems] = useState<Message[]>([]);
+  const [outbox, setOutbox] = useState<Message[]>([]);
+  const [text, setText] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const list = useRef<FlatList<Message>>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setItems(await api.messages(peer.id));
+      setLoaded(true);
+    } catch {}
+  }, [peer.id]);
+
+  // poll while open so the reply shows up (it takes a few seconds to write)
+  useEffect(() => {
+    load();
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const send = async () => {
+    const body = text.trim();
+    if (!body) return;
+    setText("");
+    const clientId = `${Date.now()}-${Math.random()}`;
+    const temp: Message = { id: -Date.now(), author: "me", body, created_at: new Date().toISOString(), pending: true };
+    setOutbox((o) => [...o, temp]);
+    try {
+      await api.message(peer.id, body, clientId);
+      await load();
+    } catch {
+      // keep it visible; it's retried with the same id on the next send attempt
+      setTimeout(() => api.message(peer.id, body, clientId).then(load).catch(() => {}), 5000);
+    } finally {
+      setOutbox((o) => o.filter((m) => m !== temp));
+    }
+  };
+
+  const all = [...items, ...outbox];
+  const waiting = all.length > 0 && all[all.length - 1].author === "me";
+  const data = [...all].reverse(); // inverted list: newest at the bottom, keyboard-friendly
+
+  return (
+    <KeyboardAvoidingView behavior="height" style={styles.screen}>
+      <View style={[styles.bar, { paddingTop: top + 6 }]}>
+        <Pressable onPress={onBack} hitSlop={12}><Ionicons name="chevron-back" size={26} color={C.text} /></Pressable>
+        <Pressable style={styles.peer} onPress={onOpenProfile}>
+          <Avatar name={peer.name} color={peer.color} url={peer.avatar_url} size={34} />
+          <View>
+            <T v="heading">{peer.name}</T>
+            <T v="meta" style={{ fontSize: 11 }}>{peer.handle}</T>
+          </View>
+        </Pressable>
+      </View>
+      {!loaded ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Loader /></View>
+      ) : (
+        <FlatList
+          ref={list}
+          inverted
+          data={data}
+          keyExtractor={(m) => String(m.id)}
+          contentContainerStyle={{ padding: 14, gap: 8, flexGrow: 1 }}
+          ListHeaderComponent={waiting ? <Typing color={peer.color} /> : undefined}
+          ListFooterComponent={
+            <View style={styles.intro}>
+              <Avatar name={peer.name} color={peer.color} url={peer.avatar_url} size={72} />
+              <T v="title" style={{ marginTop: 10 }}>{peer.name}</T>
+              <T v="small" style={{ textAlign: "center", marginTop: 4 }}>
+                Ask about anything: something from work, a podcast, docs, or one of the videos. Your questions shape your reviews.
+              </T>
+            </View>
+          }
+          renderItem={({ item: m }) => {
+            const mine = m.author === "me";
+            return (
+              <View style={[styles.msgRow, mine && { justifyContent: "flex-end" }]}>
+                <View style={[styles.bubble, mine ? styles.mine : styles.theirs, m.pending && { opacity: 0.6 }]}>
+                  <T v="body" color={mine ? C.onAccent : C.text}>{m.body}</T>
+                  {mine && m.concept ? <T style={styles.tag}>about {m.concept}</T> : null}
+                </View>
+              </View>
+            );
+          }}
+        />
+      )}
+      <View style={[styles.inputRow, { paddingBottom: bottom + 8 }]}>
+        <TextInput
+          style={styles.input}
+          value={text}
+          onChangeText={setText}
+          placeholder={`Message ${peer.name}…`}
+          placeholderTextColor={C.faint}
+          multiline
+        />
+        <Pressable onPress={send} disabled={!text.trim()} style={[styles.send, !text.trim() && { opacity: 0.35 }]} hitSlop={6}>
+          <Ionicons name="arrow-up" size={20} color={C.onAccent} />
+        </Pressable>
+      </View>
+    </KeyboardAvoidingView>
+  );
+}
+
+function Typing({ color }: { color: string }) {
+  return (
+    <View style={styles.msgRow}>
+      <View style={[styles.bubble, styles.theirs, { flexDirection: "row", gap: 5, paddingVertical: 14 }]}>
+        {[0, 1, 2].map((i) => <View key={i} style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color, opacity: 0.4 + i * 0.25 }} />)}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: C.ink },
+  bar: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 12, paddingBottom: 10, borderBottomWidth: 1, borderColor: C.line },
+  peer: { flexDirection: "row", alignItems: "center", gap: 10 },
+  intro: { alignItems: "center", paddingVertical: 24, paddingHorizontal: 30 },
+  msgRow: { flexDirection: "row" },
+  bubble: { maxWidth: "82%", borderRadius: R.lg, paddingHorizontal: 14, paddingVertical: 10 },
+  mine: { backgroundColor: C.accent, borderBottomRightRadius: 4 },
+  theirs: { backgroundColor: C.raised, borderBottomLeftRadius: 4 },
+  tag: { fontFamily: F.mono, fontSize: 10, color: "rgba(10,11,15,.6)", marginTop: 4 },
+  inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, paddingTop: 8, borderTopWidth: 1, borderColor: C.line },
+  input: { flex: 1, color: C.text, fontFamily: F.regular, fontSize: 15, backgroundColor: C.raised, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, maxHeight: 120 },
+  send: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+});

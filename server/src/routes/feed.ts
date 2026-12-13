@@ -3,6 +3,12 @@ import { sql } from "../db/index.ts";
 import { review } from "../srs.ts";
 import { replyTo } from "../replies.ts";
 import { kick } from "../worker.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { MEDIA } from "../paths.ts";
+
+// a generated profile picture if there is one (media/avatars/<id>.png), else the app draws the initial
+const avatarUrl = (id: string) => (existsSync(join(MEDIA, "avatars", `${id}.png`)) ? `/media/avatars/${id}.png` : null);
 
 const QUIZ_EVERY = 6; // a quiz card after every ~6 videos
 const BITE_EVERY = 3; // a bite after every 3 videos, and all the rest once the videos run out
@@ -10,7 +16,8 @@ const BITE_EVERY = 3; // a bite after every 3 videos, and all the rest once the 
 const videoRow = sql`
   v.id, v.title, v.type, v.file, v.duration_s, v.pinned_question, v.concept_id, v.ready_at,
   c.title AS concept, t.name AS track,
-  json_build_object('id', p.id, 'name', p.name, 'handle', p.handle, 'color', p.data->'visuals'->>'color', 'style', p.style) AS persona,
+  json_build_object('id', p.id, 'name', p.name, 'handle', p.handle, 'color', p.data->'visuals'->>'color', 'style', p.style,
+    'avatar_url', '/media/avatars/' || p.id || '.png') AS persona,
   coalesce(r.liked, false) AS liked, coalesce(r.saved, false) AS saved,
   (SELECT p2.name FROM videos o JOIN personas p2 ON p2.id = o.persona_id WHERE o.id = v.revisit_of) AS reviewing,
   (SELECT count(*)::int FROM comments cm WHERE cm.video_id = v.id) AS comments`;
@@ -88,9 +95,11 @@ export async function feedRoutes(app: FastifyInstance) {
     "/api/videos/:id/watch",
     async (req) => {
       const id = Number(req.params.id);
-      const { watchedMs, durationMs, completed } = req.body;
+      const { watchedMs, durationMs } = req.body;
+      // finished = actually played (not scrubbed) at least 90% of it; anything less comes back in the feed later
+      const completed = !!req.body.completed && !!durationMs && watchedMs >= durationMs * 0.9;
       await sql`INSERT INTO watch_events (video_id, watched_ms, duration_ms, completed)
-        VALUES (${id}, ${Math.round(watchedMs)}, ${durationMs ? Math.round(durationMs) : null}, ${!!completed})`;
+        VALUES (${id}, ${Math.round(watchedMs)}, ${durationMs ? Math.round(durationMs) : null}, ${completed})`;
       if (completed) {
         // finishing a review counts as a light review: the concept comes back later, mastery unchanged
         const [v] = await sql`SELECT concept_id, type FROM videos WHERE id = ${id}`;
@@ -119,7 +128,8 @@ export async function feedRoutes(app: FastifyInstance) {
   app.get<{ Params: { id: string } }>("/api/videos/:id/comments", async (req) => {
     return sql`
       SELECT cm.id, cm.parent_id, cm.author, cm.body, cm.created_at,
-        CASE WHEN cm.author = 'me' THEN NULL ELSE json_build_object('name', p.name, 'handle', p.handle, 'color', p.data->'visuals'->>'color') END AS persona
+        CASE WHEN cm.author = 'me' THEN NULL ELSE json_build_object('name', p.name, 'handle', p.handle, 'color', p.data->'visuals'->>'color',
+          'avatar_url', '/media/avatars/' || p.id || '.png') END AS persona
       FROM comments cm LEFT JOIN personas p ON p.id = cm.author
       WHERE cm.video_id = ${Number(req.params.id)} ORDER BY cm.id`;
   });
@@ -141,9 +151,9 @@ export async function feedRoutes(app: FastifyInstance) {
 
   app.get("/api/notifications", async () => {
     const items = await sql`
-      SELECT n.id, n.kind, n.title, n.body, n.video_id, n.comment_id, n.created_at, n.read_at,
-        p.data->'visuals'->>'color' AS color
-      FROM notifications n LEFT JOIN comments cm ON cm.id = n.comment_id LEFT JOIN personas p ON p.id = cm.author
+      SELECT n.id, n.kind, n.title, n.body, n.video_id, n.comment_id, n.persona_id, n.created_at, n.read_at,
+        p.id AS from_persona, p.data->'visuals'->>'color' AS color
+      FROM notifications n LEFT JOIN comments cm ON cm.id = n.comment_id LEFT JOIN personas p ON p.id = coalesce(n.persona_id, cm.author)
       WHERE n.title <> 'dedupe'
       ORDER BY n.id DESC LIMIT 100`;
     return { items, unread: items.filter((i) => !i.read_at).length };
@@ -164,9 +174,10 @@ export async function feedRoutes(app: FastifyInstance) {
   });
 
   app.get("/api/personas", async () =>
-    sql`SELECT p.id, p.name, p.handle, p.style, p.data->>'tagline' AS tagline, p.data->'visuals'->>'color' AS color,
+    (await sql`SELECT p.id, p.name, p.handle, p.style, p.data->>'tagline' AS tagline, p.data->'visuals'->>'color' AS color,
           (SELECT count(*)::int FROM videos v WHERE v.persona_id = p.id AND v.status = 'ready') AS videos
-        FROM personas p ORDER BY p.name`);
+        FROM personas p ORDER BY CASE p.style WHEN 'review' THEN 1 WHEN 'bite' THEN 2 ELSE 0 END, p.name`)
+      .map((p) => ({ ...p, avatar_url: avatarUrl(p.id), role: p.style === "review" ? "reviewer" : p.style === "bite" ? "bites" : "creator" })));
 
   app.get<{ Params: { id: string } }>("/api/personas/:id", async (req, reply) => {
     const [p] = await sql`SELECT id, name, handle, style, data FROM personas WHERE id = ${req.params.id}`;
@@ -179,9 +190,16 @@ export async function feedRoutes(app: FastifyInstance) {
       LEFT JOIN reactions r ON r.video_id = v.id LEFT JOIN mastery m ON m.concept_id = v.concept_id
       WHERE v.persona_id = ${p.id} AND v.status = 'ready' ORDER BY v.ready_at DESC`;
     const tracks = await sql`SELECT DISTINCT t.name FROM concepts c JOIN tracks t ON t.id = c.track_id WHERE c.persona_id = ${p.id}`;
+    const [stats] = await sql`
+      SELECT count(DISTINCT v.concept_id)::int AS topics,
+        count(*) FILTER (WHERE EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed))::int AS watched
+      FROM videos v WHERE v.persona_id = ${p.id} AND v.status = 'ready'`;
+    const [{ messages }] = await sql`SELECT count(*)::int AS messages FROM messages WHERE persona_id = ${p.id}`;
     return {
       id: p.id, name: p.name, handle: p.handle, style: p.style,
-      tagline: p.data.tagline, color: p.data.visuals.color, avatar: p.data.visuals.avatar,
+      tagline: p.data.tagline, color: p.data.visuals.color, avatar: p.data.visuals.avatar, avatar_url: avatarUrl(p.id),
+      bio: p.data.bio ?? p.data.tagline, signature: p.data.signature ?? null,
+      stats: { videos: videos.length, watched: stats.watched, topics: stats.topics, messages },
       topics: tracks.map((t) => t.name),
       videos: videos.map((v) => ({ kind: "video", ...v, url: `/media/${v.file}`, thumb: `/media/${String(v.file).replace(/[^/]+$/, "thumb.jpg")}` })),
     };

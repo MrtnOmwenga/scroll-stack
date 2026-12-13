@@ -180,19 +180,19 @@ function draw() {
     const x = tr.lx * view.k + view.x, y = tr.ly * view.k + view.y;
     if (placed.some(([px, py]) => Math.abs(px - x) < 150 && Math.abs(py - y) < 26)) continue;
     placed.push([x, y]);
-    ctx.font = "700 11px ui-monospace, Menlo, monospace";
+    ctx.font = '700 11px "JetBrains Mono", ui-monospace, monospace';
     const name = tr.name.split(":")[0].replace(/\s*\(.*\)/, "").toUpperCase();
     const half = ctx.measureText(name).width / 2;
     const cx = Math.min(W - half - 6, Math.max(half + 6, x)); // keep labels on screen
     ctx.fillStyle = "#d8dae2";
     ctx.textAlign = "center";
     ctx.fillText(name, cx, y - 7);
-    ctx.font = "9px ui-monospace, Menlo, monospace";
+    ctx.font = '9px "JetBrains Mono", ui-monospace, monospace';
     ctx.fillStyle = "#7d8190";
     ctx.fillText(`${tr.done}/${tr.n} DONE`, cx, y + 6);
   }
   ctx.textAlign = "left";
-  ctx.font = "11px ui-monospace, Menlo, monospace";
+  ctx.font = '11px "JetBrains Mono", ui-monospace, monospace';
   const always = new Set(["due", "in_progress", "shaky"]);
   for (const n of nodes) {
     const show = n === selected || (focus && focus.has(n)) || (found && found.has(n)) ||
@@ -349,7 +349,7 @@ document.getElementById("search").addEventListener("input", (e) => {
 addEventListener("resize", resize);
 (async () => {
   resize();
-  const data = await (await fetch("/api/map")).json();
+  const [data] = await Promise.all([fetch("/api/map").then((r) => r.json()), document.fonts.ready]);
   setTimeout(() => {
     layout(data);
     fit();

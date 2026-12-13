@@ -1,0 +1,36 @@
+/* Scroll Stack brand: the same look as the app (app/src/theme.ts). Every page links this first. */
+@font-face { font-family: "Space Grotesk"; font-weight: 400; src: url(/fonts/SpaceGrotesk_400Regular.ttf); font-display: swap; }
+@font-face { font-family: "Space Grotesk"; font-weight: 500; src: url(/fonts/SpaceGrotesk_500Medium.ttf); font-display: swap; }
+@font-face { font-family: "Space Grotesk"; font-weight: 700; src: url(/fonts/SpaceGrotesk_700Bold.ttf); font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; font-weight: 400; src: url(/fonts/JetBrainsMono_400Regular.ttf); font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; font-weight: 700; src: url(/fonts/JetBrainsMono_700Bold.ttf); font-display: swap; }
+
+:root {
+  --ink: #0A0B0F; --surface: #13151B; --raised: #1C1F27; --line: #272B35;
+  --text: #ECEDF1; --muted: #8A8F9D; --faint: #5A5F6C;
+  --accent: #C6FF4A; --on-accent: #0A0B0F; --like: #FF3B6B; --save: #FFC53D; --good: #34D399; --bad: #FF5C6C;
+  --sans: "Space Grotesk", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+
+/* the logo: three stacked bars */
+.logo { display: inline-flex; flex-direction: column; gap: 3px; width: 20px; vertical-align: middle; }
+.logo i { display: block; height: 4px; border-radius: 2px; }
+.logo i:nth-child(1) { width: 56%; background: var(--faint); }
+.logo i:nth-child(2) { width: 78%; background: var(--text); }
+.logo i:nth-child(3) { width: 100%; background: var(--accent); }
+
+/* the loader: the same bars dropping in, one after another */
+.loader { display: inline-flex; flex-direction: column-reverse; gap: 3px; width: 34px; }
+.loader i { display: block; height: 7px; border-radius: 4px; opacity: 0; animation: stack 1.4s linear infinite; }
+.loader i:nth-child(1) { width: 100%; background: var(--accent); animation-delay: 0s; }
+.loader i:nth-child(2) { width: 78%; background: var(--text); animation-delay: .22s; }
+.loader i:nth-child(3) { width: 56%; background: var(--faint); animation-delay: .44s; }
+@keyframes stack {
+  0% { opacity: 0; transform: translateY(-14px); }
+  12% { opacity: 1; transform: none; }
+  70% { opacity: 1; transform: none; }
+  85%, 100% { opacity: 0; transform: none; }
+}
+.loading-screen { position: fixed; inset: 0; display: flex; flex-direction: column; gap: 14px; align-items: center; justify-content: center; background: var(--ink); z-index: 50; }
+.label { font: 700 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }

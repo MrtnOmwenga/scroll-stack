@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Animated, PanResponder, Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
+import { Animated, PanResponder, Pressable, StyleSheet, View, useWindowDimensions } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { api, mediaUrl } from "./api";
-import type { VideoItem } from "./types";
-import { localVideo } from "./offline";
+import { Avatar } from "../components/Avatar";
+import { T } from "../components/T";
+import { api, mediaUrl } from "../lib/api";
+import { clock } from "../lib/format";
+import { localVideo } from "../lib/offline";
+import type { VideoItem } from "../lib/types";
+import { C, F, shadow } from "../theme";
 
 type Props = {
   item: VideoItem;
@@ -14,13 +18,12 @@ type Props = {
   topInset: number;
   bottomInset: number;
   onOpenComments: (v: VideoItem) => void;
-  onOpenPersona: (id: string) => void;
+  onOpenPersona: (id: string, fromVideo?: number) => void;
   onChange: (v: VideoItem) => void;
 };
 
 const TOP_BAR = 44; // the "For you" bar sits above the video, like TikTok's tabs
 const DOUBLE_TAP_MS = 250;
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 
 export function VideoCard({ item, active, height, topInset, bottomInset, onOpenComments, onOpenPersona, onChange }: Props) {
   const player = useVideoPlayer({ uri: localVideo(item.id) ?? mediaUrl(item.url), useCaching: true }, (p) => {
@@ -42,15 +45,15 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
   const videoTop = Math.min(height - videoH, topInset + TOP_BAR);
 
   // watch tracking for this activation
-  const maxT = useRef(0);
+  // "finished" means actually played (not scrubbed past) at least 90% of it; anything less stays in the feed
+  const played = useRef(0);
   const lastT = useRef(0);
-  const looped = useRef(false);
   const scrubbing = useRef(false);
   useEventListener(player, "timeUpdate", ({ currentTime }) => {
     if (scrubbing.current) return;
-    if (currentTime < lastT.current - 1) looped.current = true;
+    const d = currentTime - lastT.current;
+    if (d > 0 && d < 1.5) played.current += d; // normal or 2x playback; jumps don't count
     lastT.current = currentTime;
-    maxT.current = Math.max(maxT.current, currentTime);
     if (player.duration) setProgress(currentTime / player.duration);
   });
 
@@ -63,17 +66,16 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
     if (!active) return;
     player.playbackRate = 1;
     setFast(false);
-    maxT.current = 0;
+    played.current = 0;
     lastT.current = 0;
-    looped.current = false;
     setPaused(false);
     player.currentTime = 0;
     return () => {
       // leaving this video: report how much was watched
       const dur = player.duration || item.duration_s || 0;
-      const watched = looped.current ? dur : maxT.current;
+      const watched = played.current;
       if (watched > 1) {
-        const completed = looped.current || (dur > 0 && watched >= dur * 0.85);
+        const completed = dur > 0 && watched >= dur * 0.9;
         api.watch(item.id, watched * 1000, dur * 1000, completed).catch(() => {});
       }
     };
@@ -130,7 +132,7 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
       onPanResponderRelease: (_, g) => {
         const f = Math.min(1, Math.max(0, scrubStart.current + g.dx / width));
         if (player.duration) player.currentTime = f * player.duration;
-        maxT.current = Math.max(maxT.current, f * (player.duration || 0));
+        lastT.current = f * (player.duration || 0);
         setProgress(f);
         setScrub(null);
         scrubbing.current = false;
@@ -142,11 +144,23 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
     }),
   ).current;
 
+  // swipe left anywhere (except the scrub strip) opens the creator's page, like TikTok
+  const swipe = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_, g) =>
+        g.dx < -18 && Math.abs(g.dx) > Math.abs(g.dy) * 2 && g.y0 < height - bottomInset - 34,
+      onPanResponderTerminationRequest: () => true,
+      onPanResponderRelease: (_, g) => {
+        if (g.dx < -60 || g.vx < -0.5) onOpenPersona(itemRef.current.persona.id, itemRef.current.id);
+      },
+    }),
+  ).current;
+
   const p = item.persona;
   const dur = player.duration || item.duration_s || 0;
   const shown = scrub ?? progress;
   return (
-    <View style={[styles.wrap, { height }]}>
+    <View style={[styles.wrap, { height }]} {...swipe.panHandlers}>
       <VideoView
         player={player}
         style={{ position: "absolute", left: 0, right: 0, top: videoTop, height: videoH }}
@@ -173,38 +187,38 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
         }}
       />
       {paused && scrub == null ? <Ionicons name="play" size={84} color="rgba(255,255,255,.75)" style={styles.pause} pointerEvents="none" /> : null}
-      {isFast ? <Text style={[styles.fast, { top: videoTop + 16 }]} pointerEvents="none">2× ▶▶</Text> : null}
+      {isFast ? <T style={[styles.fast, { top: videoTop + 16 }]} pointerEvents="none">2× ▶▶</T> : null}
       {burst ? <HeartBurst key={burst.key} x={burst.x} y={burst.y} onDone={() => setBurst(null)} /> : null}
 
       <View style={[styles.rail, { bottom: bottomInset + 96 }]}>
-        <Pressable onPress={() => onOpenPersona(p.id)} style={[styles.avatar, { backgroundColor: p.color }]}>
-          <Text style={styles.avatarText}>{p.name[0]}</Text>
+        <Pressable onPress={() => onOpenPersona(p.id, item.id)} style={{ marginBottom: 6 }}>
+          <Avatar name={p.name} color={p.color} url={p.avatar_url} size={48} ring />
         </Pressable>
-        <RailButton icon="heart" label="got it" color={item.liked ? "#fe2c55" : "#fff"} onPress={() => react({ liked: !item.liked })} />
+        <RailButton icon="heart" label="got it" color={item.liked ? C.like : "#fff"} onPress={() => react({ liked: !item.liked })} />
         <RailButton icon="chatbubble-ellipses" label={String(item.comments)} onPress={() => onOpenComments(item)} />
-        <RailButton icon="star" label="revisit" color={item.saved ? "#ffc53d" : "#fff"} onPress={() => react({ saved: !item.saved })} />
+        <RailButton icon="bookmark" label="revisit" color={item.saved ? C.save : "#fff"} onPress={() => react({ saved: !item.saved })} />
       </View>
 
       {scrub != null ? (
         <View style={[styles.scrubTime, { bottom: bottomInset + 60 }]} pointerEvents="none">
-          <Text style={styles.scrubText}>
-            <Text style={{ color: "#fff" }}>{clock(scrub * dur)}</Text>
-            <Text style={{ color: "#aaa" }}> / {clock(dur)}</Text>
-          </Text>
+          <T style={styles.scrubText}>
+            <T style={[styles.scrubText, { color: "#fff" }]}>{clock(scrub * dur)}</T>
+            <T style={[styles.scrubText, { color: "#aaa" }]}> / {clock(dur)}</T>
+          </T>
         </View>
       ) : (
         <View style={[styles.info, { bottom: bottomInset + 20 }]}>
-          <Pressable onPress={() => onOpenPersona(p.id)}>
-            <Text style={styles.name}>
+          <Pressable onPress={() => onOpenPersona(p.id, item.id)}>
+            <T style={styles.name}>
               {p.name}
-              <Text style={styles.handle}>
+              <T style={styles.handle}>
                 {"  "}{p.handle}
                 {item.reviewing ? ` · reviewing ${item.reviewing}` : item.revisit ? " · ↻ refresh" : ""}
-              </Text>
-            </Text>
+              </T>
+            </T>
           </Pressable>
-          <Text style={styles.title} numberOfLines={2}>{item.title}</Text>
-          <Text style={styles.concept} numberOfLines={1}>{item.track.split(":")[0]} · {item.concept}</Text>
+          <T style={styles.title} numberOfLines={2}>{item.title}</T>
+          <T style={styles.concept} numberOfLines={1}>{item.track.split(":")[0]} · {item.concept}</T>
         </View>
       )}
 
@@ -236,7 +250,7 @@ function HeartBurst({ x, y, onDone }: { x: number; y: number; onDone: () => void
       pointerEvents="none"
       style={{ position: "absolute", left: x - 55, top: y - 55, opacity, transform: [{ translateY }, { scale }, { rotate: `${tilt}deg` }] }}
     >
-      <Ionicons name="heart" size={110} color="#fe2c55" />
+      <Ionicons name="heart" size={110} color={C.like} />
     </Animated.View>
   );
 }
@@ -244,32 +258,29 @@ function HeartBurst({ x, y, onDone }: { x: number; y: number; onDone: () => void
 function RailButton({ icon, label, onPress, color = "#fff" }: { icon: keyof typeof Ionicons.glyphMap; label: string; onPress: () => void; color?: string }) {
   return (
     <Pressable onPress={onPress} style={styles.railBtn} hitSlop={8}>
-      <Ionicons name={icon} size={38} color={color} style={styles.iconShadow} />
-      <Text style={styles.railLabel}>{label}</Text>
+      <Ionicons name={icon} size={36} color={color} style={styles.iconShadow} />
+      <T style={styles.railLabel}>{label}</T>
     </Pressable>
   );
 }
 
-const shadow = { textShadowColor: "rgba(0,0,0,.6)", textShadowRadius: 4, textShadowOffset: { width: 0, height: 1 } };
 const styles = StyleSheet.create({
   wrap: { width: "100%", backgroundColor: "#000" },
   pause: { position: "absolute", alignSelf: "center", top: "42%" },
-  fast: { position: "absolute", alignSelf: "center", color: "#fff", fontWeight: "800", fontSize: 15, backgroundColor: "rgba(0,0,0,.55)", paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, overflow: "hidden" },
+  fast: { position: "absolute", alignSelf: "center", color: "#fff", fontFamily: F.monoBold, fontSize: 13, backgroundColor: "rgba(0,0,0,.55)", paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, overflow: "hidden" },
   rail: { position: "absolute", right: 8, alignItems: "center", gap: 16 },
-  avatar: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: "#fff", marginBottom: 6 },
-  avatarText: { fontSize: 21, fontWeight: "900", color: "#0b0d14" },
   railBtn: { alignItems: "center" },
   iconShadow: { ...shadow },
-  railLabel: { color: "#fff", fontSize: 12, fontWeight: "700", marginTop: 1, ...shadow },
+  railLabel: { color: "#fff", fontFamily: F.monoBold, fontSize: 11, marginTop: 1, ...shadow },
   info: { position: "absolute", left: 14, right: 84 },
-  name: { color: "#fff", fontWeight: "800", fontSize: 17, ...shadow },
-  handle: { color: "rgba(255,255,255,.75)", fontWeight: "600", fontSize: 13 },
-  title: { color: "#fff", fontSize: 15, marginTop: 4, lineHeight: 20, ...shadow },
-  concept: { color: "rgba(255,255,255,.7)", fontSize: 13, marginTop: 2, ...shadow },
+  name: { color: "#fff", fontFamily: F.bold, fontSize: 17, ...shadow },
+  handle: { color: "rgba(255,255,255,.7)", fontFamily: F.mono, fontSize: 12 },
+  title: { color: "#fff", fontFamily: F.regular, fontSize: 15, marginTop: 4, lineHeight: 20, ...shadow },
+  concept: { color: "rgba(255,255,255,.65)", fontFamily: F.mono, fontSize: 11, marginTop: 3, ...shadow },
   scrubTime: { position: "absolute", left: 0, right: 0, alignItems: "center" },
-  scrubText: { fontSize: 28, fontWeight: "800", ...shadow },
+  scrubText: { fontFamily: F.monoBold, fontSize: 26, ...shadow },
   scrubArea: { position: "absolute", left: 0, right: 0, height: 22, justifyContent: "center" },
-  track: { height: 2, marginHorizontal: 0, backgroundColor: "rgba(255,255,255,.2)", overflow: "hidden" },
+  track: { height: 2, backgroundColor: "rgba(255,255,255,.2)", overflow: "hidden" },
   trackActive: { height: 6, borderRadius: 3 },
   knob: { position: "absolute", width: 8, height: 8, borderRadius: 4, marginLeft: -4, backgroundColor: "#fff", opacity: 0.9 },
   knobActive: { width: 16, height: 16, borderRadius: 8, marginLeft: -8, opacity: 1 },

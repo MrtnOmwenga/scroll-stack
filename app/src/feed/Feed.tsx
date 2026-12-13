@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, StyleSheet, Text, View, useWindowDimensions } from "react-native";
-
-type ViewToken = { index?: number | null; isViewable: boolean };
+import { FlatList, StyleSheet, View, useWindowDimensions } from "react-native";
+import { T } from "../components/T";
 import { VideoCard } from "./VideoCard";
 import { QuizCard } from "./QuizCard";
-import type { FeedItem, VideoItem } from "./types";
-import { prefetch } from "./offline";
+import type { FeedItem, VideoItem } from "../lib/types";
+import { prefetch } from "../lib/offline";
+
+type ViewToken = { index?: number | null; isViewable: boolean };
 
 type Props = {
   items: FeedItem[];
@@ -16,7 +17,7 @@ type Props = {
   bottomInset: number;
   visible: boolean;
   onOpenComments: (v: VideoItem) => void;
-  onOpenPersona: (id: string) => void;
+  onOpenPersona: (id: string, fromVideo?: number) => void;
   onChange: (v: VideoItem) => void;
   onNearEnd?: () => void;
   empty?: React.ReactNode;
@@ -57,7 +58,7 @@ export function Feed({ items, startIndex = 0, topInset, pageHeight, bottomInset,
     [active, visible, height, topInset, bottomInset, onOpenComments, onOpenPersona, onChange],
   );
 
-  if (!items.length) return <View style={[styles.empty, { height }]}>{empty ?? <Text style={styles.emptyText}>Nothing here yet.</Text>}</View>;
+  if (!items.length) return <View style={[styles.empty, { height }]}>{empty ?? <T style={styles.emptyText}>Nothing here yet.</T>}</View>;
 
   return (
     <FlatList

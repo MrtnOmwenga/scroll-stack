@@ -4,15 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Mind map</title>
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="/brand.css">
 <style>
-  :root { --bg: #0d0e12; --panel: #17191f; --line: #2a2d36; --text: #e8e9ee; --muted: #8b8f9c; }
+  :root { --bg: var(--ink); --panel: var(--surface); }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow: hidden; touch-action: none; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 var(--mono); overflow: hidden; touch-action: none; }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
   .top { position: fixed; left: 0; right: 0; top: 0; padding: calc(env(safe-area-inset-top) + 10px) 12px 8px; pointer-events: none; background: linear-gradient(var(--bg) 60%, transparent); }
   .title { display: flex; align-items: center; gap: 8px; font-size: 12px; letter-spacing: .08em; color: var(--muted); }
   .title b { color: var(--text); font-weight: 700; }
-  .title .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text); box-shadow: 0 0 8px #fff8; }
+  
   .title input { pointer-events: auto; margin-left: auto; width: 130px; background: #1b1d24; border: 1px solid var(--line); color: var(--text); font: inherit; font-size: 12px; border-radius: 14px; padding: 5px 10px; outline: none; }
   .chips { display: flex; gap: 6px; overflow-x: auto; padding-top: 10px; pointer-events: auto; scrollbar-width: none; }
   .chips::-webkit-scrollbar { display: none; }
@@ -22,28 +24,28 @@
   .chip.off { opacity: .4; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; max-height: 62%; overflow-y: auto; background: var(--panel); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0; padding: 16px 16px calc(env(safe-area-inset-bottom) + 16px); transform: translateY(105%); transition: transform .22s ease; }
   .sheet.open { transform: none; }
-  .sheet h2 { margin: 0 34px 4px 0; font-size: 17px; font-family: system-ui, sans-serif; }
+  .sheet h2 { margin: 0 34px 4px 0; font: 700 19px/1.25 var(--sans); }
   .sheet .sub { color: var(--muted); font-size: 12px; }
   .sheet .close { position: absolute; right: 12px; top: 12px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: #2a2d36; color: #fff; font-size: 14px; }
   .badge { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 3px 10px; border-radius: 10px; font-size: 12px; background: #22252d; }
   .badge i { width: 8px; height: 8px; border-radius: 50%; }
   .sheet h3 { font-size: 11px; letter-spacing: .08em; color: var(--muted); margin: 16px 0 6px; font-weight: 600; }
-  .sheet p { margin: 4px 0; font-family: system-ui, sans-serif; font-size: 14px; }
+  .sheet p { margin: 4px 0; font-family: var(--sans); font-size: 14px; }
   .sheet ul { margin: 0; padding: 0; list-style: none; }
-  .sheet li { padding: 7px 0; border-bottom: 1px solid #22252d; display: flex; align-items: center; gap: 8px; font-family: system-ui, sans-serif; font-size: 14px; }
+  .sheet li { padding: 7px 0; border-bottom: 1px solid #22252d; display: flex; align-items: center; gap: 8px; font-family: var(--sans); font-size: 14px; }
   .sheet li a { color: var(--text); text-decoration: none; flex: 1; cursor: pointer; }
-  .sheet li .k { color: var(--muted); font-size: 11px; font-family: ui-monospace, monospace; }
+  .sheet li .k { color: var(--muted); font-size: 11px; font-family: var(--mono); }
   .sheet .gaps li { border: 0; padding: 3px 0; color: #fbd38d; }
-  .play { border: 0; border-radius: 14px; padding: 5px 12px; font: 600 12px system-ui, sans-serif; color: #0d0e12; background: #e8e9ee; }
+  .play { border: 0; border-radius: 14px; padding: 5px 12px; font: 700 12px var(--sans); color: var(--on-accent); background: var(--accent); }
   .hint { position: fixed; right: 12px; bottom: calc(env(safe-area-inset-bottom) + 12px); color: #555a66; font-size: 10px; letter-spacing: .08em; pointer-events: none; }
-  .loading { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 12px; letter-spacing: .1em; }
+  
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div class="loading" id="loading">LAYING OUT THE MAP…</div>
+<div class="loading-screen" id="loading"><span class="loader"><i></i><i></i><i></i></span><span class="label">Laying out the map</span></div>
 <div class="top">
-  <div class="title"><span class="dot"></span><b>MIND MAP</b><span id="count"></span><input id="search" placeholder="search…" autocomplete="off"></div>
+  <div class="title"><span class="logo"><i></i><i></i><i></i></span><b>MIND MAP</b><span id="count"></span><input id="search" placeholder="search…" autocomplete="off"></div>
   <div class="chips" id="chips"></div>
 </div>
 <div class="hint">DRAG · PINCH · TAP</div>

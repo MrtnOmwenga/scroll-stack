@@ -57,15 +57,16 @@ async function sendTo(token: string, title: string, body: string, data: Record<s
   else console.warn("push failed", r.status, text);
 }
 
-export async function notify(n: { kind: string; title: string; body?: string; videoId?: number; commentId?: number }) {
-  const [row] = await sql`INSERT INTO notifications (kind, title, body, video_id, comment_id)
-    VALUES (${n.kind}, ${n.title}, ${n.body ?? null}, ${n.videoId ?? null}, ${n.commentId ?? null}) RETURNING id`;
+export async function notify(n: { kind: string; title: string; body?: string; videoId?: number; commentId?: number; personaId?: string }) {
+  const [row] = await sql`INSERT INTO notifications (kind, title, body, video_id, comment_id, persona_id)
+    VALUES (${n.kind}, ${n.title}, ${n.body ?? null}, ${n.videoId ?? null}, ${n.commentId ?? null}, ${n.personaId ?? null}) RETURNING id`;
   if (!account) return row.id;
   const tokens = await sql`SELECT token FROM devices`;
   // FCM data values must be strings
   const data: Record<string, string> = { notificationId: String(row.id), kind: n.kind };
   if (n.videoId) data.videoId = String(n.videoId);
   if (n.commentId) data.commentId = String(n.commentId);
+  if (n.personaId) data.personaId = n.personaId;
   for (const t of tokens) {
     try {
       await sendTo(t.token, n.title, n.body ?? "", data);

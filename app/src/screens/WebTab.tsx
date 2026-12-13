@@ -1,10 +1,13 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import { EmptyState } from "../components/EmptyState";
+import { Loader } from "../components/Loader";
+import { C } from "../theme";
 import { WebView as RNWebView } from "react-native-webview";
+import { SERVER } from "../lib/config";
 
 // the class component's typings don't line up with React 19's JSX types; the runtime is fine
 const WebView = RNWebView as unknown as React.ComponentType<Record<string, unknown> & { ref?: React.Ref<{ reload: () => void }> }>;
-import { SERVER } from "./config";
 
 export type WebTabHandle = { reload: () => void };
 type Props = { path: string; top: number; onMessage?: (msg: { type: string; [k: string]: unknown }) => void };
@@ -18,11 +21,11 @@ export const WebTab = forwardRef<WebTabHandle, Props>(function WebTab({ path, to
   return (
     <View style={[styles.wrap, { paddingTop: top }]}>
       {failed ? (
-        <View style={styles.center}>
-          <Text style={styles.title}>Can't reach your PC</Text>
-          <Text style={styles.text}>This page comes from the server at {SERVER}. Check Tailscale and try again.</Text>
-          <Pressable style={styles.retry} onPress={() => { setFailed(false); web.current?.reload(); }}><Text style={styles.retryText}>Retry</Text></Pressable>
-        </View>
+        <EmptyState
+          title="Can't reach your PC"
+          text={`This page comes from the server at ${SERVER}. Check Tailscale and try again.`}
+          action={{ label: "Retry", onPress: () => { setFailed(false); web.current?.reload(); } }}
+        />
       ) : null}
       <WebView
         ref={web}
@@ -40,17 +43,13 @@ export const WebTab = forwardRef<WebTabHandle, Props>(function WebTab({ path, to
           try { onMessage?.(JSON.parse(e.nativeEvent.data)); } catch {}
         }}
       />
-      {loading && !failed ? <ActivityIndicator style={StyleSheet.absoluteFill} color="#8b8f9c" /> : null}
+      {loading && !failed ? <View style={[StyleSheet.absoluteFill, styles.loading]}><Loader /></View> : null}
     </View>
   );
 });
 
 const styles = StyleSheet.create({
-  wrap: { flex: 1, backgroundColor: "#0d0e12" },
-  web: { flex: 1, backgroundColor: "#0d0e12" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 30, gap: 12 },
-  title: { color: "#fff", fontSize: 18, fontWeight: "800" },
-  text: { color: "#9aa1b5", textAlign: "center", lineHeight: 20 },
-  retry: { backgroundColor: "#7aa2ff", borderRadius: 10, paddingHorizontal: 20, paddingVertical: 10 },
-  retryText: { color: "#0b0f1a", fontWeight: "800" },
+  wrap: { flex: 1, backgroundColor: C.ink },
+  web: { flex: 1, backgroundColor: C.ink },
+  loading: { alignItems: "center", justifyContent: "center", backgroundColor: C.ink },
 });

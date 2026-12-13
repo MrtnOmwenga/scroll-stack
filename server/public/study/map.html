@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Concept map</title>
+<link rel="icon" href="/favicon.png">
+<link rel="stylesheet" href="/brand.css">
 <link rel="stylesheet" href="study.css">
 <style>
   body { overflow: hidden; }
@@ -15,7 +17,7 @@
   .tools button { padding: 5px 11px; font-size: 14px; }
   #wrap { position: absolute; top: 57px; left: 0; right: 0; bottom: 0; overflow: auto; cursor: grab; }
   #wrap.drag { cursor: grabbing; }
-  svg text { font: 12px system-ui, sans-serif; fill: var(--text); pointer-events: none; }
+  svg text { font: 12px var(--sans); fill: var(--text); pointer-events: none; }
   .band rect { fill: #11141d; }
   .band:nth-child(odd) rect { fill: #0e1119; }
   .band text { font-weight: 700; font-size: 13px; fill: var(--muted); paint-order: stroke; stroke: #0c0e14; stroke-width: 4px; }
@@ -40,7 +42,7 @@
 </head>
 <body>
 <header>
-  <nav><span class="brand">Study room</span><a href="/study/">Sessions</a><a href="/study/map.html" class="on">Map</a></nav>
+  <nav><span class="brand"><span class="logo"><i></i><i></i><i></i></span>Study room</span><a href="/study/">Sessions</a><a href="/study/map.html" class="on">Map</a></nav>
   <div class="tools">
     <span id="summary" class="sub" style="color:var(--muted);font-size:13px"></span>
     <input id="search" placeholder="Find a concept…" autocomplete="off">

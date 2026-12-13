@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Avatar } from "../components/Avatar";
+import { T } from "../components/T";
+import { C, F } from "../theme";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { api } from "./api";
-import type { Comment, VideoItem } from "./types";
+import { api } from "../lib/api";
+import type { Comment, VideoItem } from "../lib/types";
 
 type Props = { video: VideoItem | null; highlight?: number | null; onClose: () => void; onCount: (n: number) => void };
 
@@ -117,22 +120,22 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
     const replyingTo = isReply && c.parent_id && byId.get(c.parent_id)?.parent_id ? byId.get(c.parent_id) : null;
     return (
       <View key={c.id} style={[styles.row, isReply && styles.replyRow, c.id === highlight && styles.highlight]}>
-        <Avatar c={c} size={isReply ? 26 : 38} />
+        <CommentAvatar c={c} size={isReply ? 26 : 38} />
         <View style={{ flex: 1 }}>
           <View style={styles.nameRow}>
-            <Text style={styles.name}>{name}</Text>
-            {c.persona ? <Text style={styles.creatorTag}>Creator</Text> : null}
-            {!isReply && c.author === video?.persona.id ? <Text style={styles.pinned}>· Pinned</Text> : null}
+            <T style={styles.name}>{name}</T>
+            {c.persona ? <T style={styles.creatorTag}>Creator</T> : null}
+            {!isReply && c.author === video?.persona.id ? <T style={styles.pinned}>· Pinned</T> : null}
           </View>
-          <Text style={styles.body}>
-            {replyingTo ? <Text style={styles.mention}>@{replyingTo.persona?.name ?? "you"} </Text> : null}
+          <T style={styles.body}>
+            {replyingTo ? <T style={styles.mention}>@{replyingTo.persona?.name ?? "you"} </T> : null}
             {c.body}
-          </Text>
+          </T>
           <View style={styles.meta}>
-            <Text style={styles.date}>{c.pending ? "sending…" : when(c.created_at)}</Text>
+            <T style={styles.date}>{c.pending ? "sending…" : when(c.created_at)}</T>
             {!c.pending ? (
               <Pressable onPress={() => startReply(c)} hitSlop={8}>
-                <Text style={styles.replyBtn}>Reply</Text>
+                <T style={styles.replyBtn}>Reply</T>
               </Pressable>
             ) : null}
           </View>
@@ -151,11 +154,11 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
         {replies.length ? (
           <Pressable
             style={styles.viewReplies}
-            onPress={() => setOpen((o) => { const n = new Set(o); shown ? n.delete(c.id) : n.add(c.id); return n; })}
+            onPress={() => setOpen((o) => { const n = new Set(o); if (shown) n.delete(c.id); else n.add(c.id); return n; })}
             hitSlop={6}
           >
             <View style={styles.dash} />
-            <Text style={styles.viewRepliesText}>{shown ? "Hide" : `View ${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}</Text>
+            <T style={styles.viewRepliesText}>{shown ? "Hide" : `View ${replies.length} ${replies.length === 1 ? "reply" : "replies"}`}</T>
             <Ionicons name={shown ? "chevron-up" : "chevron-down"} size={14} color="#a1a1a1" />
           </Pressable>
         ) : null}
@@ -168,18 +171,18 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
       <Pressable style={styles.backdrop} onPress={onClose} />
       <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={styles.sheet}>
         <View style={styles.header}>
-          <Text style={styles.headerText}>{all.length} comments</Text>
+          <T style={styles.headerText}>{all.length} comments</T>
           <Pressable onPress={onClose} hitSlop={12} style={styles.closeBtn}>
             <Ionicons name="close" size={18} color="#fff" />
           </Pressable>
         </View>
-        {offline ? <Text style={styles.offline}>Can't reach your PC. Comments will send when it's back.</Text> : null}
+        {offline ? <T style={styles.offline}>Can’t reach your PC. Comments will send when it’s back.</T> : null}
         <ScrollView ref={scroll as never} style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
-          {top.length ? top.map(thread) : <Text style={styles.empty}>Ask anything you didn't get. The creators reply.</Text>}
+          {top.length ? top.map(thread) : <T style={styles.empty}>Ask anything you didn’t get. The creators reply.</T>}
         </ScrollView>
         {replyTo ? (
           <View style={styles.replyingBar}>
-            <Text style={styles.replying}>Replying to {replyTo.persona?.name ?? "yourself"}</Text>
+            <T style={styles.replying}>Replying to {replyTo.persona?.name ?? "yourself"}</T>
             <Pressable onPress={() => setReplyTo(null)} hitSlop={10}><Ionicons name="close" size={16} color="#a1a1a1" /></Pressable>
           </View>
         ) : null}
@@ -199,7 +202,7 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
             />
             {text.trim() ? (
               <Pressable onPress={submit} style={styles.send} hitSlop={8}>
-                <Ionicons name="arrow-up" size={18} color="#fff" />
+                <Ionicons name="arrow-up" size={18} color={C.onAccent} />
               </Pressable>
             ) : (
               <Ionicons name="at" size={22} color="#cfcfcf" style={{ marginRight: 6 }} />
@@ -211,26 +214,22 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
   );
 }
 
-function Avatar({ c, size }: { c: Comment; size: number }) {
+function CommentAvatar({ c, size }: { c: Comment; size: number }) {
   if (!c.persona)
     return (
-      <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: "#3a3a3a" }]}>
-        <Ionicons name="person" size={size * 0.5} color="#bbb" />
+      <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: C.raised }]}>
+        <Ionicons name="person" size={size * 0.5} color={C.muted} />
       </View>
     );
-  return (
-    <View style={[styles.avatar, { width: size, height: size, borderRadius: size / 2, backgroundColor: c.persona.color }]}>
-      <Text style={{ fontWeight: "900", color: "#0b0d14", fontSize: size * 0.45 }}>{c.persona.name[0]}</Text>
-    </View>
-  );
+  return <Avatar name={c.persona.name} color={c.persona.color} url={c.persona.avatar_url} size={size} />;
 }
 
 const styles = StyleSheet.create({
   backdrop: { flex: 0.3 },
-  sheet: { flex: 0.7, backgroundColor: "#1e1e1e", borderTopLeftRadius: 14, borderTopRightRadius: 14 },
+  sheet: { flex: 0.7, backgroundColor: C.surface, borderTopLeftRadius: 14, borderTopRightRadius: 14 },
   header: { alignItems: "center", justifyContent: "center", paddingVertical: 14 },
-  headerText: { color: "#fff", fontWeight: "700", fontSize: 14 },
-  closeBtn: { position: "absolute", right: 14, top: 10, width: 28, height: 28, borderRadius: 14, backgroundColor: "#2f2f2f", alignItems: "center", justifyContent: "center" },
+  headerText: { color: "#fff", fontFamily: F.bold, fontSize: 14 },
+  closeBtn: { position: "absolute", right: 14, top: 10, width: 28, height: 28, borderRadius: 14, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
   offline: { color: "#ffb547", paddingHorizontal: 16, paddingBottom: 8, fontSize: 13 },
   empty: { color: "#8a8a8a", textAlign: "center", marginTop: 40 },
   thread: { marginTop: 14 },
@@ -239,21 +238,21 @@ const styles = StyleSheet.create({
   highlight: { backgroundColor: "#2a2f3d", borderRadius: 8, marginHorizontal: -6, padding: 6 },
   avatar: { alignItems: "center", justifyContent: "center" },
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
-  name: { color: "#a1a1a1", fontSize: 13, fontWeight: "600" },
-  creatorTag: { color: "#fe2c55", fontSize: 11, fontWeight: "700" },
-  pinned: { color: "#8a8a8a", fontSize: 11, fontWeight: "700" },
+  name: { color: "#a1a1a1", fontSize: 13, fontFamily: F.semibold },
+  creatorTag: { color: C.accent, fontFamily: F.monoBold, fontSize: 11 },
+  pinned: { color: "#8a8a8a", fontSize: 11, fontFamily: F.bold },
   body: { color: "#f1f1f1", fontSize: 15, lineHeight: 21, marginTop: 2 },
-  mention: { color: "#a1a1a1", fontWeight: "600" },
+  mention: { color: "#a1a1a1", fontFamily: F.semibold },
   meta: { flexDirection: "row", alignItems: "center", gap: 18, marginTop: 6 },
   date: { color: "#8a8a8a", fontSize: 13 },
-  replyBtn: { color: "#a1a1a1", fontSize: 13, fontWeight: "700" },
+  replyBtn: { color: "#a1a1a1", fontSize: 13, fontFamily: F.bold },
   viewReplies: { flexDirection: "row", alignItems: "center", gap: 6, marginLeft: 50, marginTop: 10 },
   dash: { width: 28, height: 1, backgroundColor: "#4a4a4a", marginRight: 4 },
-  viewRepliesText: { color: "#a1a1a1", fontSize: 13, fontWeight: "600" },
+  viewRepliesText: { color: "#a1a1a1", fontSize: 13, fontFamily: F.semibold },
   replyingBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: "#262626", paddingHorizontal: 16, paddingVertical: 8 },
   replying: { color: "#a1a1a1", fontSize: 13 },
   inputRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: "#333" },
-  inputPill: { flex: 1, flexDirection: "row", alignItems: "center", backgroundColor: "#2c2c2c", borderRadius: 22, paddingLeft: 16, paddingRight: 6, minHeight: 44 },
-  input: { flex: 1, color: "#fff", fontSize: 15, paddingVertical: 10, maxHeight: 120 },
-  send: { backgroundColor: "#fe2c55", width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
+  inputPill: { flex: 1, flexDirection: "row", alignItems: "center", backgroundColor: C.raised, borderRadius: 22, paddingLeft: 16, paddingRight: 6, minHeight: 44 },
+  input: { flex: 1, color: "#fff", fontFamily: F.regular, fontSize: 15, paddingVertical: 10, maxHeight: 120 },
+  send: { backgroundColor: C.accent, width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center" },
 });

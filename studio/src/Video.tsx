@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill, Html5Audio, Sequence, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { C, FPS, PAD_S, SAFE, inter } from "./theme";
+import { C, FPS, PAD_S, SAFE, sans } from "./theme";
 import type { VideoProps, Word } from "./types";
 import { SceneView } from "./scenes";
 
@@ -19,7 +19,7 @@ export const Video: React.FC<VideoProps> = (p) => {
   });
 
   return (
-    <AbsoluteFill style={{ background: C.bg, fontFamily: inter, color: C.text }}>
+    <AbsoluteFill style={{ background: C.bg, fontFamily: sans, color: C.text }}>
       <Background color={p.persona.color} />
       {seqs.map(({ scene, a, from, len, i }) => (
         <Sequence key={i} from={from} durationInFrames={len} premountFor={15}>

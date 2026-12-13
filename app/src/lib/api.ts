@@ -1,6 +1,6 @@
 import { SERVER } from "./config";
 import { queue } from "./offline";
-import type { Comment, FeedItem, Notification, Persona, VideoItem } from "./types";
+import type { Comment, Conversation, CreatorSummary, FeedItem, Message, Notification, Profile, VideoItem } from "./types";
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch(SERVER + path, {
@@ -40,7 +40,9 @@ export const api = {
   read: (id: number) => call(`/api/notifications/${id}/read`, {}),
   answer: (id: number, chosen: number) => call<{ correct: boolean; answer: number; why: string }>(`/api/quiz/${id}/answer`, { chosen }),
   device: (token: string) => call("/api/devices", { token }),
-  personas: () => call<(Persona & { tagline: string; videos: number })[]>("/api/personas"),
-  persona: (id: string) =>
-    call<{ id: string; name: string; handle: string; tagline: string; color: string; avatar: string; topics: string[]; videos: (VideoItem & { watched: boolean })[] }>(`/api/personas/${id}`),
+  personas: () => call<CreatorSummary[]>("/api/personas"),
+  persona: (id: string) => call<Profile>(`/api/personas/${id}`),
+  conversations: () => call<Conversation[]>("/api/messages"),
+  messages: (persona: string) => call<Message[]>(`/api/messages/${persona}`),
+  message: (persona: string, body: string, clientId: string) => call<Message>(`/api/messages/${persona}`, { body, clientId }),
 };
