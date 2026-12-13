@@ -5,10 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Study room</title>
 <link rel="stylesheet" href="study.css">
+<script>if (window.ReactNativeWebView || location.search.includes("app=1")) document.documentElement.classList.add("in-app");</script>
+<style>.in-app header nav { display: none; } .in-app header { padding-top: 6px; padding-bottom: 6px; } .in-app #progress { margin: 0; }</style>
 </head>
 <body>
 <header>
-  <nav style="display:flex;gap:18px;align-items:center"><span class="brand">Study room</span><a href="/study/" style="color:var(--text);text-decoration:none;font-size:14px">Sessions</a><a href="/study/map.html" style="color:var(--muted);text-decoration:none;font-size:14px">Map</a></nav>
+  <nav style="display:flex;gap:18px;align-items:center"><span class="brand">Study room</span><a href="/study/" style="color:var(--text);text-decoration:none;font-size:14px">Sessions</a><a href="/study/graph.html" style="color:var(--muted);text-decoration:none;font-size:14px">Map</a></nav>
   <div id="progress" class="progress hidden"><div class="bar"><div id="bar-fill"></div></div><span id="progress-text"></span></div>
 </header>
 
@@ -20,7 +22,7 @@
     <ul class="rules">
       <li>After each answer, say how sure you were. A lucky guess counts as "shaky", not "known", so be honest.</li>
       <li>You'll see the right answer and a one-line why after each question.</li>
-      <li>Keyboard: <kbd>1</kbd>–<kbd>4</kbd> to pick, then <kbd>S</kbd> sure · <kbd>T</kbd> think so · <kbd>G</kbd> guessed, <kbd>Enter</kbd> for next.</li>
+      <li>Tap an answer to submit it. Turn on <b>I'm not sure</b> first if you're guessing a bit, or tap <b>I don't know</b>. Keyboard: <kbd>1</kbd>–<kbd>4</kbd>, <kbd>N</kbd>, <kbd>D</kbd>, <kbd>Enter</kbd>.</li>
       <li>You can stop any time and come back; progress is saved after every answer.</li>
     </ul>
     <button id="start" class="primary">Start</button>
@@ -32,7 +34,7 @@
     <p id="week-line" class="lead"></p>
     <ul class="rules">
       <li>A short test on what this week's videos covered, plus anything you saved or missed on a quiz card.</li>
-      <li>Same keys as the placement quiz: <kbd>1</kbd>–<kbd>4</kbd>, then <kbd>S</kbd>/<kbd>T</kbd>/<kbd>G</kbd>, <kbd>Enter</kbd>.</li>
+      <li>Same as the placement quiz: tap an answer, with <b>I'm not sure</b> or <b>I don't know</b> when it fits.</li>
       <li>Then a chat to work through the misses.</li>
     </ul>
     <button id="weekly-start" class="primary">Start</button>

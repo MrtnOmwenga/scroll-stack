@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { z } from "zod";
+import { understandingBrief } from "../understanding.ts";
 import { sql } from "../db/index.ts";
 import { HAIKU, json } from "../llm.ts";
 import { CURRICULUM } from "../paths.ts";
@@ -101,7 +102,7 @@ Its takeaway: ${s.takeaway}
 Its scenes (index, kind, heading: narration):
 ${s.scenes.map((x: { kind: string; heading: string; narration: string }, i: number) => `${i}. ${x.kind}, "${x.heading}": ${x.narration}`).join("\n")}${
     r.format === "connect" ? `\n\nOther concepts the viewer has watched:\n${(await watchedConcepts(v.concept_id)).join("; ") || "(none yet)"}` : ""
-  }`;
+  }${(await understandingBrief(v.concept_id)).text}`;
   const ask = (content: string) =>
     json({ purpose: `recap:${videoId}:${reviewerId}`, model: HAIKU, system: SYSTEM, schema: Recap, effort: "medium", maxTokens: 4000, messages: [{ role: "user", content }] });
   let out = await ask(brief);

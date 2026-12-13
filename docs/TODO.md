@@ -27,6 +27,10 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 - [ ] Phone fallback to Claude when the PC is down (needs an API key; low priority).
 
 ## Done
+- [x] Reviews read my comments: about 20 minutes after I comment on a concept (once the replies are in), Haiku judges my understanding (solid / partial / confused, with specific gaps) and sets when it comes back (confused about a day, partial 1–3 days, solid 1–3 weeks). The next review is written to address the gaps, by a reviewer whose format re-explains (new angle, fill the gap, refute, scenario).
+- [x] Mind map (Map tab): an Obsidian-style graph of all 345 concepts, clustered by track, prerequisite links, coloured by status (due, shaky, in progress, in review, mastered, knew it already, up next, not started); tap for details, what the comments showed, and videos to play.
+- [x] Bottom nav like TikTok: Home, Creators, Map, Weekly (the weekly session page), Inbox.
+- [x] Server starts on boot (systemd user service `scroll-stack`; database container restarts with podman-restart). Logs: media/server.log.
 - [x] Writing: question/paradox hooks, explain first and name after, end on a question; per-creator pace (Rook 1.0x up to Dex/Kit 1.12x) and three favourite formats each; pinned "what happens if…" scenarios answered by the creator a day after you watch.
 - [x] Bites: spot the bug, this or that, pattern cue (watched concepts only), numbers to know and work tips (tracks you've started; every claim checked by a second Haiku pass, dropped unless certain). Hosts Bea (Orpheus jess) and Moss (Chatterbox, deep Dan). A "your turn" countdown before the answer. About one bite per three videos, the rest once videos run out; 10 kept ready.
 - [x] Reviews reuse the original's best visual scene (code, array, diagram, compare or fact) with the reviewer's own notes otherwise.

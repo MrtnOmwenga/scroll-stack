@@ -18,6 +18,7 @@ import { planNext } from "./video/plan.ts";
 import { type Angle, nextFollowUps } from "./video/angles.ts";
 import { produce } from "./video/produce.ts";
 import { makeBites } from "./video/bites.ts";
+import { assessPending } from "./understanding.ts";
 import { makeReviews } from "./video/review.ts";
 import { writeScripts } from "./video/write.ts";
 import type { Script, VideoType } from "./video/schema.ts";
@@ -194,6 +195,7 @@ export function startWorker(logger: (msg: string) => void) {
         lastNightly = day;
         await refill("nightly");
       }
+      await assessPending(log); // comments -> understanding -> review timing, before reviews are made
       await reviews(now.getHours() === 3 ? "nightly" : "tick");
       await reminders(now);
       await pinnedAnswers();

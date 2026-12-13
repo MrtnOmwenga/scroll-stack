@@ -30,9 +30,13 @@ const VISUAL_KINDS = ["code", "array", "diagram", "compare", "fact"];
 type Due = { conceptId: string; concept: string; sourceId: number; reviewerId: string };
 
 /** Concepts due within a day that have a watched video and no review yet in this scheduling cycle. */
+// formats that re-explain or fill a hole, for concepts my comments showed I hadn't fully got
+const GAP_FORMATS = ["new-angle", "fill-gap", "refute", "scenario"];
+
 export async function dueForReview(limit: number): Promise<Due[]> {
-  const rows = await sql<{ concept_id: string; concept: string; source_id: number | null; past: string[] | null }[]>`
+  const rows = await sql<{ concept_id: string; concept: string; source_id: number | null; past: string[] | null; understanding: string | null }[]>`
     SELECT rs.concept_id, c.title AS concept,
+      (SELECT u.level FROM concept_understanding u WHERE u.concept_id = rs.concept_id) AS understanding,
       (SELECT v.id FROM videos v WHERE v.concept_id = rs.concept_id AND v.type <> 'review' AND v.status = 'ready'
          AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
        ORDER BY v.id DESC LIMIT 1) AS source_id,
@@ -50,14 +54,17 @@ export async function dueForReview(limit: number): Promise<Due[]> {
   const counts = new Map(
     (await sql`SELECT persona_id, count(*)::int AS n FROM videos WHERE type = 'review' GROUP BY persona_id`).map((r) => [r.persona_id, r.n]),
   );
-  const ids = Object.keys(reviewers());
+  const R = reviewers();
+  const ids = Object.keys(R);
   const out: Due[] = [];
   for (const r of rows) {
     if (!r.source_id) continue;
     // rotate: someone who hasn't reviewed this concept yet, else whoever did it longest ago; ties go to the least busy
     const past = r.past ?? [];
     const rank = (id: string) => (past.includes(id) ? past.indexOf(id) : Infinity);
-    const reviewerId = [...ids].sort((a, b) => rank(b) - rank(a) || (counts.get(a) ?? 0) - (counts.get(b) ?? 0))[0];
+    // confused or partial (from my comments): a reviewer whose format re-explains or fills the gap
+    const pool = r.understanding && r.understanding !== "solid" ? ids.filter((id) => GAP_FORMATS.includes(R[id].format)) : ids;
+    const reviewerId = [...(pool.length ? pool : ids)].sort((a, b) => rank(b) - rank(a) || (counts.get(a) ?? 0) - (counts.get(b) ?? 0))[0];
     counts.set(reviewerId, (counts.get(reviewerId) ?? 0) + 1);
     out.push({ conceptId: r.concept_id, concept: r.concept, sourceId: r.source_id, reviewerId });
     if (out.length >= limit) break;
