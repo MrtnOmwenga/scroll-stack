@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { FlatList, Pressable, StyleSheet, Text, View } from "react-native";
-import { api } from "./api";
+import { FlatList, Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { api, mediaUrl } from "./api";
 import type { Notification, VideoItem } from "./types";
 
 const ago = (iso: string) => {
@@ -89,8 +89,11 @@ export function ProfileScreen({ id, onPlay, onBack, top }: { id: string; onPlay:
         ListEmptyComponent={<Text style={styles.empty}>No videos yet. They'll appear as your path reaches these topics.</Text>}
         renderItem={({ item: v, index }) => (
           <Pressable style={[styles.tile, { borderColor: p.color }]} onPress={() => onPlay(p.videos, index)}>
-            <Text style={styles.tileTitle} numberOfLines={4}>{v.title}</Text>
-            <Text style={styles.tileMeta}>{v.watched ? "✓ watched" : "new"}{v.liked ? " · ♥" : ""}{v.saved ? " · ★" : ""}</Text>
+            {v.thumb ? <Image source={{ uri: mediaUrl(v.thumb) }} style={StyleSheet.absoluteFill} resizeMode="cover" /> : null}
+            <Text style={[styles.tileMeta, styles.tileBadge]}>{v.watched ? "✓ watched" : "new"}{v.liked ? " · ♥" : ""}{v.saved ? " · ★" : ""}</Text>
+            <View style={styles.tileFoot}>
+              <Text style={styles.tileTitle} numberOfLines={3}>{v.title}</Text>
+            </View>
           </Pressable>
         )}
       />
@@ -132,7 +135,9 @@ const styles = StyleSheet.create({
   profileName: { color: "#fff", fontWeight: "900", fontSize: 22 },
   topics: { color: "#9aa1b5", fontSize: 12, marginTop: 6, textAlign: "center" },
   aiNote: { color: "#6f7690", fontSize: 11, marginTop: 4 },
-  tile: { flex: 1 / 3, aspectRatio: 9 / 16, margin: 2, backgroundColor: "#141826", borderTopWidth: 3, padding: 8, justifyContent: "space-between" },
+  tile: { flex: 1 / 3, aspectRatio: 9 / 16, margin: 2, backgroundColor: "#141826", borderTopWidth: 3, justifyContent: "space-between", overflow: "hidden" },
+  tileBadge: { alignSelf: "flex-start", margin: 6, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: "rgba(0,0,0,.6)", color: "#fff" },
+  tileFoot: { backgroundColor: "rgba(8,10,16,.78)", padding: 6 },
   tileTitle: { color: "#fff", fontWeight: "700", fontSize: 12 },
   tileMeta: { color: "#9aa1b5", fontSize: 10 },
 });

@@ -45,7 +45,7 @@ export async function feedRoutes(app: FastifyInstance) {
     const videos = [...fresh, ...due.filter((d) => !fresh.some((f) => f.id === d.id))];
     let sinceQuiz = 0;
     for (const v of videos) {
-      items.push({ kind: "video", ...v, url: `/media/${v.file}` });
+      items.push({ kind: "video", ...v, url: `/media/${v.file}`, thumb: `/media/${String(v.file).replace(/[^/]+$/, "thumb.jpg")}` });
       if (++sinceQuiz >= QUIZ_EVERY && quizzes.length) {
         const q = quizzes.shift()!;
         items.push({ kind: "quiz", ...q });
@@ -62,7 +62,7 @@ export async function feedRoutes(app: FastifyInstance) {
       JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
       LEFT JOIN reactions r ON r.video_id = v.id WHERE v.id = ${Number(req.params.id)}`;
     if (!v) return reply.code(404).send({ error: "not found" });
-    return { kind: "video", ...v, url: `/media/${v.file}` };
+    return { kind: "video", ...v, url: `/media/${v.file}`, thumb: `/media/${String(v.file).replace(/[^/]+$/, "thumb.jpg")}` };
   });
 
   app.post<{ Params: { id: string }; Body: { watchedMs: number; durationMs?: number; completed?: boolean } }>(
@@ -155,7 +155,7 @@ export async function feedRoutes(app: FastifyInstance) {
       id: p.id, name: p.name, handle: p.handle, style: p.style,
       tagline: p.data.tagline, color: p.data.visuals.color, avatar: p.data.visuals.avatar,
       topics: tracks.map((t) => t.name),
-      videos: videos.map((v) => ({ kind: "video", ...v, url: `/media/${v.file}` })),
+      videos: videos.map((v) => ({ kind: "video", ...v, url: `/media/${v.file}`, thumb: `/media/${String(v.file).replace(/[^/]+$/, "thumb.jpg")}` })),
     };
   });
 

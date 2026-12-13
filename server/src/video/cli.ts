@@ -8,6 +8,7 @@ import { planNext } from "./plan.ts";
 import { produce } from "./produce.ts";
 import { voiceQuota } from "./voice.ts";
 import { render } from "./render.ts";
+import { makeThumb } from "./thumb.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { MEDIA } from "../paths.ts";
@@ -24,6 +25,10 @@ try {
     const { durationS } = await render(props, join(dir, "video.mp4"));
     await sql`UPDATE videos SET duration_s = ${durationS} WHERE id = ${Number(a)}`;
     console.log(`#${a} re-rendered (${durationS.toFixed(1)}s)`);
+  } else if (cmd === "thumbs") {
+    // backfill thumbnails for every ready video
+    const vids = await sql`SELECT id, file FROM videos WHERE status = 'ready'`;
+    for (const v of vids) console.log(`#${v.id}`, await makeThumb(join(MEDIA, v.file)));
   } else if (cmd === "make") {
     await produce(a, (b ?? "intro") as VideoType);
   } else if (cmd === "batch") {

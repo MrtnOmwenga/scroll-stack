@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 import { useEventListener } from "expo";
 import { useVideoPlayer, VideoView } from "expo-video";
 import { api, mediaUrl } from "./api";
@@ -20,8 +20,14 @@ export function VideoCard({ item, active, height, bottomInset, onOpenComments, o
   const player = useVideoPlayer({ uri: localVideo(item.id) ?? mediaUrl(item.url), useCaching: true }, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
+    p.preservesPitch = true;
   });
   const [paused, setPaused] = useState(false);
+  const { width } = useWindowDimensions();
+  const side = useRef(false);  // the current press started on the left or right third
+  const fast = useRef(false);
+  const [isFast, setIsFast] = useState(false);
+  const setFast = (v: boolean) => { fast.current = v; setIsFast(v); };
   const [progress, setProgress] = useState(0);
 
   // watch tracking for this activation
@@ -42,6 +48,8 @@ export function VideoCard({ item, active, height, bottomInset, onOpenComments, o
 
   useEffect(() => {
     if (!active) return;
+    player.playbackRate = 1;
+    setFast(false);
     maxT.current = 0;
     lastT.current = 0;
     looped.current = false;
@@ -71,10 +79,28 @@ export function VideoCard({ item, active, height, bottomInset, onOpenComments, o
   const p = item.persona;
   return (
     <View style={[styles.wrap, { height }]}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => setPaused((x) => !x)}>
-        <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="cover" nativeControls={false} surfaceType="textureView" />
-      </Pressable>
-      {paused ? <Text style={styles.pause}>▶</Text> : null}
+      {/* contain, not cover: videos are 9:16 and most phones are taller, so cover would crop the sides */}
+      <VideoView player={player} style={StyleSheet.absoluteFill} contentFit="contain" nativeControls={false} surfaceType="textureView" />
+      {/* touch layer above the video (the native view swallows touches): tap pauses, hold a side for 2x */}
+      <Pressable
+        style={StyleSheet.absoluteFill}
+        delayLongPress={300}
+        onPressIn={(e) => { side.current = e.nativeEvent.locationX < width * 0.33 || e.nativeEvent.locationX > width * 0.67; }}
+        onPress={() => setPaused((x) => !x)}
+        onLongPress={() => {
+          if (!side.current) return;
+          player.playbackRate = 2;
+          if (paused) setPaused(false);
+          setFast(true);
+        }}
+        onPressOut={() => {
+          if (!fast.current) return;
+          player.playbackRate = 1;
+          setFast(false);
+        }}
+      />
+      {paused ? <Text style={styles.pause} pointerEvents="none">▶</Text> : null}
+      {isFast ? <Text style={[styles.fast, { top: 70 }]} pointerEvents="none">2× ▶▶</Text> : null}
 
       <View style={[styles.rail, { bottom: bottomInset + 110 }]}>
         <Pressable onPress={() => onOpenPersona(p.id)} style={[styles.avatar, { backgroundColor: p.color }]}>
@@ -112,6 +138,7 @@ const shadow = { textShadowColor: "rgba(0,0,0,.8)", textShadowRadius: 6, textSha
 const styles = StyleSheet.create({
   wrap: { width: "100%", backgroundColor: "#0b0d14" },
   pause: { position: "absolute", alignSelf: "center", top: "42%", fontSize: 72, color: "rgba(255,255,255,.8)" },
+  fast: { position: "absolute", alignSelf: "center", color: "#fff", fontWeight: "800", fontSize: 15, backgroundColor: "rgba(0,0,0,.55)", paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, overflow: "hidden" },
   rail: { position: "absolute", right: 10, alignItems: "center", gap: 18 },
   avatar: { width: 50, height: 50, borderRadius: 25, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#fff", marginBottom: 6 },
   avatarText: { fontSize: 22, fontWeight: "900", color: "#0b0d14" },

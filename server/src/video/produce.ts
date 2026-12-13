@@ -1,5 +1,6 @@
 // One video end to end: script (Claude) -> narration per scene (ElevenLabs) -> render (Remotion).
 import { mkdirSync, writeFileSync } from "node:fs";
+import { makeThumb } from "./thumb.ts";
 import { join } from "node:path";
 import { sql } from "../db/index.ts";
 import { MEDIA } from "../paths.ts";
@@ -51,6 +52,7 @@ export async function produce(conceptId: string, type: VideoType, log = console.
     writeFileSync(join(dir, "props.json"), JSON.stringify(props, null, 2));
     log(`[${conceptId}] #${id} rendering…`);
     const { durationS } = await render(props, join(dir, "video.mp4"));
+    await makeThumb(join(dir, "video.mp4")).catch((e) => log(`[${conceptId}] thumbnail failed: ${e}`));
 
     await sql.begin(async (tx) => {
       await tx`UPDATE videos SET status = 'ready', file = ${`videos/${id}/video.mp4`}, duration_s = ${durationS}, ready_at = now() WHERE id = ${id}`;
