@@ -10,6 +10,7 @@ import { prefetch } from "./offline";
 type Props = {
   items: FeedItem[];
   startIndex?: number;
+  topInset: number;
   bottomInset: number;
   visible: boolean;
   onOpenComments: (v: VideoItem) => void;
@@ -17,9 +18,11 @@ type Props = {
   onChange: (v: VideoItem) => void;
   onNearEnd?: () => void;
   empty?: React.ReactNode;
+  /** shown as one last page after the final item (the main feed's "you're caught up") */
+  footer?: React.ReactNode;
 };
 
-export function Feed({ items, startIndex = 0, bottomInset, visible, onOpenComments, onOpenPersona, onChange, onNearEnd, empty }: Props) {
+export function Feed({ items, startIndex = 0, topInset, bottomInset, footer, visible, onOpenComments, onOpenPersona, onChange, onNearEnd, empty }: Props) {
   const { height } = useWindowDimensions();
   const [active, setActive] = useState(startIndex);
   const onViewable = useRef(({ viewableItems }: { viewableItems: ViewToken[] }) => {
@@ -41,13 +44,14 @@ export function Feed({ items, startIndex = 0, bottomInset, visible, onOpenCommen
           item={item}
           active={visible && index === active}
           height={height}
+          topInset={topInset}
           bottomInset={bottomInset}
           onOpenComments={onOpenComments}
           onOpenPersona={onOpenPersona}
           onChange={onChange}
         />
       ),
-    [active, visible, height, bottomInset, onOpenComments, onOpenPersona, onChange],
+    [active, visible, height, topInset, bottomInset, onOpenComments, onOpenPersona, onChange],
   );
 
   if (!items.length) return <View style={[styles.empty, { height }]}>{empty ?? <Text style={styles.emptyText}>Nothing here yet.</Text>}</View>;
@@ -71,6 +75,7 @@ export function Feed({ items, startIndex = 0, bottomInset, visible, onOpenCommen
       removeClippedSubviews
       onEndReached={onNearEnd}
       onEndReachedThreshold={2}
+      ListFooterComponent={footer ? <View style={[styles.empty, { height }]}>{footer}</View> : undefined}
     />
   );
 }

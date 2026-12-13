@@ -308,8 +308,15 @@ const Outro: React.FC<P> = ({ scene, persona, takeaway }) => {
         {takeaway}
       </div>
       <div style={{ display: "flex", gap: 18, marginTop: 60, opacity: later, fontSize: 32, fontWeight: 700 }}>
-        <span style={{ background: C.panel, padding: "14px 22px", borderRadius: 99 }}>♥ got it</span>
-        <span style={{ background: C.panel, padding: "14px 22px", borderRadius: 99 }}>🔖 save to revisit</span>
+        {/* inline SVG, not emoji: the render browser's emoji font swapped 🔖 for 🚀 */}
+        <span style={{ background: C.panel, padding: "14px 22px", borderRadius: 99, display: "inline-flex", alignItems: "center", gap: 10 }}>
+          <svg width="26" height="26" viewBox="0 0 24 24"><path fill="#fe2c55" d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.1 0 3.5 1.1 4.3 2.4.8-1.3 2.2-2.4 4.3-2.4 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21z" /></svg>
+          double-tap: got it
+        </span>
+        <span style={{ background: C.panel, padding: "14px 22px", borderRadius: 99, display: "inline-flex", alignItems: "center", gap: 10 }}>
+          <svg width="26" height="26" viewBox="0 0 24 24"><path fill="#ffc53d" d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.2 1.3-6.6L2.5 9.3l6.6-.8z" /></svg>
+          revisit
+        </span>
       </div>
     </div>
   );

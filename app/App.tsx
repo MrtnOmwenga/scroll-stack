@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { AppState, BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
 import { StatusBar } from "expo-status-bar";
+import { Ionicons } from "@expo/vector-icons";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "./src/api";
 import { Feed } from "./src/Feed";
@@ -117,12 +118,23 @@ function Main() {
       {/* main feed stays mounted so the scroll position survives navigation */}
       <Feed
         items={feed}
+        topInset={insets.top}
         bottomInset={insets.bottom}
         visible={screen.name === "feed" && !comments}
         onOpenComments={openComments}
         onOpenPersona={openPersona}
         onChange={updateVideo}
         onNearEnd={() => loadFeed(true)}
+        footer={
+          <View style={{ alignItems: "center", gap: 14 }}>
+            <Text style={styles.caughtIcon}>✓</Text>
+            <Text style={styles.emptyTitle}>You're caught up</Text>
+            <Text style={styles.emptyText}>
+              {error ? "Can't reach your PC right now. Videos already on your phone are above." : "New videos are being made for you. Check back in a few minutes."}
+            </Text>
+            <Pressable onPress={() => loadFeed(true)} style={styles.retry}><Text style={styles.retryText}>Check for new videos</Text></Pressable>
+          </View>
+        }
         empty={
           <View style={{ alignItems: "center", gap: 14 }}>
             <Text style={styles.emptyTitle}>{loading ? "Loading…" : error ? "Can't reach your PC" : "You're all caught up"}</Text>
@@ -138,10 +150,13 @@ function Main() {
 
       {screen.name === "feed" ? (
         <View style={[styles.topBar, { top: insets.top + 6 }]} pointerEvents="box-none">
-          <Pressable onPress={() => push({ name: "creators" })} hitSlop={10}><Text style={styles.topIcon}>👥</Text></Pressable>
-          <Text style={styles.topTitle}>{error && feed.length ? "Offline · saved videos" : "For you"}</Text>
+          <Pressable onPress={() => push({ name: "creators" })} hitSlop={10}><Ionicons name="people-outline" size={26} color="#fff" /></Pressable>
+          <View style={{ alignItems: "center" }}>
+            <Text style={styles.topTitle}>{error && feed.length ? "Offline · saved videos" : "For You"}</Text>
+            <View style={styles.tabLine} />
+          </View>
           <Pressable onPress={() => push({ name: "inbox" })} hitSlop={10}>
-            <Text style={styles.topIcon}>🔔</Text>
+            <Ionicons name="notifications-outline" size={26} color="#fff" />
             {unread ? <View style={styles.badge}><Text style={styles.badgeText}>{unread > 9 ? "9+" : unread}</Text></View> : null}
           </Pressable>
         </View>
@@ -164,13 +179,14 @@ function Main() {
               <Feed
                 items={s.items}
                 startIndex={s.index}
+                topInset={insets.top}
                 bottomInset={insets.bottom}
                 visible={isTop && !comments}
                 onOpenComments={openComments}
                 onOpenPersona={openPersona}
                 onChange={updateVideo}
               />
-              <Pressable style={[styles.close, { top: insets.top + 8 }]} onPress={pop} hitSlop={12}><Text style={styles.topIcon}>✕</Text></Pressable>
+              <Pressable style={[styles.close, { top: insets.top + 8 }]} onPress={pop} hitSlop={12}><Ionicons name="chevron-back" size={30} color="#fff" /></Pressable>
             </View>
           );
         return null;
@@ -191,10 +207,12 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#0b0d14" },
   topBar: { position: "absolute", left: 16, right: 16, flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   topTitle: { color: "#fff", fontWeight: "800", fontSize: 17, ...shadow },
+  tabLine: { width: 28, height: 3, borderRadius: 2, backgroundColor: "#fff", marginTop: 5 },
   topIcon: { fontSize: 22, color: "#fff", ...shadow },
   badge: { position: "absolute", right: -8, top: -6, backgroundColor: "#ff4d6d", borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   badgeText: { color: "#fff", fontSize: 11, fontWeight: "800" },
   close: { position: "absolute", left: 16 },
+  caughtIcon: { color: "#7aa2ff", fontSize: 48, fontWeight: "900" },
   emptyTitle: { color: "#fff", fontSize: 20, fontWeight: "800" },
   emptyText: { color: "#9aa1b5", textAlign: "center", lineHeight: 21 },
   retry: { backgroundColor: "#7aa2ff", borderRadius: 10, paddingHorizontal: 20, paddingVertical: 10 },
