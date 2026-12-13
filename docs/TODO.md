@@ -5,6 +5,7 @@ Decided and waiting, in rough order. Details for most items are in [IDEAS.md](ID
 ## Voices (decided 2026-12-13)
 - [x] **Main videos**: ElevenLabs v4 Turbo, same voices as before (half the credits of v4, no audible loss).
 - [x] **Reviews**: three reviewer personas (Bram: myth bust, Wren: new analogy, Pax: what-if) instead of each creator recapping their own video, so voices never have to match. Scripts by Haiku (~$0.001 each), voices local on the GPU with Orpheus (leah, dan, zac at 1.2x), checked against the script with whisper. Made for concepts due within a day; the feed shows the review in place of a rerun. Kokoro, Qwen3-TTS and Chatterbox were tried and dropped.
+- [ ] **Review visuals**: reviews reuse the original video's best visual scene (its diagram, array or code animation) instead of text notes only; music from the mood library once it exists.
 - [ ] Spare Orpheus voices (tara, jess, mia, zoe, leo) for more reviewers if three feel repetitive.
 
 ## Content supply (decided 2026-12-13)
