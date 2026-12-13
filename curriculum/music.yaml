@@ -1,0 +1,38 @@
+# Background music library: generated once with ElevenLabs Music (music_v2_5, instrumental, 60 s, ~825 credits each),
+# saved to media/music/<id>.mp3. Every track has a mood so a script can ask for the one that fits its content.
+# Moods: hype, playful, calm, wonder, tension, mystery.
+# owner: a creator id, or "shared" (reviewers and bite hosts).
+# Prompts never name artists (the API refuses them). The music sits under narration: steady, no vocals, no big drops.
+
+common: >-
+  Instrumental background music for a short educational video. No vocals. Sits quietly under a voice-over:
+  steady energy, no sudden drops or loud builds, clean mix, seamless loop.
+
+tracks:
+  dex-1:    {owner: dex, mood: hype, prompt: "chiptune and upbeat electronic, 125 bpm, bright arpeggios, speedrun energy"}
+  dex-2:    {owner: dex, mood: playful, prompt: "bouncy chiptune, 115 bpm, playful square-wave melody, retro game menu vibe"}
+  dex-3:    {owner: dex, mood: tension, prompt: "chiptune boss-fight tension, 130 bpm, driving bass arpeggio, minor key, but restrained"}
+  juno-1:   {owner: juno, mood: calm, prompt: "lo-fi beats, 88 bpm, warm Rhodes chords, soft vinyl crackle, curious and calm"}
+  juno-2:   {owner: juno, mood: playful, prompt: "lo-fi hip-hop beat, 92 bpm, playful plucked melody, light swing"}
+  juno-3:   {owner: juno, mood: mystery, prompt: "lo-fi beats, 84 bpm, mysterious minor chords, muted keys, gentle tape wobble"}
+  tess-1:   {owner: tess, mood: calm, prompt: "soft jazzy lo-fi, 82 bpm, brushed drums, upright bass, mellow piano"}
+  tess-2:   {owner: tess, mood: wonder, prompt: "jazzy lo-fi, 86 bpm, airy electric piano, warm pads, a sense of discovery"}
+  tess-3:   {owner: tess, mood: mystery, prompt: "late-night jazz lo-fi, 80 bpm, muted trumpet-like pad, minor seventh chords, noir mood"}
+  remy-1:   {owner: remy, mood: calm, prompt: "chill hip-hop, 85 bpm, mellow guitar loop, soft kick and snare"}
+  remy-2:   {owner: remy, mood: playful, prompt: "chill hip-hop, 95 bpm, bouncy bass line, playful keys, relaxed groove"}
+  remy-3:   {owner: remy, mood: hype, prompt: "upbeat hip-hop instrumental, 100 bpm, punchy drums, confident synth hook, still laid back"}
+  rook-1:   {owner: rook, mood: tension, prompt: "dark ambient synth, 99 bpm pulse, low drones, ticking hi-hat, incident-at-3am tension"}
+  rook-2:   {owner: rook, mood: mystery, prompt: "dark ambient synth, slow pulse, distant pads, sparse glitchy textures, investigating something"}
+  rook-3:   {owner: rook, mood: calm, prompt: "ambient synth after the storm, slow warm pads, soft pulse, quiet relief"}
+  vex-1:    {owner: vex, mood: tension, prompt: "heist-movie synth, 110 bpm, sneaky staccato bass, tight drums, suspense"}
+  vex-2:    {owner: vex, mood: mystery, prompt: "spy thriller synth, 96 bpm, sly minor melody, muted plucks, shadowy"}
+  vex-3:    {owner: vex, mood: hype, prompt: "heist getaway synthwave, 118 bpm, driving bass, confident lead, cool not frantic"}
+  mara-1:   {owner: mara, mood: wonder, prompt: "cinematic minimal piano, 76 bpm, gentle ostinato, soft strings, sense of wonder"}
+  mara-2:   {owner: mara, mood: tension, prompt: "cinematic minimal piano, 90 bpm, insistent repeated notes, low strings, building quietly"}
+  mara-3:   {owner: mara, mood: calm, prompt: "minimal piano, 70 bpm, warm sustained chords, reflective and calm"}
+  kit-1:    {owner: kit, mood: hype, prompt: "upbeat future-bass, 120 bpm, bright supersaw chords, light and optimistic, gentle sidechain"}
+  kit-2:    {owner: kit, mood: playful, prompt: "playful future-bass, 110 bpm, bubbly synth plucks, cute vocal-free chops"}
+  kit-3:    {owner: kit, mood: wonder, prompt: "dreamy future-bass, 100 bpm, shimmering pads, soft arps, curious and hopeful"}
+  shared-1: {owner: shared, mood: calm, prompt: "minimal soft electronic, 85 bpm, gentle marimba and pads, focused and light"}
+  shared-2: {owner: shared, mood: playful, prompt: "light playful electronic, 105 bpm, plucky synths, quiz-show charm without being cheesy"}
+  shared-3: {owner: shared, mood: wonder, prompt: "airy ambient electronic, 90 bpm, glassy bells, soft pulse, curious"}

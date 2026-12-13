@@ -30,11 +30,27 @@ export const Video: React.FC<VideoProps> = (p) => {
           <Captions words={a.words} color={p.persona.color} />
         </Sequence>
       ))}
-      {p.music ? <Html5Audio src={p.music} volume={0.08} loop /> : null}
+      {p.music ? <Html5Audio src={p.music} volume={(f) => musicVolume(f, seqs, durationInFrames)} loop /> : null}
       <Header persona={p.persona} progress={frame / durationInFrames} concept={p.conceptTitle} />
     </AbsoluteFill>
   );
 };
+
+// Music ducks under the voice and comes up in the gaps: a little louder under the hook,
+// up between scenes and after the outro, faded in and out at the ends.
+const DUCK = 0.08, HOOK = 0.12, OPEN = 0.35, RAMP = 8;
+function musicVolume(f: number, seqs: { from: number; a: { duration: number }; i: number }[], total: number) {
+  let v = OPEN;
+  for (const s of seqs) {
+    const a = s.from, b = s.from + Math.ceil(s.a.duration * FPS);
+    const under = s.i === 0 ? HOOK : DUCK;
+    // distance (frames) from this narration span; 0 inside it
+    const d = f < a ? a - f : f > b ? f - b : 0;
+    v = Math.min(v, under + (OPEN - under) * Math.min(1, d / RAMP));
+  }
+  const fade = Math.min(1, f / 10, (total - f) / 24);
+  return Math.max(0, v * fade);
+}
 
 const Background: React.FC<{ color: string }> = ({ color }) => {
   const frame = useCurrentFrame();

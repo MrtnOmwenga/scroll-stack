@@ -2,6 +2,7 @@ import { sql } from "../db/index.ts";
 import { batchText, looseJson } from "../llm.ts";
 import { ScriptSchema, type Script, type VideoType } from "./schema.ts";
 import type { Angle } from "./angles.ts";
+import { moodsFor } from "./music.ts";
 
 const SYSTEM = `You write scripts for short vertical videos (45-90 seconds) in a personal "TikTok for computer science" app.
 
@@ -25,8 +26,17 @@ Video types:
 
 Rules that make videos work:
 - One idea per video. Cut anything that isn't needed for that idea.
-- The first sentence is the hook and must grab in under 2 seconds: a surprising claim, a question, or a tiny story. Never "In this video", "Let's dive in", "Hey guys" or any greeting.
-- Total narration 120-180 words (about 50-75 seconds). Conversational, short sentences, spoken English. Contractions are fine.
+- The first sentence is the hook and must grab in under 2 seconds. Make it a question the viewer wants answered, a
+  paradox ("Postgres never updates a row. So how does UPDATE work?"), or a surprising claim. Never "In this video",
+  "Let's dive in", "Hey guys" or any greeting. The rest of the video earns the answer.
+- Explain first, name after: build the idea from something the viewer can picture, and only then give it its proper
+  name ("...and that trick has a name: MVCC"). Jargon before the picture is the fastest way to lose them.
+- Pick ONE of the creator's favourite formats (given in the brief) that fits this concept, and commit to it.
+- Keep it moving: short sentences, one thought each, no throat-clearing ("so basically", "now, let's"), no recap
+  in the middle. Each sentence should either raise a small question or answer one.
+- End on a question the viewer answers in their head: the outro's narration gives the takeaway, then asks one short
+  question that applies it ("So what happens to the old row?"). Don't answer it.
+- Total narration 130-190 words (about 45-70 seconds at the creator's pace). Conversational, short sentences, spoken English. Contractions are fine.
 - Narration is read aloud by text-to-speech: write symbols the way you'd say them ("O of n", "two to the eight", "equals equals"), no code or markdown in narration, no emoji.
 - Narration and visuals work together: the narration explains, the screen shows. Don't read the screen word for word.
 - Use visuals that teach: 'array' for anything index or pointer based, 'code' for templates and real snippets, 'diagram' for systems, flows and data structures (2-6 boxes), 'compare' for trade-offs, 'fact' for one striking number, 'text' only when nothing visual fits.
@@ -36,13 +46,19 @@ Rules that make videos work:
 - Be technically precise. If something is simplified, keep it true. Never invent statistics, versions or incidents.
 - Tone: fun and confident, never condescending. The viewer should feel smart, not lectured.
 - The quiz question tests understanding (a scenario or a "why"), not recall of wording. Four plausible choices.
-- pinned_question: about one video in four gets an open, thought-provoking question; otherwise null.
+- pinned_question: about one video in three gets a "what happens if..." scenario pinned in the comments: change one
+  thing about the video's situation and ask what happens ("What happens if two transactions update the same row at the
+  same moment?"). Answerable by thinking, not new facts. pinned_answer is the creator's reply, 2-3 sentences in their
+  voice, posted a day later. Otherwise both null.
+- mood: the background music mood that fits the video's content, from the creator's available moods in the brief.
 
 Reply with one JSON object only, in a \`\`\`json block, with exactly this shape:
 {
   "title": string,                      // feed title, 60 characters max
   "takeaway": string,                   // one line, 14 words max, shown on the outro
   "pinned_question": string | null,
+  "pinned_answer": string | null,       // the creator's answer to pinned_question, posted a day later
+  "mood": string,                       // one of the creator's available music moods
   "quiz": { "question": string, "choices": [4 strings], "answer": 0-3, "why": string },
   "scenes": [                           // 5-8 scenes, first kind "hook", last kind "outro"
     {
@@ -66,7 +82,7 @@ Reply with one JSON object only, in a \`\`\`json block, with exactly this shape:
 /** The request for one script: shared by the real-time and batch paths. */
 async function scriptRequest(conceptId: string, type: VideoType, angle?: Angle) {
   const [c] = await sql`
-    SELECT c.id, c.title, c.kind, t.name AS track, p.data AS persona, m.level
+    SELECT c.id, c.title, c.kind, c.persona_id, t.name AS track, p.data AS persona, m.level
     FROM concepts c JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = c.persona_id
     LEFT JOIN mastery m ON m.concept_id = c.id WHERE c.id = ${conceptId}`;
   if (!c) throw new Error(`unknown concept ${conceptId}`);
@@ -81,6 +97,8 @@ async function scriptRequest(conceptId: string, type: VideoType, angle?: Angle) 
 - Tagline: ${p.tagline}
 - Personality: ${p.personality.trim()}
 - Signature: ${p.signature}
+- Favourite formats (pick one that fits): ${(p.formats ?? []).join(" | ")}
+- Available music moods: ${moodsFor(c.persona_id).join(", ") || "calm"}
 
 Concept: "${c.title}" (track: ${c.track}${c.kind !== "concept" ? `, kind: ${c.kind}` : ""})
 Builds on (assume the viewer has seen these): ${prereqs.map((r) => r.title).join("; ") || "nothing, this is a starting point"}

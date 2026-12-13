@@ -55,7 +55,9 @@ export const ScriptSchema = z.object({
     answer: z.number().int().describe("0-based index of the correct choice"),
     why: z.string().describe("one sentence"),
   }).describe("A retrieval-practice question about this video for a later quiz card"),
-  pinned_question: z.string().nullable().describe("Optional 'think about this' question to pin in comments, or null"),
+  pinned_question: z.string().nullable().describe("Optional 'what happens if...' scenario to pin in comments, or null"),
+  pinned_answer: z.string().nullable().default(null).describe("The creator's answer to pinned_question, posted a day later"),
+  mood: z.enum(["hype", "playful", "calm", "wonder", "tension", "mystery"]).catch("calm").default("calm"),
 });
 
 export type Script = z.infer<typeof ScriptSchema>;

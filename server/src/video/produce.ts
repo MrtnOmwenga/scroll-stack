@@ -8,6 +8,7 @@ import { writeScript } from "./write.ts";
 import type { Script } from "./schema.ts";
 import { speak } from "./voice.ts";
 import { render } from "./render.ts";
+import { pickMusic } from "./music.ts";
 import type { VideoType } from "./schema.ts";
 import type { Angle } from "./angles.ts";
 
@@ -31,7 +32,7 @@ export async function produce(conceptId: string, type: VideoType, log = console.
     const voice = c.persona.tts;
     const audio = [];
     for (const [i, s] of script.scenes.entries()) {
-      const r = await speak(s.narration, voice.voice_id, join(dir, `scene-${i}.mp3`), `voice:${conceptId}`);
+      const r = await speak(s.narration, voice.voice_id, join(dir, `scene-${i}.mp3`), `voice:${conceptId}`, c.persona.pace ?? 1);
       audio.push({ src: `${mediaBase()}/videos/${id}/scene-${i}.mp3`, duration: r.duration, words: r.words });
     }
     await sql`UPDATE videos SET status = 'rendering' WHERE id = ${id}`;
@@ -39,7 +40,10 @@ export async function produce(conceptId: string, type: VideoType, log = console.
     const props = {
       script,
       audio,
-      music: null,
+      music: (() => {
+        const m = pickMusic(c.persona_id, script.mood, id);
+        return m ? `${mediaBase()}/${m}` : null;
+      })(),
       conceptTitle: c.title,
       videoType: type,
       persona: {

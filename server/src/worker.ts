@@ -9,7 +9,10 @@
 // Limits: stops when the ElevenLabs quota or either monthly spend cap is nearly used up, and says so once.
 // Reviews: every tick, concepts due within a day get a review video (see video/review.ts).
 // Reminders: revisit nudge at 18:00 when 3+ concepts are due; weekly session reminder Saturday 10:00.
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { sql } from "./db/index.ts";
+import { MEDIA } from "./paths.ts";
 import { notify } from "./push.ts";
 import { planNext } from "./video/plan.ts";
 import { type Angle, nextFollowUps } from "./video/angles.ts";
@@ -52,8 +55,11 @@ async function onceFlag(key: string) {
   return !r;
 }
 
+// While this file exists, no new videos are made (e.g. while prompts are being reworked). Reviews still run.
+const HOLD = join(MEDIA, "hold-generation");
+
 export async function refill(reason: string) {
-  if (running) return;
+  if (running || existsSync(HOLD)) return;
   running = true;
   try {
     // wait for the placement quiz: before it, the planner would only know to start from the very basics
@@ -137,6 +143,22 @@ export function kick(reason: string) {
     .catch((e) => log(`[worker] kick failed: ${e}`));
 }
 
+/** A day after you watch a video with a pinned "what happens if…", its creator answers it in the thread. */
+async function pinnedAnswers() {
+  const rows = await sql`
+    SELECT v.id, v.persona_id, p.name, v.script->>'pinned_answer' AS answer, pc.id AS pinned_id
+    FROM videos v
+    JOIN personas p ON p.id = v.persona_id
+    JOIN comments pc ON pc.video_id = v.id AND pc.parent_id IS NULL AND pc.author = v.persona_id
+    WHERE coalesce(v.script->>'pinned_answer', '') <> ''
+      AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed AND w.at < now() - interval '20 hours')
+      AND NOT EXISTS (SELECT 1 FROM comments r WHERE r.parent_id = pc.id AND r.author = v.persona_id)`;
+  for (const r of rows) {
+    const [c] = await sql`INSERT INTO comments (video_id, parent_id, author, body) VALUES (${r.id}, ${r.pinned_id}, ${r.persona_id}, ${r.answer}) RETURNING id`;
+    await notify({ kind: "reply", title: `${r.name} answered the pinned question`, body: r.answer.slice(0, 140), videoId: r.id, commentId: c.id });
+  }
+}
+
 async function reminders(now: Date) {
   const h = now.getHours();
   if (h === 18) {
@@ -167,6 +189,7 @@ export function startWorker(logger: (msg: string) => void) {
       }
       await reviews(now.getHours() === 3 ? "nightly" : "tick");
       await reminders(now);
+      await pinnedAnswers();
       kick("tick");
     } catch (e) {
       log(`[worker] tick failed: ${e}`);
