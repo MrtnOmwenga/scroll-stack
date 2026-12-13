@@ -1,8 +1,9 @@
 // Background worker inside the server process: keeps the feed stocked and sends reminders.
 //
 // Never run out:
-//   rate   = videos finished per day, 7-day average (8/day until there's history)
-//   target = 3 days of videos at that rate (min 10)
+//   rate   = videos finished per day, 7-day average (8/day until there's history),
+//            capped at 1.25x what the remaining voice credits allow per day until the quota resets
+//   target = 3 days of videos at that rate (min 6)
 //   Nightly at 03:00 the buffer is topped up to target. If unwatched videos drop under one day's worth
 //   (or the feed asks via kick()), a refill starts right away. One video is produced at a time.
 // Limits: stops when the ElevenLabs quota or either monthly spend cap is nearly used up, and says so once.
@@ -25,8 +26,15 @@ export async function stockStatus() {
   const [{ unwatched }] = await sql`
     SELECT count(*)::int AS unwatched FROM videos v WHERE v.status = 'ready'
       AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)`;
-  const perDay = Math.max(rate, 8);
-  return { perDay, unwatched, target: Math.max(10, Math.ceil(perDay * 3)), lowWater: Math.ceil(perDay) };
+  // pace voice credits over the month: never plan for more per day than the quota can sustain (with some slack)
+  const q = await voiceQuota().catch(() => null);
+  let sustainable = Infinity;
+  if (q?.resetAt) {
+    const daysLeft = Math.max(1, (q.resetAt.getTime() - Date.now()) / 86400e3);
+    sustainable = (q.limit - q.used) / CHARS_PER_VIDEO / daysLeft;
+  }
+  const perDay = Math.max(1, Math.min(rate > 0 ? Math.max(rate, 3) : 8, sustainable * 1.25));
+  return { perDay, sustainable, unwatched, target: Math.max(6, Math.ceil(perDay * 3)), lowWater: Math.ceil(perDay) };
 }
 
 async function onceFlag(key: string) {

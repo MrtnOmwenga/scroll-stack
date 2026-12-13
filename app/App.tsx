@@ -5,6 +5,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import { api } from "./src/api";
 import { Feed } from "./src/Feed";
 import { cachedFeed, flush, saveFeed } from "./src/offline";
+import { onNotificationTap, registerForPush } from "./src/push";
 import { Comments } from "./src/Comments";
 import { CreatorsScreen, NotificationsScreen, ProfileScreen } from "./src/Screens";
 import { SERVER } from "./src/config";
@@ -101,6 +102,12 @@ function Main() {
       setComments({ video: v, highlight: n.comment_id });
     } catch {}
   };
+
+  // phone notifications: register this device, and open the video when one is tapped
+  useEffect(() => {
+    registerForPush().catch(() => {});
+    return onNotificationTap((n) => openNotification(n as Notification));
+  }, []);
 
   const openComments = useCallback((v: VideoItem) => setComments({ video: v }), []);
   const openPersona = useCallback((id: string) => push({ name: "profile", id }), []);

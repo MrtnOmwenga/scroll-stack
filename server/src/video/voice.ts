@@ -13,7 +13,12 @@ export async function voiceQuota() {
   const r = await fetch("https://api.elevenlabs.io/v1/user/subscription", { headers: { "xi-api-key": key() } });
   if (!r.ok) throw new Error(`ElevenLabs subscription check failed: ${r.status}`);
   const d = await r.json();
-  return { used: d.character_count as number, limit: d.character_limit as number, tier: d.tier as string };
+  return {
+    used: d.character_count as number,
+    limit: d.character_limit as number,
+    tier: d.tier as string,
+    resetAt: d.next_character_count_reset_unix ? new Date(d.next_character_count_reset_unix * 1000) : null,
+  };
 }
 
 const key = () => {
