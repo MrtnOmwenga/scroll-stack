@@ -7,6 +7,10 @@ cd "$(dirname "$0")/../app"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export JAVA_HOME="${JAVA_HOME:-/usr/lib/jvm/java-25-openjdk}"
 
+# the release records the commit it was built from, so build only committed code
+git diff --quiet HEAD -- . || { echo "app/ has uncommitted changes: commit them first."; exit 1; }
+commit=$(git rev-parse --short HEAD)
+
 # every APK needs a higher versionCode to install over the last one
 code=$(node -e '
   const fs = require("fs");
@@ -28,5 +32,11 @@ signer=$("$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" 
 mkdir -p ../media/releases
 cp "$apk" "../media/releases/scroll-stack-$code.apk"
 cp "$apk" ../media/scroll-stack.apk
-printf '{"versionCode": %s, "runtimeVersion": "%s"}\n' "$code" "$runtime" >../media/releases/latest.json
+printf '{"versionCode": %s, "runtimeVersion": "%s", "commit": "%s"}\n' "$code" "$runtime" "$commit" >../media/releases/latest.json
 echo "Released scroll-stack-$code.apk (runtime $runtime)"
+echo "Commit the new versionCode in app/app.json."
+
+# optional copy on GitHub; the APK is already published locally, so a failure here isn't fatal
+if grep -qs '^RELEASE_REPO=.' .env.local; then
+  ../scripts/github-release.sh || echo "GitHub upload failed: retry with scripts/github-release.sh"
+fi

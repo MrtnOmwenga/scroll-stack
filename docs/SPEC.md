@@ -1,4 +1,6 @@
-# CS TikTok — spec
+# Original spec
+
+Written before the first line of code, when the project was called CS TikTok, and kept as a record of the plan. Parts of it changed while building; [ARCHITECTURE.md](ARCHITECTURE.md) describes what exists.
 
 A personal, TikTok-style Android app for learning computer science, the skills behind backend, platform and architecture work, and interview patterns. Short, fun, animated videos made by a cast of AI "creators". It should never feel like a chore or a lecture.
 

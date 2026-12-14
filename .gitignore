@@ -8,7 +8,8 @@ app/.expo/
 app/android/
 .playwright-mcp/
 firebase-service-account.json
+app/google-services.json
 tts/.venv*/
 tts/models/
-tts/__pycache__/
+__pycache__/
 gpucore.*

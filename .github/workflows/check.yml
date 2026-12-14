@@ -1,0 +1,57 @@
+# Type-checks and lints every push. Uses no secrets: builds and releases happen on the PC that runs the server
+# (docs/RELEASING.md), where the signing key lives.
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server-and-studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check:server
+      - run: npm run check:studio
+      - run: npm run check:web
+
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - run: npm ci
+        working-directory: app
+      - run: npm run check:app
+
+  scripts-and-curriculum:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install pyyaml==6.0.4
+      - name: Concept graph is valid and CURRICULUM.md is up to date
+        run: python curriculum/build.py && git diff --exit-code CURRICULUM.md
+      - run: python -m compileall -q tts scripts curriculum
+      - run: bash -n scripts/*.sh

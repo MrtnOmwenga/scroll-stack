@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Upload the newest APK from media/releases/ to a private GitHub repo: version history and a copy off this PC.
+# Set RELEASE_REPO=owner/repo in app/.env.local (release-apk.sh runs this by itself when it's set).
+# The repo must be private: the APK contains your server address and Firebase config.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# shellcheck disable=SC1091
+[[ -f app/.env.local ]] && . app/.env.local
+repo="${RELEASE_REPO:?Set RELEASE_REPO in app/.env.local}"
+# use the account that owns the repo, whichever one gh has active (an organisation repo uses the active account)
+export GH_TOKEN="${GH_TOKEN:-$(gh auth token -u "${repo%%/*}" 2>/dev/null || gh auth token)}"
+
+if [[ "$(gh repo view "$repo" --json isPrivate -q .isPrivate)" != "true" ]]; then
+  echo "$repo is not private, so the APK was not uploaded."
+  exit 1
+fi
+
+read -r code runtime commit < <(node -p 'const l=require("./media/releases/latest.json"); [l.versionCode, l.runtimeVersion, l.commit ?? "unknown"].join(" ")')
+version=$(node -p 'require("./app/app.json").expo.version')
+apk="media/releases/scroll-stack-$code.apk"
+gh release create "v$version-$code" "$apk" --repo "$repo" --title "Scroll Stack $version ($code)" \
+  --notes "Built from commit \`$commit\`. Runtime \`$runtime\`.
+
+SHA-256 \`$(sha256sum "$apk" | cut -d' ' -f1)\`"

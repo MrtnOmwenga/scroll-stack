@@ -1,0 +1,19 @@
+# systemd user service: starts the server at boot and restarts it if it crashes. See docs/SETUP.md.
+# Edit both paths: WorkingDirectory (this repo) and the node binary (`which node`).
+[Unit]
+Description=Scroll Stack server (feed, worker, video generation)
+After=network-online.target podman-restart.service
+Wants=podman-restart.service
+
+[Service]
+WorkingDirectory=%h/scroll-stack
+# wait for the database container (podman-restart brings it up at boot)
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 60); do podman exec cstok-db pg_isready -q && exit 0; sleep 2; done; exit 1'
+ExecStart=/usr/bin/node --env-file-if-exists=.env server/src/index.ts
+Restart=on-failure
+RestartSec=10
+StandardOutput=append:%h/scroll-stack/media/server.log
+StandardError=append:%h/scroll-stack/media/server.log
+
+[Install]
+WantedBy=default.target
