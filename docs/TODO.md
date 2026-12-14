@@ -10,6 +10,8 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 
 ## After the MVP
 
+- [ ] Android developer verification (Google requires it globally from 2027): hobbyist account created 2026-12-14, package and phone submitted. Check in the Android Developer Console that the package says Registered and the phone is authorised.
+
 ### Producing something, lightly
 - [ ] Poll stickers that don't pause the video; they show right/wrong at the reveal. If they get skipped a lot, show fewer.
 - [ ] Pretest cards before a new topic arc: tapping a choice locks it in with a burst and the card morphs straight into the answering video (no "next video" text). A chip appears at the reveal moment: "you guessed B ✓/✗".
