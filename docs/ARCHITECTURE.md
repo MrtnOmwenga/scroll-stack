@@ -24,7 +24,17 @@ Each source file starts with a comment explaining its rules in detail. This page
 
 ## Videos on request
 
-Writing `#video` in a comment or a direct message asks for the answer as a video (`video/requests.ts`). Haiku picks the reviewer whose style fits the question, unless you name one with `@name`, and that reviewer replies at once that a video is coming. The script answers exactly what you asked, starts from what the conversation shows you're stuck on, and reuses a picture from the video you asked under when one fits. When it's ready, the "coming" reply becomes the video, it goes to the front of the feed, and you get a notification. Five requests a day at most.
+Writing `#video` in a comment or a direct message asks for the answer as a video (`video/requests.ts`). Haiku picks the reviewer whose style fits the question, unless you name one with `@name`, and that reviewer replies at once that a video is coming. The question is tagged with the concept it's actually about, which isn't always the video's. The script answers exactly what you asked, starts from what the conversation shows you're stuck on, and shows it in one to three scenes: diagrams (flows or trees), code, arrays, comparisons, or a picture reused from the video you asked under. A check (`checkScene` in `video/schema.ts`) catches visuals that would render badly, such as overflowing code, steps pointing at nodes that don't exist, or a "tree" with two roots. Haiku gets one retry with the problems listed, and a scene that's still broken is shown as text. When it's ready, the "coming" reply becomes the video, it goes to the front of the feed, and you get a notification. Five requests a day at most.
+
+## Questions that run ahead
+
+Every question you write is tagged with a concept (`parked.ts`). If you haven't reached that concept yet (no video on it, and the placement quiz didn't show you know it), the creator gives a short intuition-level answer and says the full version is coming. The question is saved against the concept, and when its video is written, the script opens with your question and answers it. Once that video is ready, the creator replies under your original comment, or in the chat, with the video.
+
+- `#later` saves a question even when it could be answered now.
+- `#now` moves that concept to the front of the planner (`video/plan.ts`), after whichever prerequisites you haven't seen, and starts a refill.
+- The study room's map shows the questions waiting on each concept.
+
+Your understanding of a concept is only assessed once it has a video, so a question asked early doesn't trigger reviews of something you haven't been taught.
 
 ## Sharing the GPU
 
@@ -43,7 +53,7 @@ The worker (`worker.ts`) runs every 10 minutes. It aims for about three days of 
 
 ## Conversations
 
-- **Comments** (`replies.ts`). The video's creator answers first. A creator from a related field may add a second angle.
+- **Comments** (`replies.ts`). The video's creator answers first, with the complete answer (no held-back steps or puzzles, even from reviewers who use them in their videos). A creator from a related field may add a second angle. Each comment counts towards the concept it's about, not just the video's.
 - **Messages** (`routes/messages.ts`). Ask any creator anything. The question is tagged with a concept, so it counts towards your reviews.
 - **Presence** (`presence.ts`). A reply that lands while you have the thread open is stored as read and doesn't buzz the phone.
 

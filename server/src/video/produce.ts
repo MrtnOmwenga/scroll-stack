@@ -4,14 +4,15 @@ import { makeThumb } from "./thumb.ts";
 import { join } from "node:path";
 import { sql } from "../db/index.ts";
 import { MEDIA, mediaBase } from "../paths.ts";
-import { writeScript } from "./write.ts";
+import { type Written, writeScript } from "./write.ts";
+import { deliverParked } from "../parked.ts";
 import type { Script, VideoType } from "./schema.ts";
 import { speak } from "./voice.ts";
 import { render } from "./render.ts";
 import { pickMusic } from "./music.ts";
 import type { Angle } from "./angles.ts";
 
-export async function produce(conceptId: string, type: VideoType, log = console.log, prewritten?: Script, angle?: Angle) {
+export async function produce(conceptId: string, type: VideoType, log = console.log, prewritten?: Written, angle?: Angle) {
   const t0 = Date.now();
   if (!prewritten) log(`[${conceptId}] writing ${type} script…`);
   const script = prewritten ?? (await writeScript(conceptId, type, angle));
@@ -67,6 +68,9 @@ export async function produce(conceptId: string, type: VideoType, log = console.
       if (script.pinned_question)
         await tx`INSERT INTO comments (video_id, author, body) VALUES (${id}, ${c.persona_id}, ${"📌 " + script.pinned_question})`;
     });
+    // it opened with questions I asked before reaching this concept: reply under each with the video
+    await sql`DELETE FROM concept_pulls WHERE concept_id = ${conceptId}`;
+    await deliverParked(script.parked ?? [], id).catch((e) => log(`[${conceptId}] delivering parked questions failed: ${e}`));
     log(`[${conceptId}] #${id} ready: ${durationS.toFixed(1)}s video in ${((Date.now() - t0) / 1000).toFixed(0)}s`);
     return id;
   } catch (e) {

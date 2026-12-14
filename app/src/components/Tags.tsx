@@ -9,6 +9,7 @@ import { Avatar } from "./Avatar";
 import { T } from "./T";
 
 // "#video" asks for the answer as a short video; "@name" picks which creator answers (or makes the video).
+// "#later" saves a question for the topic's own video; "#now" makes that topic next.
 
 let people: CreatorSummary[] | null = null;
 let loading: Promise<CreatorSummary[]> | null = null;
@@ -23,9 +24,15 @@ function usePeople() {
   return list;
 }
 
-const TAG = /(#video\b|@[A-Za-z][\w-]*)/g;
+const TAG = /(#(?:video|later|now)\b|@[A-Za-z][\w-]*)/g;
 
-/** Text with #video and @names highlighted. */
+const HASHTAGS: { tag: string; icon: keyof typeof Ionicons.glyphMap; hint: string }[] = [
+  { tag: "#video", icon: "videocam", hint: "answer as a short video" },
+  { tag: "#later", icon: "bookmark", hint: "save for the topic's video" },
+  { tag: "#now", icon: "flash", hint: "make that topic next" },
+];
+
+/** Text with #tags and @names highlighted. */
 export function TagText({ text, color = C.text, tagColor = C.accent }: { text: string; color?: string; tagColor?: string }) {
   const parts = text.split(TAG);
   return (
@@ -46,15 +53,18 @@ export function TagSuggestions({ text, onChange }: { text: string; onChange: (t:
   const q = typed.toLowerCase();
   const pick = (tag: string) => onChange(text.slice(0, text.length - typed.length - 1) + tag + " ");
   if (sign === "#") {
-    if (!"video".startsWith(q)) return null;
+    const tags = HASHTAGS.filter((h) => h.tag.slice(1).startsWith(q));
+    if (!tags.length) return null;
     return (
-      <View style={styles.bar}>
-        <Pressable style={styles.chip} onPress={() => pick("#video")}>
-          <Ionicons name="videocam" size={15} color={C.accent} />
-          <T style={styles.chipText}>#video</T>
-          <T style={styles.hint}>answer as a short video</T>
-        </Pressable>
-      </View>
+      <ScrollView horizontal style={styles.bar} contentContainerStyle={{ gap: 8, paddingHorizontal: 12 }} keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
+        {tags.map((h) => (
+          <Pressable key={h.tag} style={styles.chip} onPress={() => pick(h.tag)}>
+            <Ionicons name={h.icon} size={15} color={C.accent} />
+            <T style={styles.chipText}>{h.tag}</T>
+            <T style={styles.hint}>{h.hint}</T>
+          </Pressable>
+        ))}
+      </ScrollView>
     );
   }
   // reviewers first: they make the videos

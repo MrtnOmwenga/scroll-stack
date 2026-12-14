@@ -12,7 +12,9 @@ export async function mapRoutes(app: FastifyInstance) {
           (SELECT count(*)::int FROM videos v WHERE v.concept_id = c.id AND v.status = 'ready' AND v.type NOT IN ('review', 'bite', 'answer')) AS videos,
           (SELECT count(*)::int FROM videos v WHERE v.concept_id = c.id AND v.status = 'ready' AND v.type NOT IN ('review', 'bite', 'answer')
              AND EXISTS (SELECT 1 FROM watch_events e WHERE e.video_id = v.id AND e.completed)) AS watched_videos,
-          EXISTS (SELECT 1 FROM videos v WHERE v.concept_id = c.id AND v.status NOT IN ('ready', 'failed')) AS making
+          EXISTS (SELECT 1 FROM videos v WHERE v.concept_id = c.id AND v.status NOT IN ('ready', 'failed')) AS making,
+          (SELECT count(*)::int FROM parked_questions q WHERE q.concept_id = c.id AND q.answered_video_id IS NULL) AS waiting,
+          EXISTS (SELECT 1 FROM concept_pulls l WHERE l.concept_id = c.id) AS pulled
         FROM concepts c
         LEFT JOIN mastery m ON m.concept_id = c.id
         LEFT JOIN review_schedule r ON r.concept_id = c.id
@@ -48,6 +50,10 @@ export async function mapRoutes(app: FastifyInstance) {
     const [u] = await sql`SELECT level, summary, gaps, revisit_days, reason, assessed_at FROM concept_understanding WHERE concept_id = ${req.params.id}`;
     return u ?? null;
   });
+
+  // questions I asked before reaching this concept, waiting for its video
+  app.get<{ Params: { id: string } }>("/api/map/:id/waiting", async (req) =>
+    sql`SELECT question, created_at FROM parked_questions WHERE concept_id = ${req.params.id} AND answered_video_id IS NULL ORDER BY id`);
 
   app.get<{ Params: { id: string } }>("/api/map/:id", async (req) => {
     return sql`

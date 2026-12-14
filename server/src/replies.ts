@@ -16,7 +16,10 @@ How to reply:
 - If they answered a pinned question: say whether they're right, what's missing, and why.
 - Comment-length: 25-90 words. Plain text, no headings, no markdown lists, no emoji spam (one is fine).
 - Be precise and honest. If something is subtle or "it depends", say what it depends on.
-- Never condescend. They're smart, just new to this part.`;
+- Never condescend. They're smart, just new to this part.
+- Give the complete answer. Your personality may describe how you run videos or reviews (leaving a step for them
+  to fill in, setting puzzles); in a reply, keep your voice but drop those habits: never hold back the key step,
+  never end on "something's missing" or a riddle. End with at most one short question, and only if it helps.`;
 
 const Decision = z.object({
   reply: z.string(),
@@ -24,9 +27,12 @@ const Decision = z.object({
   guest_angle: z.string().nullable(),
 });
 
-/** Reply to a comment of mine. `by`: a creator I @named, who answers instead of the video's creator. */
-export async function replyTo(commentId: number, by?: string | null) {
-  const [c] = await sql`SELECT id, video_id, body FROM comments WHERE id = ${commentId}`;
+/**
+ * Reply to a comment of mine. `by`: a creator I @named, who answers instead of the video's creator.
+ * `note`: extra instructions for this reply, e.g. that the question runs ahead of the curriculum (parked.ts).
+ */
+export async function replyTo(commentId: number, by?: string | null, note = "") {
+  const [c] = await sql`SELECT id, video_id, body, concept_id FROM comments WHERE id = ${commentId}`;
   const [v] = await sql`
     SELECT v.id, v.title, v.script, v.persona_id, v.concept_id, co.title AS concept, p.data AS persona
     FROM videos v JOIN concepts co ON co.id = v.concept_id JOIN personas p ON p.id = v.persona_id WHERE v.id = ${c.video_id}`;
@@ -74,6 +80,7 @@ The viewer's new comment to answer: "${c.body}"`;
 The viewer @mentioned you in ${v.persona.name}'s comment section, so you answer this one.` : ""}
 
 ${context}
+${note}
 
 Write your reply. Then decide whether ONE other creator should add a second angle: only if their field gives a genuinely different, helpful explanation (not a repeat)${guests >= 2 ? " — the video already has two guest comments, so set guest to null" : ""}.
 Possible guests: ${pool.map((g) => `${g.id} (${g.name}: ${g.tagline}; chimes in on ${(g.chimes ?? []).join(", ")})`).join(" | ")}
@@ -81,10 +88,10 @@ Set guest to their id and guest_angle to one sentence describing the angle, or b
     }],
   });
 
-  const [own] = await sql`INSERT INTO comments (video_id, parent_id, author, body) VALUES (${v.id}, ${c.id}, ${author}, ${decision.reply}) RETURNING id`;
+  const [own] = await sql`INSERT INTO comments (video_id, parent_id, author, body, concept_id) VALUES (${v.id}, ${c.id}, ${author}, ${decision.reply}, ${c.concept_id}) RETURNING id`;
   await notify({ kind: "reply", title: `${p.name} replied`, body: decision.reply.slice(0, 140), videoId: v.id, commentId: own.id });
 
-  if (decision.guest && guests < 2 && decision.guest !== v.persona_id && decision.guest !== author) {
+  if (!note && decision.guest && guests < 2 && decision.guest !== v.persona_id && decision.guest !== author) {
     const [g] = await sql`SELECT id, data FROM personas WHERE id = ${decision.guest}`;
     if (!g) return;
     const gp = g.data;
@@ -104,7 +111,7 @@ ${context}
 Reply with the comment text only.`,
       }],
     });
-    const [gc] = await sql`INSERT INTO comments (video_id, parent_id, author, body) VALUES (${v.id}, ${c.id}, ${g.id}, ${reply}) RETURNING id`;
+    const [gc] = await sql`INSERT INTO comments (video_id, parent_id, author, body, concept_id) VALUES (${v.id}, ${c.id}, ${g.id}, ${reply}, ${c.concept_id}) RETURNING id`;
     await notify({ kind: "reply", title: `${gp.name} added another angle`, body: reply.slice(0, 140), videoId: v.id, commentId: gc.id });
   }
 }

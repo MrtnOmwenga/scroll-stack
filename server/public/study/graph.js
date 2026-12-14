@@ -288,6 +288,10 @@ const when = (iso) => {
   if (d < 1) return `in ${Math.max(1, Math.round(d * 24))} h`;
   return `in ${Math.round(d)} day${Math.round(d) === 1 ? "" : "s"}`;
 };
+const ago = (iso) => {
+  const d = (Date.now() - new Date(iso).getTime()) / 86400e3;
+  return d < 1 ? "today" : d < 2 ? "yesterday" : `${Math.round(d)} days ago`;
+};
 
 async function select(n) {
   selected = n;
@@ -300,6 +304,7 @@ async function select(n) {
     <h2>${esc(n.title)}</h2>
     <div class="sub">${esc(n.t.name)}</div>
     <span class="badge"><i style="background:${s.color}"></i>${s.label}${n.due_at && n.watched ? ` · review ${when(n.due_at)}` : ""}</span>
+    ${n.waiting ? `<h3>${n.waiting === 1 ? "A QUESTION" : `${n.waiting} QUESTIONS`} WAITING${n.pulled ? " · COMING NEXT" : ""}</h3><ul id="waiting"></ul>` : ""}
     <div id="und"></div>
     <div id="vids"></div>
     ${n.pre.length ? `<h3>BUILDS ON</h3><ul>${n.pre.map(link).join("")}</ul>` : ""}
@@ -308,8 +313,11 @@ async function select(n) {
   sheet.querySelector("#close").onclick = () => select(null);
   sheet.querySelectorAll("[data-go]").forEach((a) => (a.onclick = () => { const m = byId.get(a.dataset.go); centerOn(m); select(m); }));
   const id = encodeURIComponent(n.id);
-  const [u, vids] = await Promise.all([fetch(`/api/map/${id}/understanding`).then((r) => r.json()).catch(() => null), fetch(`/api/map/${id}`).then((r) => r.json()).catch(() => [])]);
+  const [u, vids, waiting] = await Promise.all([fetch(`/api/map/${id}/understanding`).then((r) => r.json()).catch(() => null), fetch(`/api/map/${id}`).then((r) => r.json()).catch(() => []),
+    n.waiting ? fetch(`/api/map/${id}/waiting`).then((r) => r.json()).catch(() => []) : []]);
   if (selected !== n) return;
+  const w = sheet.querySelector("#waiting");
+  if (w) w.innerHTML = waiting.map((q) => `<li>“${esc(q.question)}”<span class="k">${ago(q.created_at)}</span></li>`).join("");
   if (u) {
     sheet.querySelector("#und").innerHTML = `<h3>FROM YOUR COMMENTS · ${esc(u.level.toUpperCase())}</h3><p>${esc(u.summary)}</p>
       ${u.gaps.length ? `<ul class="gaps">${u.gaps.map((g) => `<li>→ ${esc(g)}</li>`).join("")}</ul>` : ""}`;

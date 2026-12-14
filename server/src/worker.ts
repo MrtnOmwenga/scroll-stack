@@ -70,6 +70,9 @@ export async function refill(reason: string) {
     if (!placed) return;
     const s = await stockStatus();
     let need = s.target - s.unwatched;
+    // "#now" pulled a concept forward: make room for it (and its missing prerequisites) even with a full feed
+    const [{ pulls }] = await sql`SELECT count(*)::int AS pulls FROM concept_pulls`;
+    if (pulls) need = Math.max(need, Math.min(3, pulls * 2));
     if (need <= 0) return;
     const q = await voiceQuota().catch(() => null);
     if (q) {

@@ -1,5 +1,6 @@
 import { LEARNER } from "../learner.ts";
 import { sql } from "../db/index.ts";
+import { parkedBrief, parkedFor } from "../parked.ts";
 import { batchText, looseJson } from "../llm.ts";
 import { ScriptSchema, type Script, type VideoType } from "./schema.ts";
 import type { Angle } from "./angles.ts";
@@ -40,7 +41,7 @@ Rules that make videos work:
 - Total narration 130-190 words (about 45-70 seconds at the creator's pace). Conversational, short sentences, spoken English. Contractions are fine.
 - Narration is read aloud by text-to-speech: write symbols the way you'd say them ("O of n", "two to the eight", "equals equals"), no code or markdown in narration, no emoji.
 - Narration and visuals work together: the narration explains, the screen shows. Don't read the screen word for word.
-- Use visuals that teach: 'array' for anything index or pointer based, 'code' for templates and real snippets, 'diagram' for systems, flows and data structures (2-6 boxes), 'compare' for trade-offs, 'fact' for one striking number, 'text' only when nothing visual fits.
+- Use visuals that teach: 'array' for anything index or pointer based, 'code' for templates and real snippets, 'diagram' for systems, flows and data structures (layout 'flow': 2-6 boxes; layout 'tree': any tree, up to 10 nodes, parent -> child edges), 'compare' for trade-offs, 'fact' for one striking number, 'text' only when nothing visual fits.
 - Steps inside code/array/diagram scenes switch when their "cue" is spoken: give every step a cue that copies, word for word, the first 2-5 words of the narration sentence that introduces it (each cue must appear in that scene's narration, in order). Usually one sentence per step.
 - Scene 1 is kind 'hook' (heading = the punchy hook line, 8 words max). The last scene is kind 'outro': heading is the creator's signature phrase or "The takeaway", narration delivers the takeaway in one or two sentences and may end with the persona's signature line.
 - Fill only the field matching each scene's kind; set the others to null (and lines to [] unless kind is text or hook).
@@ -71,8 +72,9 @@ Reply with one JSON object only, in a \`\`\`json block, with exactly this shape:
                        "steps": [{ "lines": [1-based line numbers], "note": string /* 8 words max */, "cue": string }] /* 1-4 */ },
       "array": null | { "values": [3-8 short strings],
                         "steps": [{ "pointers": [{ "name": "L", "index": 0 }], "highlight": [indexes], "note": string, "cue": string }] /* 2-5 */ },
-      "diagram": null | { "nodes": [{ "id": string, "label": string /* 3 words max */ }] /* 2-6 */,
-                          "edges": [{ "from": id, "to": id, "label": string /* 1-2 words or "" */ }],
+      "diagram": null | { "layout": "flow" | "tree",
+                          "nodes": [{ "id": string, "label": string /* 3 words max; tree: the node's key(s), e.g. "300 | 600" */ }] /* flow 2-6, tree up to 10 */,
+                          "edges": [{ "from": id, "to": id, "label": string /* 1-2 words or "" */, "side": "left" | "right" | "" /* binary trees: which child; else "" */ }],
                           "steps": [{ "highlight": [node ids], "note": string, "cue": string }] /* 1-4 */ },
       "compare": null | { "left": { "title": string, "points": [2-3 strings, 5 words max] }, "right": { same } },
       "fact": null | { "value": string /* a number or 1-2 words */, "caption": string }
@@ -92,6 +94,7 @@ async function scriptRequest(conceptId: string, type: VideoType, angle?: Angle) 
   const existing = await sql`SELECT type, title, script->>'takeaway' AS takeaway FROM videos
     WHERE concept_id = ${conceptId} AND type <> 'review' AND status <> 'failed' ORDER BY id`;
   const p = c.persona;
+  const parked = await parkedFor(conceptId);
 
   const brief = `Creator persona:
 - Name: ${p.name} (${p.handle}), style: ${p.style}
@@ -107,7 +110,7 @@ Leads to (don't teach these yet, a teaser is fine): ${next.map((r) => r.title).j
 Viewer's current level on this concept: ${c.level ?? "untested"}
 Video type: ${type}
 ${existing.length ? `Videos already made on this concept (don't repeat them):\n${existing.map((v) => `- ${v.type}: ${v.title} (takeaway: ${v.takeaway})`).join("\n")}` : ""}
-${angle ? `Follow-up angle (${angle.kind}): ${angle.title}\n${angle.brief}` : ""}
+${angle ? `Follow-up angle (${angle.kind}): ${angle.title}\n${angle.brief}` : ""}${parkedBrief(parked)}
 
 Write the script.`;
 
@@ -117,11 +120,16 @@ Write the script.`;
     messages: [{ role: "user" as const, content: brief }],
     effort: "medium" as const,
     maxTokens: 16000,
+    parked: parked.map((q) => q.id),
   };
 }
 
-export async function writeScript(conceptId: string, type: VideoType, angle?: Angle): Promise<Script> {
-  return looseJson({ ...(await scriptRequest(conceptId, type, angle)), schema: ScriptSchema });
+/** A script, plus the ids of the parked questions it was asked to open with (delivered once it's ready). */
+export type Written = Script & { parked?: number[] };
+
+export async function writeScript(conceptId: string, type: VideoType, angle?: Angle): Promise<Written> {
+  const { parked, ...req } = await scriptRequest(conceptId, type, angle);
+  return { ...(await looseJson({ ...req, schema: ScriptSchema })), parked };
 }
 
 /**
@@ -129,12 +137,13 @@ export async function writeScript(conceptId: string, type: VideoType, angle?: An
  * (refused, errored, or invalid JSON) is retried in real time, so every item still gets one.
  */
 export async function writeScripts(items: { conceptId: string; type: VideoType; angle?: Angle }[], log = console.log) {
-  const reqs = await Promise.all(items.map(async (it, i) => ({ id: `s${i}`, ...(await scriptRequest(it.conceptId, it.type, it.angle)) })));
+  const full = await Promise.all(items.map(async (it, i) => ({ id: `s${i}`, ...(await scriptRequest(it.conceptId, it.type, it.angle)) })));
+  const reqs = full.map(({ parked: _, ...r }) => r);
   const replies = await batchText(reqs, log);
   return Promise.all(
-    reqs.map(async (r) => {
+    reqs.map(async (r, i): Promise<Written | null> => {
       try {
-        return await looseJson({ ...r, schema: ScriptSchema, prior: replies.get(r.id) ?? undefined });
+        return { ...(await looseJson({ ...r, schema: ScriptSchema, prior: replies.get(r.id) ?? undefined })), parked: full[i].parked };
       } catch (e) {
         log(`[${r.purpose}] failed: ${e}`);
         return null;

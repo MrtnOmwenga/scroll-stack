@@ -8,7 +8,9 @@ import { sql } from "../db/index.ts";
 import { json } from "../llm.ts";
 import { notify } from "../push.ts";
 import { threadKey, viewing } from "../presence.ts";
-import { conceptList, requestFromMessage } from "../video/requests.ts";
+import { requestFromMessage, tagsIn } from "../video/requests.ts";
+import { park, parkNote, route } from "../parked.ts";
+import { refill } from "../worker.ts";
 
 const SYSTEM = `You play an AI "creator" persona in a personal app that teaches computer science through short videos.
 The viewer: ${LEARNER}
@@ -22,24 +24,22 @@ How to reply:
 - Be precise and honest. If it depends, say on what. If you don't know, say so.
 - If the question is mostly outside your field, still give a short useful answer, then suggest the creator who
   covers it (from the list) by name.
-- If it would help, end with one short question back that checks they got it.
-- Never condescend.
+- Give the complete answer. Your personality may describe how you run videos or reviews (leaving a step for them
+  to fill in, setting puzzles); in a message, keep your voice but drop those habits: never hold back the key step,
+  never end on "something's missing" or a riddle. End with at most one short question, and only if it helps.
+- Never condescend.`;
 
-Also tag the concept the question is mainly about, by id, from the concept list; null if none fits well.`;
+const Reply = z.object({ reply: z.string() });
 
-const Reply = z.object({ reply: z.string(), concept_id: z.string().nullable() });
-
-let conceptCache: string | null = null;
-const concepts = async () => (conceptCache ??= await conceptList());
-
-async function replyTo(personaId: string, messageId: number) {
+/** `note`: extra instructions, e.g. that the question runs ahead of the curriculum. `conceptId`: what it's about. */
+async function replyTo(personaId: string, messageId: number, note: string, conceptId: string | null) {
   const [p] = await sql`SELECT id, name, handle, style, data FROM personas WHERE id = ${personaId}`;
   const history = await sql`SELECT id, author, body FROM messages WHERE persona_id = ${personaId} ORDER BY id DESC LIMIT 20`;
   const others = await sql`SELECT name, data->>'tagline' AS tagline FROM personas WHERE id <> ${personaId} AND style NOT IN ('review', 'bite')`;
   const d = p.data;
   const r = await json({
     purpose: `dm:${personaId}`,
-    system: `${SYSTEM}\n\nConcepts (id: title (track)):\n${await concepts()}`,
+    system: SYSTEM,
     schema: Reply,
     effort: "low",
     maxTokens: 4000,
@@ -52,11 +52,9 @@ Other creators: ${others.map((o) => `${o.name} (${o.tagline})`).join("; ")}
 Conversation so far (oldest first):
 ${history.reverse().map((m) => `${m.author === "me" ? "Viewer" : p.name}: ${m.body}`).join("\n")}
 
-Reply to the viewer's latest message.`,
+Reply to the viewer's latest message.${note}`,
     }],
   });
-  const conceptId = r.concept_id && (await sql`SELECT 1 FROM concepts WHERE id = ${r.concept_id}`).length ? r.concept_id : null;
-  if (conceptId) await sql`UPDATE messages SET concept_id = ${conceptId} WHERE id = ${messageId}`;
   await sql`INSERT INTO messages (persona_id, author, body, concept_id) VALUES (${personaId}, ${personaId}, ${r.reply}, ${conceptId})`;
   await notify({ kind: "dm", title: `${p.name} replied`, body: r.reply.slice(0, 140), personaId });
 }
@@ -96,7 +94,15 @@ export async function messageRoutes(app: FastifyInstance) {
       (async () => {
         // "#video" asks for the answer as a video, made by a reviewer and sent in this chat
         if (await requestFromMessage(persona, m.id, (x) => app.log.info(x))) return;
-        await replyTo(persona, m.id);
+        // tag the question's concept; one I haven't reached yet gets a short answer and is saved for its video
+        const t = await tagsIn(body);
+        const recent = await sql`SELECT author, body FROM messages WHERE persona_id = ${persona} AND id < ${m.id} ORDER BY id DESC LIMIT 6`;
+        const context = recent.length ? `Earlier in this chat (newest first):\n${recent.map((x) => `${x.author === "me" ? "Viewer" : x.author}: ${x.body}`).join("\n")}` : "";
+        const r = await route(t.clean || body, null, t, context);
+        if (r.conceptId) await sql`UPDATE messages SET concept_id = ${r.conceptId} WHERE id = ${m.id}`;
+        await park(r, t.clean || body, { messageId: m.id, personaId: persona });
+        await replyTo(persona, m.id, parkNote(r), r.conceptId);
+        if (r.pulled) refill("pulled by #now").catch((e) => app.log.error(e, "refill failed"));
       })().catch((e) => app.log.error(e, "dm reply failed"));
     }
     return m;

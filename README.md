@@ -16,7 +16,7 @@ It runs on your own PC and your own phone. There are no accounts and no hosted v
 - Creator profiles, and an inbox with push notifications
 
 **Video generation**
-- Claude writes the script, ElevenLabs or a local model narrates it, and Remotion renders it with code, diagrams and word-synced captions
+- Claude writes the script, ElevenLabs or a local model narrates it, and Remotion renders it with code, diagrams, trees and word-synced captions
 - A background worker tops up the feed overnight, at the pace you actually watch
 - 15 AI creators and reviewers with their own voices and styles, plus two hosts for short practice videos
 - Background music matched to each video's mood and lowered under the voice
@@ -32,7 +32,8 @@ It runs on your own PC and your own phone. There are no accounts and no hosted v
 **Conversations**
 - Creators reply to your comments in character, and you can message them directly
 - What you ask shows what you misunderstood, and the next review addresses it
-- Add `#video` to a comment or message and the answer comes back as a short video, made on your GPU in about two to three minutes; `@name` picks who answers
+- Add `#video` to a comment or message and the answer comes back as a short video with its own diagrams, code or comparisons, made on your GPU in about two to three minutes; `@name` picks who answers
+- Questions that run ahead of the curriculum get a short answer now and are saved for that topic's own video, which opens with them; `#later` saves one on purpose, `#now` makes that topic next
 
 **Running it**
 - Monthly spending caps for each provider, checked before every call

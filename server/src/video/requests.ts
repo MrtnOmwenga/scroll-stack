@@ -8,12 +8,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import { SceneSchema, checkScene } from "./schema.ts";
 import { sql } from "../db/index.ts";
-import { HAIKU, json, spentThisMonth, CAPS } from "../llm.ts";
+import { HAIKU, json, looseJson, spentThisMonth, CAPS } from "../llm.ts";
 import { notify } from "../push.ts";
 import { MEDIA, mediaBase } from "../paths.ts";
 import { PRIORITY, localVoice } from "../gpu.ts";
 import { understandingBrief } from "../understanding.ts";
+import { conceptList, tagConcept } from "../parked.ts";
+export { conceptList };
 import { type Reviewer, reviewers } from "./recap.ts";
 import { originalScenes, reviewScene } from "./review.ts";
 import { render } from "./render.ts";
@@ -32,17 +35,27 @@ const EXPLAIN: Partial<Record<Reviewer["format"], string>> = {
 
 const Pick = z.object({
   reviewer: z.string().describe("Id of the reviewer whose style best fits this question"),
-  concept_id: z.string().describe("Id of the concept the question is mainly about, the closest one from the list"),
 });
+
+const Part = z.object({
+  kind: z.enum(["text", "code", "array", "diagram", "compare", "fact", "source"]),
+  narration: z.string().describe("What you say while this is on screen: 1-4 short spoken sentences"),
+  heading: z.string().describe("On-screen heading, 6 words max"),
+  lines: z.array(z.string()).default([]).describe("text: 2-3 notes in the order you say them, 7 words max each. Otherwise []"),
+  source_index: z.number().int().nullable().default(null).describe("source: index of the source video's scene to show again. Otherwise null"),
+  code: SceneSchema.shape.code.default(null),
+  array: SceneSchema.shape.array.default(null),
+  diagram: SceneSchema.shape.diagram.default(null),
+  compare: SceneSchema.shape.compare.default(null),
+  fact: SceneSchema.shape.fact.default(null),
+});
+type Part = z.infer<typeof Part>;
 
 const Answer = z.object({
   title: z.string().describe("Feed title for the video, 60 characters max, says what it answers"),
-  body: z.string().describe("The spoken explanation, everything before the final question"),
+  scenes: z.array(Part).describe("1-3 scenes, in the order you explain"),
   ask: z.string().describe("A short spoken question that checks they've got it now, one sentence"),
   question: z.string().describe("That question for the screen, 14 words max"),
-  visual: z.number().int().nullable().default(null).describe("Index of the source video's scene whose picture best supports your answer, or null"),
-  heading: z.string().describe("On-screen heading, 6 words max"),
-  lines: z.array(z.string()).describe("2-3 on-screen notes that follow the explanation, 7 words max each"),
   reply: z.string().describe("A one-line comment to post with the video, in your voice, 20 words max"),
 });
 type Answer = z.infer<typeof Answer>;
@@ -52,7 +65,7 @@ through short videos. They asked for a video because a written answer wouldn't l
 app's reviewers: a character with your own voice and style (given below).
 
 Rules:
-- 90 to 140 words of narration (body + ask together), hard limit. Spoken English, short sentences, contractions.
+- 90 to 140 words of narration (all scenes + ask together), hard limit. Spoken English, short sentences, contractions.
 - Give the complete answer. Your personality describes how you run reviews; in an answer, keep your voice and tone
   but drop those habits: never leave a step out for them to fill in, never set a puzzle or riddle, never hold back
   the key point. The only question is the short check at the end.
@@ -62,24 +75,58 @@ Rules:
 - Every claim must be correct. If you're not certain of something, leave it out. Never invent incidents or numbers.
 - Talk to the viewer directly. Write symbols as spoken ("O of n", not "O(n)"). No code read out character by character.
 - "ask" is one short question that checks they've got it; don't answer it.
-- "heading" and "lines" are on screen while the body plays: a short heading, then 2-3 notes in the order the body
-  says them, 7 words max each. Notes, not sentences.
-- "visual": if a source video's scenes are listed, pick one only if its picture shows what you're saying (it plays
-  under your explanation unchanged); otherwise null.
-- "reply" is the comment posted with the video: one line in your voice, no hashtags.`;
+- Split the explanation into 1-3 scenes. Each scene is what's on screen while you say its narration. Show, don't
+  just tell: pick the visual that teaches each part.
+    code: a snippet (14 lines max, 50 characters per line max), steps highlight lines as you talk through them.
+    array: values in a row (2-8 values, 6 characters each max) with pointers and highlights, for anything index based.
+    diagram: layout "flow" for systems and flows (2-6 boxes), layout "tree" for any tree (up to 10 nodes, parent ->
+      child edges, labels are the keys, e.g. "300 | 600" for a B-tree node; binary trees set each edge's side).
+    compare: two sides, 1-3 points each, 5 words max per point.
+    fact: one striking number or word, with a caption.
+    source: one of the source video's scenes shown again, if its picture is exactly what you're saying.
+    text: a heading and 2-3 short notes, only when nothing visual fits.
+  Fill only the field matching the scene's kind; the others are null.
+- Steps in code, array and diagram scenes switch when their "cue" is spoken: each cue copies, word for word, the
+  first 2-5 words of the narration sentence that introduces that step.
+- "reply" is the comment posted with the video: one line in your voice, no hashtags.
+
+Reply with one JSON object only, in a \`\`\`json block, with exactly this shape:
+{
+  "title": string,                      // feed title, 60 characters max, says what it answers
+  "scenes": [                           // 1-3
+    {
+      "kind": "text" | "code" | "array" | "diagram" | "compare" | "fact" | "source",
+      "narration": string,              // what you say while this is on screen
+      "heading": string,                // 6 words max
+      "lines": [string],                // text: 2-3 notes of 7 words max; otherwise []
+      "source_index": number | null,    // source: the source video's scene index; otherwise null
+      "code": null | { "language": string, "source": string, "steps": [{ "lines": [1-based line numbers], "note": string /* 8 words max */, "cue": string }] /* 1-4 */ },
+      "array": null | { "values": [strings], "steps": [{ "pointers": [{ "name": "L", "index": 0 }], "highlight": [indexes], "note": string, "cue": string }] /* 1-5 */ },
+      "diagram": null | { "layout": "flow" | "tree", "nodes": [{ "id": string, "label": string }],
+                          "edges": [{ "from": id, "to": id, "label": string /* 1-2 words or "" */, "side": "left" | "right" | "" }],
+                          "steps": [{ "highlight": [node ids], "note": string, "cue": string }] /* 1-4 */ },
+      "compare": null | { "left": { "title": string, "points": [strings] }, "right": { "title": string, "points": [strings] } },
+      "fact": null | { "value": string, "caption": string }
+    }
+  ],
+  "ask": string,                        // one short spoken question that checks they've got it
+  "question": string,                   // that question for the screen, 14 words max
+  "reply": string                       // the comment posted with the video, 20 words max
+}`;
 
 const personaNames = async () => sql<{ id: string; name: string }[]>`SELECT id, name FROM personas`;
 
-/** Finds "#video" and an "@name" in a message. `clean` is the text without the tags. */
+/** Finds "#video", "#later", "#now" and an "@name" in a message. `clean` is the text without the tags. */
 export function parseTags(body: string, people: { id: string; name: string }[]) {
-  const wantsVideo = /(^|\s)#video\b/i.test(body);
+  const has = (tag: string) => new RegExp(`(^|\\s)#${tag}\\b`, "i").test(body);
   let mention: string | null = null;
   for (const m of body.matchAll(/(?:^|\s)@([a-z][\w-]*)/gi)) {
     const p = people.find((x) => x.id.toLowerCase() === m[1].toLowerCase() || x.name.toLowerCase() === m[1].toLowerCase());
     if (p) { mention = p.id; break; }
   }
-  const clean = body.replace(/(^|\s)#video\b/gi, " ").replace(/(^|\s)@[a-z][\w-]*/gi, (s) => (people.some((p) => s.trim().slice(1).toLowerCase() === p.name.toLowerCase() || s.trim().slice(1).toLowerCase() === p.id) ? " " : s)).replace(/\s+/g, " ").trim();
-  return { wantsVideo, mention, clean };
+  const isPerson = (s: string) => people.some((p) => s.trim().slice(1).toLowerCase() === p.name.toLowerCase() || s.trim().slice(1).toLowerCase() === p.id);
+  const clean = body.replace(/(^|\s)#(video|later|now)\b/gi, " ").replace(/(^|\s)@[a-z][\w-]*/gi, (s) => (isPerson(s) ? " " : s)).replace(/\s+/g, " ").trim();
+  return { wantsVideo: has("video"), later: has("later"), now: has("now"), mention, clean };
 }
 
 export async function tagsIn(body: string) {
@@ -91,37 +138,33 @@ async function usedToday() {
   return n as number;
 }
 
-export async function conceptList() {
-  const rows = await sql`SELECT c.id, c.title, t.name AS track FROM concepts c JOIN tracks t ON t.id = c.track_id ORDER BY t.position, c.depth`;
-  return rows.map((r) => `${r.id}: ${r.title} (${r.track.split(":")[0]})`).join("\n");
-}
-
-/** Who makes it: the reviewer named with @, else the one whose style fits the question best (Haiku decides). */
-async function choose(question: string, mention: string | null, conceptId: string | null) {
+/**
+ * Who makes it: the reviewer named with @, else the one whose style fits the question best (Haiku decides).
+ * The concept follows the question: the video's own concept unless the question is about another one.
+ */
+async function choose(question: string, mention: string | null, home: string | null) {
   const R = reviewers();
   const explainers = Object.entries(R).filter(([, r]) => EXPLAIN[r.format]);
-  if (mention && R[mention] && conceptId) return { reviewerId: mention, conceptId };
+  const conceptId = await tagConcept(question, home);
+  if (!conceptId) throw new Error("no concept fits the question");
+  if (mention && R[mention]) return { reviewerId: mention, conceptId };
   const pick = await json({
     purpose: "video-request:pick",
     model: HAIKU,
-    system: "You route a viewer's question to the reviewer best suited to answer it in a short video, and tag its concept.",
+    system: "You route a viewer's question to the reviewer best suited to answer it in a short video.",
     schema: Pick,
     effort: "low",
-    maxTokens: 2000,
+    maxTokens: 1000,
     messages: [{
       role: "user",
       content: `Question: "${question}"
 
 Reviewers (id: style):
-${explainers.map(([id, r]) => `${id}: ${EXPLAIN[r.format]}`).join("\n")}
-${conceptId ? `\nThe concept is already known: ${conceptId}. Return it as concept_id.` : `\nConcepts (id: title (track)):\n${await conceptList()}`}`,
+${explainers.map(([id, r]) => `${id}: ${EXPLAIN[r.format]}`).join("\n")}`,
     }],
   });
-  const reviewerId = mention && R[mention] ? mention : R[pick.reviewer] && EXPLAIN[R[pick.reviewer].format] ? pick.reviewer : explainers[0][0];
-  const cid = conceptId ?? pick.concept_id;
-  const [ok] = await sql`SELECT 1 FROM concepts WHERE id = ${cid}`;
-  if (!ok) throw new Error(`unknown concept ${cid}`);
-  return { reviewerId, conceptId: cid };
+  const reviewerId = R[pick.reviewer] && EXPLAIN[R[pick.reviewer].format] ? pick.reviewer : explainers[0][0];
+  return { reviewerId, conceptId };
 }
 
 /**
@@ -140,8 +183,9 @@ export async function requestFromComment(commentId: number, log: (m: string) => 
     return false;
   }
   const { reviewerId, conceptId } = await choose(t.clean || c.body, t.mention, c.concept_id);
-  const [placeholder] = await sql`INSERT INTO comments (video_id, parent_id, author, body)
-    VALUES (${c.video_id}, ${c.id}, ${reviewerId}, 'Making you a video on this. It’ll appear right here in a few minutes.') RETURNING id`;
+  await sql`UPDATE comments SET concept_id = ${conceptId} WHERE id = ${c.id}`;
+  const [placeholder] = await sql`INSERT INTO comments (video_id, parent_id, author, body, concept_id)
+    VALUES (${c.video_id}, ${c.id}, ${reviewerId}, 'Making you a video on this. It’ll appear right here in a few minutes.', ${conceptId}) RETURNING id`;
   await sql`INSERT INTO video_requests (question, concept_id, reviewer_id, source_video_id, comment_id)
     VALUES (${t.clean || c.body}, ${conceptId}, ${reviewerId}, ${c.video_id}, ${placeholder.id})`;
   log(`[requests] video asked in comment ${commentId}, ${reviewerId} on ${conceptId}`);
@@ -179,7 +223,18 @@ export async function requestFromMessage(personaId: string, messageId: number, l
   return true;
 }
 
-async function writeAnswer(req: Record<string, any>, r: Reviewer, conversation: string): Promise<Answer> {
+const VISUAL = ["code", "array", "diagram", "compare", "fact"] as const;
+const BLANK = { code: null, array: null, diagram: null, compare: null, fact: null };
+
+/** What would render badly in one answer scene. `origCount`: how many scenes the source video has. */
+function sceneProblems(x: Part, origCount: number): string[] {
+  if (x.kind === "source") return x.source_index == null || x.source_index < 0 || x.source_index >= origCount ? ["source_index isn't one of the source video's scenes"] : [];
+  return checkScene({ ...BLANK, ...x, kind: x.kind });
+}
+
+const asText = (x: Part): Part => ({ ...x, ...BLANK, kind: "text", lines: x.kind === "text" ? x.lines.slice(0, 3) : [] });
+
+export async function writeAnswer(req: Record<string, any>, r: Reviewer, conversation: string, origCount: number): Promise<Answer> {
   const [concept] = await sql`SELECT title FROM concepts WHERE id = ${req.concept_id}`;
   let source = "";
   if (req.source_video_id) {
@@ -196,13 +251,24 @@ Their question: "${req.question}"${source}
 The conversation so far (oldest first):
 ${conversation}${(await understandingBrief(req.concept_id)).text}`;
   const ask = (content: string) =>
-    json({ purpose: `video-request:${req.id}`, model: HAIKU, system: SYSTEM, schema: Answer, effort: "high", maxTokens: 6000, messages: [{ role: "user", content }] });
+    // the scene shapes are too big for strict structured output, so the shape is in the prompt and checked here
+    looseJson({ purpose: `video-request:${req.id}`, model: HAIKU, system: SYSTEM, schema: Answer, effort: "high", maxTokens: 8000, messages: [{ role: "user", content }] });
+  const spoken = (a: Answer) => [...a.scenes.map((x) => x.narration), a.ask].join(" ");
+  const words = (a: Answer) => spoken(a).split(/\s+/).filter(Boolean).length;
+  const problems = (a: Answer) => [
+    ...(a.scenes.length < 1 || a.scenes.length > 3 ? [`${a.scenes.length} scenes; use 1-3`] : []),
+    ...(words(a) > 150 ? [`${words(a)} words of narration; keep it to 90-140`] : []),
+    ...a.scenes.flatMap((x, i) => sceneProblems(x, origCount).map((m) => `scene ${i + 1} (${x.kind}): ${m}`)),
+  ];
   let out = await ask(brief);
-  const words = (a: Answer) => `${a.body} ${a.ask}`.split(/\s+/).filter(Boolean).length;
-  if (words(out) > 150) {
-    const retry = await ask(`${brief}\n\nA previous attempt was ${words(out)} words, too long:\n${out.body} ${out.ask}\nRewrite it in 90 to 140 words.`);
-    if (words(retry) < words(out)) out = retry;
+  const first = problems(out);
+  if (first.length) {
+    // one more go, told exactly what was wrong; keep whichever has fewer problems
+    const retry = await ask(`${brief}\n\nA previous attempt had these problems:\n${first.map((m) => `- ${m}`).join("\n")}\n\nThe attempt:\n${JSON.stringify(out)}\n\nWrite it again without them.`);
+    if (problems(retry).length < first.length) out = retry;
   }
+  // anything still broken is shown as text instead
+  out.scenes = out.scenes.slice(0, 3).map((x) => (sceneProblems(x, origCount).length ? asText(x) : x));
   return out;
 }
 
@@ -256,7 +322,8 @@ async function make(req: Record<string, any>, log: (m: string) => void) {
     conversation = msgs.reverse().map((t) => `${t.author === "me" ? "Viewer" : t.author}: ${t.body}`).join("\n");
   }
 
-  const a = await writeAnswer(req, r, conversation || "(nothing else yet)");
+  const orig = req.source_video_id ? await originalScenes(req.source_video_id) : [];
+  const a = await writeAnswer(req, r, conversation || "(nothing else yet)", orig.length);
   const [concept] = await sql`SELECT title FROM concepts WHERE id = ${req.concept_id}`;
   const [v] = await sql`INSERT INTO videos (concept_id, persona_id, type, title, script, status)
     VALUES (${req.concept_id}, ${req.reviewer_id}, 'answer', ${a.title}, ${sql.json({ ...a, reviewer: req.reviewer_id, request: req.id })}, 'draft')
@@ -265,24 +332,22 @@ async function make(req: Record<string, any>, log: (m: string) => void) {
   const dir = join(MEDIA, "videos", String(v.id));
   mkdirSync(dir, { recursive: true });
 
-  const jobs = [
-    { text: a.body, out: join(dir, "scene-0.mp3"), tts: r.tts },
-    { text: a.ask, out: join(dir, "scene-1.mp3"), tts: r.tts },
-  ];
+  // one clip per scene, then the closing question
+  const jobs = [...a.scenes.map((x) => x.narration), a.ask].map((text, k) => ({ text, out: join(dir, `scene-${k}.mp3`), tts: r.tts }));
   const voiced = await localVoice(jobs, log, PRIORITY.request);
   const audio = jobs.map((j) => voiced.get(j.out));
   if (audio.some((x) => !x || x.error)) throw new Error(`voice failed: ${audio.map((x) => x?.error).filter(Boolean).join("; ")}`);
 
-  const blank = { code: null, array: null, diagram: null, compare: null, fact: null };
-  const orig = req.source_video_id ? await originalScenes(req.source_video_id) : [];
+  const scene = (x: Part) => {
+    if (x.kind === "source") return reviewScene({ body: x.narration, ask: "", question: "", heading: x.heading, lines: [], visual: x.source_index }, BLANK, orig);
+    const viz = (VISUAL as readonly string[]).includes(x.kind) ? { [x.kind]: x[x.kind as (typeof VISUAL)[number]] } : {};
+    return { ...BLANK, kind: x.kind, narration: x.narration, heading: x.heading, lines: x.kind === "text" ? x.lines : [], ...viz };
+  };
   const props = {
     script: {
       title: a.title,
       takeaway: a.question,
-      scenes: [
-        reviewScene(a, blank, orig),
-        { kind: "outro", narration: a.ask, heading: "Got it now?", lines: [], ...blank },
-      ],
+      scenes: [...a.scenes.map(scene), { kind: "outro", narration: a.ask, heading: "Got it now?", lines: [], ...BLANK }],
     },
     audio: audio.map((x, k) => ({ src: `${mediaBase()}/videos/${v.id}/scene-${k}.mp3`, duration: x!.duration, words: x!.words.filter((w) => /[a-z0-9]/i.test(w.text)) })),
     music: (() => {

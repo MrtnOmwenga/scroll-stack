@@ -26,6 +26,7 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 - [ ] Phone fallback to Claude when the PC is down (needs an API key; low priority).
 
 ## Done
+- [x] Questions ahead of the curriculum are saved for the topic's video (`#later`, `#now`); answer videos get diagrams, code and comparisons with an automatic check; tree layout for diagrams; each question counts toward its own concept.
 - [x] Videos on request: `#video` in a comment or message, `@name` to pick who answers; tag suggestions above the keyboard. GPU work by priority, voice model kept loaded between requests.
 - [x] Watch history page (clock icon on Home).
 - [x] Player reports errors and stalls to the PC and falls back to streaming; cut-off downloads are discarded.

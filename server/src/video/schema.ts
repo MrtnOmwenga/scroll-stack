@@ -67,3 +67,92 @@ export const ScriptSchema = z.object({
 
 export type Script = z.infer<typeof ScriptSchema>;
 export type VideoType = "intro" | "deep" | "pattern" | "tip" | "revisit" | "compare" | "followup";
+
+type Scene = z.infer<typeof SceneSchema>;
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
+
+/**
+ * Problems that would render badly: text that overflows, steps pointing at things that don't exist, a "tree"
+ * that isn't one. Empty when the scene is fine. The model is asked to fix these once; then it falls back to text.
+ */
+export function checkScene(s: Scene): string[] {
+  const e: string[] = [];
+  const spoken = norm(s.narration);
+  const cues = (steps: { cue: string }[], what: string) =>
+    steps.forEach((st, i) => { if (st.cue && !spoken.includes(norm(st.cue))) e.push(`${what} step ${i + 1}: cue "${st.cue}" isn't in the narration word for word`); });
+  if (s.heading.length > 40) e.push(`heading is ${s.heading.length} characters, keep it under 40`);
+  switch (s.kind) {
+    case "text":
+      if (!s.lines.length || s.lines.length > 4) e.push("text needs 1-4 lines");
+      s.lines.forEach((l) => { if (l.split(/\s+/).length > 9) e.push(`line "${l}" is too long (7 words max)`); });
+      break;
+    case "code": {
+      const c = s.code;
+      if (!c) { e.push("kind is code but code is null"); break; }
+      const lines = c.source.replace(/\n+$/, "").split("\n");
+      if (lines.length > 14) e.push(`code has ${lines.length} lines, 14 max`);
+      lines.forEach((l, i) => { if (l.length > 50) e.push(`code line ${i + 1} is ${l.length} characters, 50 max`); });
+      if (!c.steps.length || c.steps.length > 4) e.push("code needs 1-4 steps");
+      c.steps.forEach((st, i) => st.lines.forEach((n) => { if (n < 1 || n > lines.length) e.push(`code step ${i + 1} points at line ${n}, which doesn't exist`); }));
+      cues(c.steps, "code");
+      break;
+    }
+    case "array": {
+      const a = s.array;
+      if (!a) { e.push("kind is array but array is null"); break; }
+      if (a.values.length < 2 || a.values.length > 8) e.push(`array has ${a.values.length} values, 2-8`);
+      a.values.forEach((v) => { if (v.length > 6) e.push(`array value "${v}" is too long (6 characters max)`); });
+      if (!a.steps.length || a.steps.length > 5) e.push("array needs 1-5 steps");
+      a.steps.forEach((st, i) => {
+        for (const p of st.pointers) if (p.index < 0 || p.index >= a.values.length) e.push(`array step ${i + 1}: pointer ${p.name} at index ${p.index} is outside the array`);
+        for (const h of st.highlight) if (h < 0 || h >= a.values.length) e.push(`array step ${i + 1}: highlight ${h} is outside the array`);
+      });
+      cues(a.steps, "array");
+      break;
+    }
+    case "diagram": {
+      const d = s.diagram;
+      if (!d) { e.push("kind is diagram but diagram is null"); break; }
+      const ids = new Set(d.nodes.map((n) => n.id));
+      const max = d.layout === "tree" ? 10 : 6;
+      if (d.nodes.length < 2 || d.nodes.length > max) e.push(`${d.layout} diagram has ${d.nodes.length} nodes, 2-${max}`);
+      if (ids.size !== d.nodes.length) e.push("node ids must be unique");
+      d.nodes.forEach((n) => { if (n.label.length > 18) e.push(`node label "${n.label}" is too long (18 characters max)`); });
+      for (const x of d.edges) if (!ids.has(x.from) || !ids.has(x.to)) e.push(`edge ${x.from} -> ${x.to} refers to a node that doesn't exist`);
+      d.steps.forEach((st, i) => st.highlight.forEach((h) => { if (!ids.has(h)) e.push(`diagram step ${i + 1} highlights "${h}", which isn't a node`); }));
+      if (!d.steps.length || d.steps.length > 4) e.push("diagram needs 1-4 steps");
+      if (d.layout === "tree") {
+        const parents = new Map<string, number>();
+        for (const x of d.edges) parents.set(x.to, (parents.get(x.to) ?? 0) + 1);
+        const roots = d.nodes.filter((n) => !parents.has(n.id));
+        if ([...parents.values()].some((k) => k > 1)) e.push("in a tree every node has at most one parent");
+        if (roots.length !== 1) e.push(`a tree needs exactly one root (a node nobody points to); this has ${roots.length}`);
+        else {
+          // everything reachable from the root, with no cycles
+          const kids = new Map<string, string[]>();
+          for (const x of d.edges) kids.set(x.from, [...(kids.get(x.from) ?? []), x.to]);
+          const seen = new Set<string>();
+          const walk = (id: string) => { if (seen.has(id)) return; seen.add(id); (kids.get(id) ?? []).forEach(walk); };
+          walk(roots[0].id);
+          if (seen.size !== d.nodes.length) e.push("every node must hang off the root");
+        }
+      }
+      cues(d.steps, "diagram");
+      break;
+    }
+    case "compare": {
+      const c = s.compare;
+      if (!c) { e.push("kind is compare but compare is null"); break; }
+      for (const side of [c.left, c.right]) {
+        if (side.points.length < 1 || side.points.length > 3) e.push(`"${side.title}" needs 1-3 points`);
+        side.points.forEach((p) => { if (p.split(/\s+/).length > 6) e.push(`point "${p}" is too long (5 words max)`); });
+      }
+      break;
+    }
+    case "fact":
+      if (!s.fact) e.push("kind is fact but fact is null");
+      else if (s.fact.value.length > 12) e.push(`fact value "${s.fact.value}" is too long (a number or 1-2 words)`);
+      break;
+  }
+  return e;
+}

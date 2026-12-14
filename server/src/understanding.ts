@@ -33,15 +33,18 @@ on quizzes before. Gaps must be specific enough that a reviewer can address each
 async function pending() {
   return sql<{ concept_id: string }[]>`
     SELECT concept_id FROM (
-      SELECT v.concept_id, max(c.created_at) AS last FROM comments c JOIN videos v ON v.id = c.video_id
-      LEFT JOIN concept_understanding u ON u.concept_id = v.concept_id
-      WHERE c.author = 'me' AND c.id > coalesce(u.last_comment_id, 0) GROUP BY v.concept_id
+      SELECT coalesce(c.concept_id, v.concept_id) AS concept_id, max(c.created_at) AS last FROM comments c JOIN videos v ON v.id = c.video_id
+      LEFT JOIN concept_understanding u ON u.concept_id = coalesce(c.concept_id, v.concept_id)
+      WHERE c.author = 'me' AND c.id > coalesce(u.last_comment_id, 0) GROUP BY 1
       UNION ALL
       -- direct messages to a creator, tagged with a concept when the creator replied
       SELECT m.concept_id, max(m.created_at) AS last FROM messages m
       LEFT JOIN concept_understanding u ON u.concept_id = m.concept_id
       WHERE m.author = 'me' AND m.concept_id IS NOT NULL AND m.id > coalesce(u.last_message_id, 0) GROUP BY m.concept_id
-    ) x GROUP BY concept_id HAVING max(last) < now() - interval '20 minutes'`;
+    ) x
+    -- a question about a concept I haven't reached waits for that concept's video (parked.ts)
+    WHERE EXISTS (SELECT 1 FROM videos v WHERE v.concept_id = x.concept_id AND v.status = 'ready' AND v.type NOT IN ('review', 'bite', 'answer'))
+    GROUP BY concept_id HAVING max(last) < now() - interval '20 minutes'`;
 }
 
 export async function assess(conceptId: string): Promise<Assessment | null> {
@@ -49,7 +52,7 @@ export async function assess(conceptId: string): Promise<Assessment | null> {
   const thread = await sql`
     SELECT v.id AS video_id, v.title, cm.id, cm.parent_id, cm.author, cm.body, p.name
     FROM comments cm JOIN videos v ON v.id = cm.video_id LEFT JOIN personas p ON p.id = cm.author
-    WHERE v.concept_id = ${conceptId} ORDER BY v.id, cm.id`;
+    WHERE coalesce(cm.concept_id, v.concept_id) = ${conceptId} ORDER BY v.id, cm.id`;
   const mine = thread.filter((t) => t.author === "me");
   // direct-message exchanges about this concept: my tagged messages plus the creator's reply right after each
   const dms = await sql`
@@ -124,7 +127,7 @@ export async function understandingBrief(conceptId: string): Promise<{ text: str
   const [u] = await sql`SELECT level, summary, gaps FROM concept_understanding WHERE concept_id = ${conceptId}`;
   const mine = await sql`
     SELECT body FROM (
-      SELECT cm.body, cm.created_at FROM comments cm JOIN videos v ON v.id = cm.video_id WHERE v.concept_id = ${conceptId} AND cm.author = 'me'
+      SELECT cm.body, cm.created_at FROM comments cm JOIN videos v ON v.id = cm.video_id WHERE coalesce(cm.concept_id, v.concept_id) = ${conceptId} AND cm.author = 'me'
       UNION ALL
       SELECT m.body, m.created_at FROM messages m WHERE m.concept_id = ${conceptId} AND m.author = 'me'
     ) x ORDER BY created_at DESC LIMIT 6`;

@@ -3,7 +3,8 @@
 // - A concept is "satisfied" when it's known/likely known, or I liked a video on it.
 // - A concept is "seen" when it's satisfied or shaky, or I watched a video on it.
 // - Frontier = not satisfied, no live video yet, and every prerequisite is seen.
-// - Pick round-robin across tracks (track order), shallowest first; optional tracks only when nothing else is left.
+// - Concepts pulled forward with "#now" (parked.ts) come first, each after whichever of its prerequisites I haven't seen.
+// - Then pick round-robin across tracks (track order), shallowest first; optional tracks only when nothing else is left.
 // - Video type: patterns -> pattern, tips -> tip, compares -> compare, shaky -> deep, otherwise intro.
 import { sql } from "../db/index.ts";
 import type { VideoType } from "./schema.ts";
@@ -39,6 +40,27 @@ export async function planNext(n: number): Promise<Plan[]> {
     c.track_id === "patterns" ? "pattern" : c.kind === "tip" ? "tip" : c.kind === "compare" ? "compare" : c.level === "shaky" ? "deep" : "intro";
 
   const out: Plan[] = [];
+  // pulled concepts first, each preceded by its unseen prerequisites (deepest chain first, so the order teaches)
+  for (const { concept_id } of await sql<{ concept_id: string }[]>`SELECT concept_id FROM concept_pulls ORDER BY created_at`) {
+    if (!byId.has(concept_id) || hasVideo.has(concept_id) || satisfied(concept_id)) {
+      await sql`DELETE FROM concept_pulls WHERE concept_id = ${concept_id}`;
+      continue;
+    }
+    const chain: string[] = [];
+    const visit = (id: string) => {
+      if (chain.includes(id)) return;
+      for (const p of prereqs.get(id) ?? []) if (!seen(p) && !hasVideo.has(p)) visit(p);
+      chain.push(id);
+    };
+    visit(concept_id);
+    for (const id of chain) {
+      if (out.length >= n) break;
+      if (planned.has(id)) continue;
+      const c = byId.get(id)!;
+      planned.add(id);
+      out.push({ conceptId: id, title: c.title, track: c.track_id, type: typeOf(c) });
+    }
+  }
   const trackOrder = [...new Set([...concepts].sort((a, b) => a.position - b.position).map((c) => c.track_id))];
   let guard = 0;
   while (out.length < n && guard++ < 50) {

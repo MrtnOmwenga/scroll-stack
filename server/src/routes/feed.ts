@@ -3,7 +3,8 @@ import { sql } from "../db/index.ts";
 import { review } from "../srs.ts";
 import { replyTo } from "../replies.ts";
 import { requestFromComment, tagsIn } from "../video/requests.ts";
-import { kick } from "../worker.ts";
+import { kick, refill } from "../worker.ts";
+import { park, parkNote, route } from "../parked.ts";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { MEDIA } from "../paths.ts";
@@ -168,7 +169,14 @@ export async function feedRoutes(app: FastifyInstance) {
         // "#video" asks for the answer as a video; "@name" picks who answers
         (async () => {
           if (await requestFromComment(c.id, (m) => app.log.info(m))) return;
-          await replyTo(c.id, (await tagsIn(body)).mention);
+          // tag the question's concept; one I haven't reached yet gets a short answer and is saved for its video
+          const t = await tagsIn(body);
+          const [v] = await sql`SELECT v.concept_id, v.title FROM videos v WHERE v.id = ${Number(req.params.id)}`;
+          const r = await route(t.clean || body, v.concept_id, t, `Asked under the video "${v.title}".`);
+          await sql`UPDATE comments SET concept_id = ${r.conceptId} WHERE id = ${c.id}`;
+          await park(r, t.clean || body, { commentId: c.id });
+          await replyTo(c.id, t.mention, parkNote(r));
+          if (r.pulled) refill("pulled by #now").catch((e) => app.log.error(e, "refill failed"));
         })().catch((e) => app.log.error(e, "reply failed"));
       }
       return c;
