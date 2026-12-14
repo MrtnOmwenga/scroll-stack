@@ -124,7 +124,10 @@ export async function updateRoutes(app: FastifyInstance) {
     // asset URLs use the address the phone reached us on (the Tailscale IP)
     const base = `${req.protocol}://${req.headers.host}`;
     const m = stamp ? manifestFor(runtime, stamp, base) : null;
-    const none = !m || header(req, "expo-current-update-id") === m.id;
+    const current = header(req, "expo-current-update-id");
+    const none = !m || current === m.id;
+    // which update the phone runs, and whether it last failed to start one
+    req.log.info({ current, latest: m?.id, offered: !none, fatal: header(req, "expo-fatal-error")?.slice(0, 500) }, "update check");
     const { boundary, text } = none ? multipart("directive", { type: "noUpdateAvailable" }) : multipart("manifest", m);
     return reply
       .header("expo-protocol-version", "1")
