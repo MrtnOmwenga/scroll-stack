@@ -6,15 +6,36 @@ You scroll through short animated videos made by a cast of AI creators. Like wha
 
 It runs on your own PC and your own phone. There are no accounts and no hosted version: you bring your own API keys, and your progress stays in a database on your machine.
 
-## What it does
+## Features
 
-- **Makes its own videos.** Claude writes the script, ElevenLabs or a local model narrates it, and Remotion renders it with code, diagrams and word-synced captions.
-- **Follows a map.** 345 concepts in 12 tracks, from binary numbers to system design, linked by prerequisites. A placement quiz finds your starting point.
-- **Brings things back.** Spaced repetition schedules each concept. A review is a new video from a different angle, not a rerun.
-- **Listens to your comments.** Creators reply in character. What you ask shows what you misunderstood, and the next review addresses it. You can also message a creator directly.
-- **Makes you recall, not just watch.** Quiz cards and short "your turn" practice videos are mixed into the feed, and there's a longer test and chat each week.
-- **Works offline.** The next videos are downloaded ahead of time, and your likes and comments sync later.
-- **Stays inside a budget.** Monthly spending caps for each provider, checked before every call.
+**Feed**
+- Vertical video feed with double-tap to like, hold for 2x speed, scrubbing and bookmarks
+- Works offline: upcoming videos download ahead, and likes and comments sync later
+- A video counts as watched only after about 90% has really played; unfinished ones come back
+- Creator profiles, and an inbox with push notifications
+
+**Video generation**
+- Claude writes the script, ElevenLabs or a local model narrates it, and Remotion renders it with code, diagrams and word-synced captions
+- A background worker tops up the feed overnight, at the pace you actually watch
+- 15 AI creators and reviewers with their own voices and styles, plus two hosts for short practice videos
+- Background music matched to each video's mood and lowered under the voice
+
+**Learning**
+- 345 concepts in 12 tracks, from binary numbers to system design, linked by prerequisites
+- An adaptive placement quiz that finds your starting point
+- Spaced repetition, where each review is a new video from a different angle
+- Follow-up videos that go deeper on concepts you engage with
+- Quiz cards and "your turn" practice in the feed, and a weekly test with a tutor chat
+- An interactive map of every concept, coloured by how well you know it
+
+**Conversations**
+- Creators reply to your comments in character, and you can message them directly
+- What you ask shows what you misunderstood, and the next review addresses it
+
+**Running it**
+- Monthly spending caps for each provider, checked before every call
+- Over-the-air app updates served from your own PC, and signed APK releases
+- Private by design: reachable only over Tailscale, with your progress in your own database
 
 ## The cast
 
@@ -74,20 +95,6 @@ Background reading: the [learning research behind the design](docs/IDEAS.md), th
 npm ci && (cd app && npm ci)
 npm run check       # type-checks and lints everything; also runs on every push
 ```
-
-## How this was built
-
-I had the idea because I learn easily from tech videos in my feed, and kept putting off a proper course. I built the first version over a long weekend with [Claude Code](https://claude.com/claude-code), which wrote most of the code and documentation. The commits say so.
-
-My part was deciding what to build, using it, and saying what wasn't good enough. Some of the decisions that shaped it:
-
-- **No quiz pauses mid-video.** I didn't want videos to stop and wait for an answer. Creators pin a "what would happen if" question in the comments instead, and answer it later.
-- **Separate creators for reviews.** Making reviews with local voices keeps them affordable, but a creator would have sounded different from one video to the next. New characters solved that.
-- **Voices chosen by ear.** I compared several local models before picking two, and settled on a cheaper ElevenLabs model after hearing no difference.
-- **Follow-ups never repeat.** A follow-up has to teach something new. Explaining the same thing another way is a review's job.
-- **Comments shape the reviews.** What I ask shows what I haven't understood, so it decides what the next review covers and when it arrives.
-
-I'm now using the app to learn, and applying what I learn back to it.
 
 ## Licence
 
