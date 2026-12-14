@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, KeyboardAvoidingView, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Animated, Dimensions, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Avatar } from "../components/Avatar";
 import { T } from "../components/T";
 import { C, F } from "../theme";
@@ -45,8 +45,22 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
   // keyed on the id: the video object is replaced whenever its counts change, and that mustn't reset the sheet
   const videoId = video?.id;
   useEffect(() => {
-    if (videoId != null) { drag.setValue(0); scrollY.current = 0; }
+    if (videoId == null) return;
+    scrollY.current = 0;
+    // slide up from below the screen
+    drag.setValue(Dimensions.get("window").height);
+    Animated.spring(drag, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 16 }).start();
   }, [videoId, drag]);
+
+  // The sheet is drawn in the app's own window, edge to edge, so Android doesn't resize anything for the keyboard:
+  // lift the input by the keyboard's height ourselves. (A <Modal> opens a separate window whose keyboard the app
+  // never hears about, which left the input hidden behind it.)
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (e) => setKeyboard(e.endCoordinates.height));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboard(0));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
 
   const load = useCallback(async () => {
     if (!video) return;
@@ -184,11 +198,12 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
     );
   };
 
+  if (!video) return null;
   return (
-    <Modal visible={!!video} animationType="slide" transparent onRequestClose={onClose}>
+    <View style={StyleSheet.absoluteFill}>
       <Pressable style={styles.backdrop} onPress={onClose} />
       <Animated.View style={[styles.sheet, { transform: [{ translateY: drag }] }]} {...pull.panHandlers}>
-        <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : "height"} style={{ flex: 1 }}>
+        <View style={{ flex: 1 }}>
           <View style={styles.grab} />
           <View style={styles.header}>
             <T style={styles.headerText}>{all.length} comments</T>
@@ -210,7 +225,7 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
               <Pressable onPress={() => setReplyTo(null)} hitSlop={10}><Ionicons name="close" size={16} color={C.muted} /></Pressable>
             </View>
           ) : null}
-          <View style={[styles.inputRow, { paddingBottom: insets.bottom + 8 }]}>
+          <View style={[styles.inputRow, { paddingBottom: insets.bottom + 8 + keyboard }]}>
             <YouAvatar size={36} />
             <View style={styles.inputPill}>
               <TextInput
@@ -231,9 +246,9 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
               )}
             </View>
           </View>
-        </KeyboardAvoidingView>
+        </View>
       </Animated.View>
-    </Modal>
+    </View>
   );
 }
 
