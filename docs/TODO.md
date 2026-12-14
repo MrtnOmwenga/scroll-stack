@@ -26,6 +26,9 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 - [ ] Phone fallback to Claude when the PC is down (needs an API key; low priority).
 
 ## Done
+- [x] Videos on request: `#video` in a comment or message, `@name` to pick who answers; tag suggestions above the keyboard. GPU work by priority, voice model kept loaded between requests.
+- [x] Watch history page (clock icon on Home).
+- [x] Player reports errors and stalls to the PC and falls back to streaming; cut-off downloads are discarded.
 - [x] Repo prepared for going public: server address and Firebase config moved to ignored local files, setup and architecture docs, checks on every push, APKs archived as releases in a private companion repo.
 - [x] Android developer verification: package registered and phone authorised on a hobbyist account (2026-12-14). New phones go under Devices in the Android Developer Console.
 - [x] Distribution: over-the-air updates from the PC (expo-updates; `scripts/publish-update.sh`), signed APKs for native changes (`scripts/release-apk.sh`, listed on /apk for Obtainium). Release key in ~/.config/scroll-stack, passwords in ~/.gradle/gradle.properties; both need a backup.

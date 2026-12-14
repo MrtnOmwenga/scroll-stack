@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Dimensions, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Avatar } from "../components/Avatar";
+import { TagSuggestions, TagText, VideoReply } from "../components/Tags";
 import { T } from "../components/T";
 import { C, F } from "../theme";
 import { Ionicons } from "@expo/vector-icons";
@@ -9,9 +10,9 @@ import { api } from "../lib/api";
 import { ago } from "../lib/format";
 import type { Comment, VideoItem } from "../lib/types";
 
-type Props = { video: VideoItem | null; highlight?: number | null; onClose: () => void; onCount: (n: number) => void };
+type Props = { video: VideoItem | null; highlight?: number | null; onClose: () => void; onCount: (n: number) => void; onPlayVideo: (id: number) => void };
 
-export function Comments({ video, highlight, onClose, onCount }: Props) {
+export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Props) {
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<Comment[]>([]);
   const [outbox, setOutbox] = useState<Comment[]>([]);
@@ -161,8 +162,9 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
           </View>
           <T style={styles.body}>
             {replyingTo ? <T style={styles.mention}>@{replyingTo.persona?.name ?? "you"} </T> : null}
-            {c.body}
+            <TagText text={c.body} />
           </T>
+          {c.answer_video ? <VideoReply video={c.answer_video} onPlay={onPlayVideo} /> : null}
           <View style={styles.meta}>
             <T style={styles.date}>{c.pending ? "sending…" : ago(c.created_at)}</T>
             {!c.pending ? (
@@ -225,6 +227,7 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
               <Pressable onPress={() => setReplyTo(null)} hitSlop={10}><Ionicons name="close" size={16} color={C.muted} /></Pressable>
             </View>
           ) : null}
+          <TagSuggestions text={text} onChange={setText} />
           <View style={[styles.inputRow, { paddingBottom: insets.bottom + 8 + keyboard }]}>
             <YouAvatar size={36} />
             <View style={styles.inputPill}>
@@ -233,7 +236,7 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
                 style={styles.input}
                 value={text}
                 onChangeText={setText}
-                placeholder={replyTo ? `Reply to ${replyTo.persona?.name ?? "yourself"}…` : "Add comment…"}
+                placeholder={replyTo ? `Reply to ${replyTo.persona?.name ?? "yourself"}…` : "Add comment… #video for a video answer"}
                 placeholderTextColor={C.faint}
                 multiline
               />

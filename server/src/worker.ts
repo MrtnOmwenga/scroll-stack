@@ -20,6 +20,7 @@ import { produce } from "./video/produce.ts";
 import { makeBites } from "./video/bites.ts";
 import { assessPending } from "./understanding.ts";
 import { makeReviews } from "./video/review.ts";
+import { processRequests, resumeRequests } from "./video/requests.ts";
 import { writeScripts } from "./video/write.ts";
 import type { Script, VideoType } from "./video/schema.ts";
 import { voiceQuota } from "./video/voice.ts";
@@ -36,9 +37,9 @@ export async function stockStatus() {
   const [{ rate }] = await sql`
     SELECT coalesce(count(*) FILTER (WHERE w.completed) / 7.0, 0)::float AS rate
     FROM watch_events w JOIN videos v ON v.id = w.video_id
-    WHERE w.at > now() - interval '7 days' AND v.type NOT IN ('review', 'bite')`;
+    WHERE w.at > now() - interval '7 days' AND v.type NOT IN ('review', 'bite', 'answer')`;
   const [{ unwatched }] = await sql`
-    SELECT count(*)::int AS unwatched FROM videos v WHERE v.status = 'ready' AND v.type NOT IN ('review', 'bite')
+    SELECT count(*)::int AS unwatched FROM videos v WHERE v.status = 'ready' AND v.type NOT IN ('review', 'bite', 'answer')
       AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)`;
   // pace voice credits over the month: never plan for more per day than the quota can sustain (with some slack)
   const q = await voiceQuota().catch(() => null);
@@ -203,6 +204,7 @@ export function startWorker(logger: (msg: string) => void) {
         // can take hours (batch scripts, renders): runs alongside the ticks, which skip video work meanwhile
         refill("nightly").catch((e) => log(`[worker] nightly refill failed: ${e}`));
       }
+      await processRequests(log); // anything asked for that slipped through (normally made straight away)
       await assessPending(log); // comments -> understanding -> review timing, before reviews are made
       await reviews(now.getHours() === 3 ? "nightly" : "tick");
       await reminders(now);
@@ -214,6 +216,7 @@ export function startWorker(logger: (msg: string) => void) {
       ticking = false;
     }
   };
+  resumeRequests(log).catch((e) => log(`[requests] resume failed: ${e}`));
   setInterval(tick, 10 * 60 * 1000); // every 10 minutes
   setTimeout(tick, 30 * 1000);
 }

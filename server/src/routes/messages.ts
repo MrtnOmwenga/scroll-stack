@@ -8,6 +8,7 @@ import { sql } from "../db/index.ts";
 import { json } from "../llm.ts";
 import { notify } from "../push.ts";
 import { threadKey, viewing } from "../presence.ts";
+import { conceptList, requestFromMessage } from "../video/requests.ts";
 
 const SYSTEM = `You play an AI "creator" persona in a personal app that teaches computer science through short videos.
 The viewer: ${LEARNER}
@@ -28,13 +29,8 @@ Also tag the concept the question is mainly about, by id, from the concept list;
 
 const Reply = z.object({ reply: z.string(), concept_id: z.string().nullable() });
 
-let conceptList: string | null = null;
-async function concepts() {
-  if (conceptList) return conceptList;
-  const rows = await sql`SELECT c.id, c.title, t.name AS track FROM concepts c JOIN tracks t ON t.id = c.track_id ORDER BY t.position, c.depth`;
-  conceptList = rows.map((r) => `${r.id}: ${r.title} (${r.track.split(":")[0]})`).join("\n");
-  return conceptList;
-}
+let conceptCache: string | null = null;
+const concepts = async () => (conceptCache ??= await conceptList());
 
 async function replyTo(personaId: string, messageId: number) {
   const [p] = await sql`SELECT id, name, handle, style, data FROM personas WHERE id = ${personaId}`;
@@ -75,7 +71,10 @@ export async function messageRoutes(app: FastifyInstance) {
 
   app.get<{ Params: { persona: string } }>("/api/messages/:persona", async (req) => {
     const rows = await sql`
-      SELECT m.id, m.author, m.body, m.created_at, c.title AS concept FROM messages m LEFT JOIN concepts c ON c.id = m.concept_id
+      SELECT m.id, m.author, m.body, m.created_at, c.title AS concept,
+        CASE WHEN av.id IS NULL THEN NULL ELSE json_build_object('id', av.id, 'title', av.title, 'duration_s', av.duration_s,
+          'thumb', '/media/videos/' || av.id || '/thumb.jpg') END AS answer_video
+      FROM messages m LEFT JOIN concepts c ON c.id = m.concept_id LEFT JOIN videos av ON av.id = m.answer_video_id AND av.status = 'ready'
       WHERE m.persona_id = ${req.params.persona} ORDER BY m.id`;
     viewing(threadKey.chat(req.params.persona));
     await sql`UPDATE messages SET read_at = now() WHERE persona_id = ${req.params.persona} AND author <> 'me' AND read_at IS NULL`;
@@ -92,7 +91,14 @@ export async function messageRoutes(app: FastifyInstance) {
       INSERT INTO messages (persona_id, author, body, client_id) VALUES (${req.params.persona}, 'me', ${body}, ${req.body.clientId ?? null})
       ON CONFLICT (client_id) DO UPDATE SET body = EXCLUDED.body
       RETURNING id, author, body, created_at, (xmax = 0) AS inserted`;
-    if (m.inserted) replyTo(req.params.persona, m.id).catch((e) => app.log.error(e, "dm reply failed"));
+    if (m.inserted) {
+      const persona = req.params.persona;
+      (async () => {
+        // "#video" asks for the answer as a video, made by a reviewer and sent in this chat
+        if (await requestFromMessage(persona, m.id, (x) => app.log.info(x))) return;
+        await replyTo(persona, m.id);
+      })().catch((e) => app.log.error(e, "dm reply failed"));
+    }
     return m;
   });
 }

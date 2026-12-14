@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Avatar } from "../components/Avatar";
+import { TagSuggestions, TagText, VideoReply } from "../components/Tags";
 import { Loader } from "../components/Loader";
 import { T } from "../components/T";
 import { api } from "../lib/api";
@@ -12,7 +13,7 @@ export type ChatPeer = { id: string; name: string; handle: string; color: string
 type Pending = Message & { clientId: string };
 
 /** Direct messages with one creator. Questions asked here count toward that topic's reviews. */
-export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile }: { peer: ChatPeer; top: number; bottom: number; onBack: () => void; onOpenProfile: () => void }) {
+export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVideo }: { peer: ChatPeer; top: number; bottom: number; onBack: () => void; onOpenProfile: () => void; onPlayVideo: (id: number) => void }) {
   const [items, setItems] = useState<Message[]>([]);
   const [outbox, setOutbox] = useState<Pending[]>([]);
   const [text, setText] = useState("");
@@ -87,7 +88,7 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile }: { peer:
               <Avatar name={peer.name} color={peer.color} url={peer.avatar_url} size={72} />
               <T v="title" style={{ marginTop: 10 }}>{peer.name}</T>
               <T v="small" style={{ textAlign: "center", marginTop: 4 }}>
-                Ask about anything: something from work, a podcast, docs, or one of the videos. Your questions shape your reviews.
+                Ask about anything: something from work, a podcast, docs, or one of the videos. Add #video to get the answer as a short video.
               </T>
             </View>
           }
@@ -96,7 +97,10 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile }: { peer:
             return (
               <View style={[styles.msgRow, mine && { justifyContent: "flex-end" }]}>
                 <View style={[styles.bubble, mine ? styles.mine : styles.theirs, m.pending && { opacity: 0.6 }]}>
-                  <T v="body" color={mine ? C.onAccent : C.text}>{m.body}</T>
+                  <T v="body" color={mine ? C.onAccent : C.text}>
+                    <TagText text={m.body} color={mine ? C.onAccent : C.text} tagColor={mine ? C.ink : C.accent} />
+                  </T>
+                  {m.answer_video ? <VideoReply video={m.answer_video} onPlay={onPlayVideo} /> : null}
                   {mine && m.concept ? <T style={styles.tag}>about {m.concept}</T> : null}
                 </View>
               </View>
@@ -104,6 +108,7 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile }: { peer:
           }}
         />
       )}
+      <TagSuggestions text={text} onChange={setText} />
       <View style={[styles.inputRow, { paddingBottom: bottom + 8 }]}>
         <TextInput
           style={styles.input}

@@ -20,6 +20,15 @@ Each source file starts with a comment explaining its rules in detail. This page
 | Follow-up | New material on a concept you showed interest in | Opus, from angles planned by Haiku | ElevenLabs |
 | Review | A concept that's due, explained another way | Haiku | Local |
 | Bite | Short practice with a "your turn" countdown | Haiku; facts checked by a second pass | Local |
+| Answer | Your question, asked with `#video`, answered as a video | Haiku, by the reviewer whose style fits | Local |
+
+## Videos on request
+
+Writing `#video` in a comment or a direct message asks for the answer as a video (`video/requests.ts`). Haiku picks the reviewer whose style fits the question, unless you name one with `@name`, and that reviewer replies at once that a video is coming. The script answers exactly what you asked, starts from what the conversation shows you're stuck on, and reuses a picture from the video you asked under when one fits. When it's ready, the "coming" reply becomes the video, it goes to the front of the feed, and you get a notification. Five requests a day at most.
+
+## Sharing the GPU
+
+Local narration and rendering go through priority queues (`gpu.ts`). A request's narration and render go ahead of reviews and bites, and background narration is handed over one clip at a time, so a request never waits behind a whole batch. The voice process (`tts/local_voice.py --serve`) stays loaded for ten minutes after its last clip, then exits and frees the GPU. Only one voice model is on the 8 GB card at a time.
 
 ## Keeping the feed stocked
 

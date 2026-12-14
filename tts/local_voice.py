@@ -6,7 +6,8 @@ Run in .venv-chatter, with HSA_OVERRIDE_GFX_VERSION=10.3.0. Input on stdin:
   {"jobs": [{"text": "...", "out": "/abs/path.mp3", "tts": {"provider": "orpheus", "voice": "leah", "speed": 1.2}}]}
   tts can also be {"provider": "chatterbox", "ref": "tts/voices/bram.flac", "speed": 1.2} (ref relative to the repo).
 Prints one JSON line per job: {"out", "duration", "words", "seconds", "retries"} or {"out", "error"}.
-Starts the Orpheus server if a job needs it and nothing is listening, and stops it again at the end."""
+Starts the Orpheus server if a job needs it and nothing is listening, and stops it again at the end.
+With --serve it reads one job per line instead and keeps running until stdin closes (see serve())."""
 import json
 import os
 import subprocess
@@ -101,9 +102,41 @@ def synth(job: dict) -> dict:
     return {"out": job["out"], "duration": round(dur, 2), "words": words, "seconds": round(time.time() - t0, 1), "retries": retries}
 
 
+def serve(out):
+    """--serve: one job per stdin line, one result line each, until stdin closes. The model stays loaded between
+    jobs (the server keeps this process alive while there's work), and only one model is on the GPU at a time."""
+    global _cb
+    orpheus = None  # the Orpheus server, if this process started it
+    for line in sys.stdin:
+        if not line.strip():
+            continue
+        j = json.loads(line)
+        try:
+            if j["tts"]["provider"] == "orpheus":
+                if _cb is not None:  # free Chatterbox before Orpheus loads
+                    import torch
+                    _cb = None
+                    torch.cuda.empty_cache()
+                if orpheus is None:
+                    orpheus = ensure_orpheus()
+            elif orpheus is not None:  # and the other way round
+                orpheus.terminate()
+                orpheus.wait()
+                orpheus = None
+            print(json.dumps(synth(j)), file=out, flush=True)
+        except Exception as e:
+            print(json.dumps({"out": j.get("out"), "error": str(e)}), file=out, flush=True)
+    if orpheus is not None:
+        orpheus.terminate()
+        orpheus.wait()
+
+
 if __name__ == "__main__":
-    jobs = json.load(sys.stdin)["jobs"]
     out, sys.stdout = sys.stdout, sys.stderr  # libraries print progress; keep stdout for results only
+    if "--serve" in sys.argv:
+        serve(out)
+        sys.exit(0)
+    jobs = json.load(sys.stdin)["jobs"]
     # Orpheus jobs first, then free its ~4 GB before Chatterbox loads: both at once overflow the 8 GB card
     # and Orpheus slows ~10x when llama.cpp spills into system memory.
     orph = [j for j in jobs if j["tts"]["provider"] == "orpheus"]

@@ -12,6 +12,7 @@ It runs on your own PC and your own phone. There are no accounts and no hosted v
 - Vertical video feed with double-tap to like, hold for 2x speed, scrubbing and bookmarks
 - Works offline: upcoming videos download ahead, and likes and comments sync later
 - A video counts as watched only after about 90% has really played; unfinished ones come back
+- Watch history, grouped by day, to find a video again
 - Creator profiles, and an inbox with push notifications
 
 **Video generation**
@@ -31,9 +32,11 @@ It runs on your own PC and your own phone. There are no accounts and no hosted v
 **Conversations**
 - Creators reply to your comments in character, and you can message them directly
 - What you ask shows what you misunderstood, and the next review addresses it
+- Add `#video` to a comment or message and the answer comes back as a short video, made on your GPU in about two to three minutes; `@name` picks who answers
 
 **Running it**
 - Monthly spending caps for each provider, checked before every call
+- One GPU shared by priority: videos you ask for go ahead of background work, and the voice model stays loaded between requests
 - Over-the-air app updates served from your own PC, and signed APK releases
 - Private by design: reachable only over Tailscale, with your progress in your own database
 

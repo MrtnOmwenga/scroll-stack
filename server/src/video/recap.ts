@@ -80,7 +80,7 @@ Rules:
 
 const watchedConcepts = async (except: string) =>
   (await sql`SELECT DISTINCT c.title FROM videos v JOIN concepts c ON c.id = v.concept_id
-    WHERE v.concept_id <> ${except} AND v.type NOT IN ('review', 'bite')
+    WHERE v.concept_id <> ${except} AND v.type NOT IN ('review', 'bite', 'answer')
       AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed) LIMIT 60`).map((r) => r.title as string);
 
 export async function writeRecap(videoId: number, reviewerId: string): Promise<Recap> {

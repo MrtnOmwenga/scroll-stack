@@ -3,11 +3,16 @@ import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import { join } from "node:path";
 import { ROOT } from "../paths.ts";
+import { PRIORITY, renderLock } from "../gpu.ts";
 
 let bundled: Promise<string> | null = null;
 const serveUrl = () => (bundled ??= bundle({ entryPoint: join(ROOT, "studio/src/index.ts") }));
 
-export async function render(inputProps: Record<string, unknown>, outFile: string) {
+export function render(inputProps: Record<string, unknown>, outFile: string, prio: number = PRIORITY.background) {
+  return renderLock.run(prio, () => renderNow(inputProps, outFile));
+}
+
+async function renderNow(inputProps: Record<string, unknown>, outFile: string) {
   const url = await serveUrl();
   const composition = await selectComposition({ serveUrl: url, id: "Video", inputProps });
   await renderMedia({

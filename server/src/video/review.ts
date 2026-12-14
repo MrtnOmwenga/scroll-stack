@@ -1,17 +1,19 @@
 // Reviews end to end: concepts coming due -> a reviewer -> script (Haiku) -> local voice (one GPU batch) -> render.
 // A review is a normal row in videos: type 'review', persona = the reviewer, revisit_of = the video it reviews.
-import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sql } from "../db/index.ts";
-import { MEDIA, ROOT, mediaBase } from "../paths.ts";
+import { MEDIA, mediaBase } from "../paths.ts";
 import { type Recap, type Reviewer, reviewers, writeRecap } from "./recap.ts";
 import { render } from "./render.ts";
 import { type Mood, pickMusic } from "./music.ts";
 import { makeThumb } from "./thumb.ts";
+// narration runs through the shared GPU queue (gpu.ts); re-exported for bites.ts
+import { localVoice, type VoiceJob, type Voiced } from "../gpu.ts";
+export { localVoice, type VoiceJob, type Voiced };
 
 // what the closing card says above the question, per format
-const ASK_HEADING: Record<Reviewer["format"], string> = {
+export const ASK_HEADING: Record<Reviewer["format"], string> = {
   refute: "Why does it fail?",
   "new-angle": "Say it back",
   "what-if": "What if…",
@@ -20,7 +22,7 @@ const ASK_HEADING: Record<Reviewer["format"], string> = {
   scenario: "What do you check first?",
   quickfire: "Last one's yours",
 };
-const FORMAT_MOOD: Record<Reviewer["format"], Mood> = {
+export const FORMAT_MOOD: Record<Reviewer["format"], Mood> = {
   refute: "calm", "new-angle": "wonder", "what-if": "playful", "fill-gap": "calm", connect: "wonder", scenario: "calm", quickfire: "playful",
 };
 const VISUAL_KINDS = ["code", "array", "diagram", "compare", "fact"];
@@ -35,7 +37,7 @@ export async function dueForReview(limit: number): Promise<Due[]> {
   const rows = await sql<{ concept_id: string; concept: string; source_id: number | null; past: string[] | null; understanding: string | null }[]>`
     SELECT rs.concept_id, c.title AS concept,
       (SELECT u.level FROM concept_understanding u WHERE u.concept_id = rs.concept_id) AS understanding,
-      (SELECT v.id FROM videos v WHERE v.concept_id = rs.concept_id AND v.type NOT IN ('review', 'bite') AND v.status = 'ready'
+      (SELECT v.id FROM videos v WHERE v.concept_id = rs.concept_id AND v.type NOT IN ('review', 'bite', 'answer') AND v.status = 'ready'
          AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
        ORDER BY v.id DESC LIMIT 1) AS source_id,
       (SELECT array_agg(v.persona_id ORDER BY v.created_at DESC) FROM videos v
@@ -70,54 +72,13 @@ export async function dueForReview(limit: number): Promise<Due[]> {
   return out;
 }
 
-export type VoiceJob = { text: string; out: string; tts: Reviewer["tts"] };
-export type Voiced = { out: string; duration: number; words: { text: string; start: number; end: number }[]; error?: string };
-
-/** Runs tts/local_voice.py once for the whole batch (it starts and stops the Orpheus server itself). */
-export function localVoice(jobs: VoiceJob[], log: (m: string) => void): Promise<Map<string, Voiced>> {
-  return new Promise((resolve, reject) => {
-    const tts = join(ROOT, "tts");
-    const p = spawn(join(tts, ".venv-chatter/bin/python"), ["local_voice.py"], {
-      cwd: tts,
-      env: { ...process.env, HSA_OVERRIDE_GFX_VERSION: "10.3.0" },
-      stdio: ["pipe", "pipe", "pipe"],
-    });
-    const done = new Map<string, Voiced>();
-    let buf = "";
-    let err = "";
-    p.stdout.on("data", (d) => {
-      buf += d;
-      let i;
-      while ((i = buf.indexOf("\n")) >= 0) {
-        const line = buf.slice(0, i);
-        buf = buf.slice(i + 1);
-        if (!line.trim()) continue;
-        // a stray non-JSON line (a library printing to stdout) must not throw here: it would take the server down
-        let r: Voiced;
-        try {
-          r = JSON.parse(line) as Voiced;
-        } catch {
-          log(`[voice] ignoring output: ${line.slice(0, 200)}`);
-          continue;
-        }
-        done.set(r.out, r);
-        if (r.error) log(`[voice] failed for ${r.out}: ${r.error}`);
-      }
-    });
-    p.stderr.on("data", (d) => (err = (err + d).slice(-2000)));
-    p.on("error", reject);
-    p.on("close", (code) => (code === 0 ? resolve(done) : reject(new Error(`local_voice exited ${code}: ${err.slice(-500)}`))));
-    p.stdin.end(JSON.stringify({ jobs }));
-  });
-}
-
-const originalScenes = async (videoId: number) => {
+export const originalScenes = async (videoId: number) => {
   const [v] = await sql`SELECT script FROM videos WHERE id = ${videoId}`;
   return (v?.script?.scenes ?? []) as Record<string, any>[];
 };
 
 /** The review's main scene: the original's chosen visual (steps re-timed evenly), else heading + notes. */
-function reviewScene(s: Recap, blank: Record<string, null>, orig: Record<string, any>[]) {
+export function reviewScene(s: Recap, blank: Record<string, null>, orig: Record<string, any>[]) {
   const o = s.visual != null ? orig[s.visual] : null;
   if (o && VISUAL_KINDS.includes(o.kind) && o[o.kind]) {
     const viz = structuredClone(o[o.kind]);

@@ -1,6 +1,6 @@
 import { SERVER } from "./config";
 import { queue } from "./offline";
-import type { Comment, Conversation, CreatorSummary, FeedItem, Message, Notification, Profile, VideoItem } from "./types";
+import type { Comment, Conversation, CreatorSummary, FeedItem, HistoryItem, Message, Notification, Profile, VideoItem } from "./types";
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch(SERVER + path, {
@@ -30,6 +30,7 @@ export const mediaUrl = (path: string) => SERVER + path;
 export const api = {
   feed: () => call<{ items: FeedItem[]; freshCount: number }>("/api/feed"),
   video: (id: number) => call<VideoItem>(`/api/videos/${id}`),
+  history: (before?: string) => call<HistoryItem[]>(`/api/history${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   watch: (id: number, watchedMs: number, durationMs: number, completed: boolean) =>
     send(`/api/videos/${id}/watch`, { watchedMs, durationMs, completed }),
   react: (id: number, r: { liked?: boolean; saved?: boolean }) => send<{ liked: boolean; saved: boolean }>(`/api/videos/${id}/react`, r),

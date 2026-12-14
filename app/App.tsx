@@ -15,6 +15,7 @@ import { CreatorsScreen } from "./src/screens/CreatorsScreen";
 import { InboxScreen } from "./src/screens/InboxScreen";
 import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { ChatScreen, type ChatPeer } from "./src/screens/ChatScreen";
+import { HistoryScreen } from "./src/screens/HistoryScreen";
 import { EmptyState } from "./src/components/EmptyState";
 import { T } from "./src/components/T";
 import { UpdateBanner } from "./src/components/UpdateBanner";
@@ -30,7 +31,8 @@ type Screen =
   | { name: "feed" }
   | { name: "profile"; id: string }
   | { name: "chat"; peer: ChatPeer }
-  | { name: "player"; items: FeedItem[]; index: number };
+  | { name: "player"; items: FeedItem[]; index: number }
+  | { name: "history" };
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -185,6 +187,14 @@ function Main() {
     push({ name: "profile", id });
   }, []);
   const openChat = useCallback((peer: ChatPeer) => push({ name: "chat", peer }), []);
+  // a reply that is a video (asked for with #video): close the comments and play it
+  const playVideo = useCallback(async (id: number) => {
+    try {
+      const v = await api.video(id);
+      setComments(null);
+      push({ name: "player", items: [v], index: 0 });
+    } catch {}
+  }, []);
 
   return (
     <View style={styles.root}>
@@ -222,6 +232,9 @@ function Main() {
             <T style={styles.topTitle}>{error && feed.length ? "Offline · saved videos" : "For You"}</T>
             <View style={styles.tabLine} />
           </View>
+          <Pressable style={styles.historyBtn} onPress={() => push({ name: "history" })} hitSlop={12}>
+            <Ionicons name="time-outline" size={25} color={V.fg} style={shadow} />
+          </Pressable>
         </View>
       ) : null}
       </View>
@@ -282,7 +295,13 @@ function Main() {
         if (s.name === "chat")
           return (
             <SlideIn key={i} style={layer}>
-              <ChatScreen peer={s.peer} top={insets.top} bottom={insets.bottom} onBack={pop} onOpenProfile={() => openPersona(s.peer.id)} />
+              <ChatScreen peer={s.peer} top={insets.top} bottom={insets.bottom} onBack={pop} onOpenProfile={() => openPersona(s.peer.id)} onPlayVideo={playVideo} />
+            </SlideIn>
+          );
+        if (s.name === "history")
+          return (
+            <SlideIn key={i} style={layer}>
+              <HistoryScreen top={insets.top} onBack={pop} onPlay={(videos, index) => push({ name: "player", items: videos, index })} />
             </SlideIn>
           );
         if (s.name === "player")
@@ -309,6 +328,7 @@ function Main() {
         highlight={comments?.highlight}
         onClose={() => setComments(null)}
         onCount={(n) => comments && comments.video.comments !== n && updateVideo({ ...comments.video, comments: n })}
+        onPlayVideo={playVideo}
       />
     </View>
   );
@@ -329,6 +349,7 @@ function NavItem({ icon, label, on, onPress, badge }: { icon: "home" | "people" 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.ink },
   topBar: { position: "absolute", left: 16, right: 16, flexDirection: "row", justifyContent: "center", alignItems: "center" },
+  historyBtn: { position: "absolute", right: 0, top: 0 },
   tabPage: { position: "absolute", left: 0, right: 0, top: 0 },
   nav: { position: "absolute", left: 0, right: 0, bottom: 0, flexDirection: "row", alignItems: "center", backgroundColor: V.bg, borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   navItem: { flex: 1, alignItems: "center", justifyContent: "center", paddingTop: 6 },

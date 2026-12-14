@@ -39,8 +39,11 @@ export type Comment = {
   body: string;
   created_at: string;
   persona: { name: string; handle: string; color: string; avatar_url?: string | null } | null;
+  answer_video?: AnswerVideo | null; // a reply that is a video (asked for with #video)
   pending?: boolean;
 };
+
+export type AnswerVideo = { id: number; title: string; duration_s: number; thumb: string };
 
 export type Notification = {
   id: number;
@@ -56,7 +59,7 @@ export type Notification = {
   color: string | null;
 };
 
-export type Message = { id: number; author: string; body: string; created_at: string; concept?: string | null; pending?: boolean };
+export type Message = { id: number; author: string; body: string; created_at: string; concept?: string | null; answer_video?: AnswerVideo | null; pending?: boolean };
 
 export type Conversation = { persona_id: string; author: string; body: string; created_at: string; name: string; handle: string; color: string; unread: number };
 
@@ -68,3 +71,5 @@ export type Profile = {
   stats: { videos: number; watched: number; topics: number; messages: number };
   videos: (VideoItem & { watched: boolean })[];
 };
+
+export type HistoryItem = VideoItem & { last_watched: string; finished: boolean };

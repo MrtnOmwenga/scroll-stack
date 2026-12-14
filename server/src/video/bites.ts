@@ -116,7 +116,7 @@ export async function makeBites(max: number, log = console.log): Promise<number>
   if (want <= 0) return 0;
   const watched = await sql<{ id: string; title: string; track_id: string }[]>`
     SELECT DISTINCT c.id, c.title, c.track_id FROM videos v JOIN concepts c ON c.id = v.concept_id
-    WHERE v.type NOT IN ('review', 'bite') AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)`;
+    WHERE v.type NOT IN ('review', 'bite', 'answer') AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)`;
   if (!watched.length) return 0;
   const tracks = [...new Set(watched.map((w) => w.track_id))];
   const started = await sql<{ id: string; title: string }[]>`SELECT id, title FROM concepts WHERE track_id IN ${sql(tracks)}`;

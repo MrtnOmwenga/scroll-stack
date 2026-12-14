@@ -24,7 +24,8 @@ const Decision = z.object({
   guest_angle: z.string().nullable(),
 });
 
-export async function replyTo(commentId: number) {
+/** Reply to a comment of mine. `by`: a creator I @named, who answers instead of the video's creator. */
+export async function replyTo(commentId: number, by?: string | null) {
   const [c] = await sql`SELECT id, video_id, body FROM comments WHERE id = ${commentId}`;
   const [v] = await sql`
     SELECT v.id, v.title, v.script, v.persona_id, v.concept_id, co.title AS concept, p.data AS persona
@@ -50,7 +51,15 @@ Comment thread so far (oldest first):
 ${thread.map((t) => `${t.author === "me" ? "Viewer" : t.author}: ${t.body}`).join("\n")}
 
 The viewer's new comment to answer: "${c.body}"`;
-  const p = v.persona;
+  let p = v.persona;
+  let author = v.persona_id;
+  if (by && by !== v.persona_id) {
+    const [named] = await sql`SELECT id, data FROM personas WHERE id = ${by}`;
+    if (named) {
+      p = named.data;
+      author = named.id;
+    }
+  }
   const decision = await json({
     purpose: `reply:${v.id}`,
     system: SYSTEM,
@@ -59,7 +68,8 @@ The viewer's new comment to answer: "${c.body}"`;
     maxTokens: 4000,
     messages: [{
       role: "user",
-      content: `You are ${p.name} (${p.handle}), ${p.style}. ${p.personality.trim()}
+      content: `You are ${p.name} (${p.handle}), ${p.style ?? ""}. ${String(p.personality ?? "").trim()}${author !== v.persona_id ? `
+The viewer @mentioned you in ${v.persona.name}'s comment section, so you answer this one.` : ""}
 
 ${context}
 
@@ -69,10 +79,10 @@ Set guest to their id and guest_angle to one sentence describing the angle, or b
     }],
   });
 
-  const [own] = await sql`INSERT INTO comments (video_id, parent_id, author, body) VALUES (${v.id}, ${c.id}, ${v.persona_id}, ${decision.reply}) RETURNING id`;
+  const [own] = await sql`INSERT INTO comments (video_id, parent_id, author, body) VALUES (${v.id}, ${c.id}, ${author}, ${decision.reply}) RETURNING id`;
   await notify({ kind: "reply", title: `${p.name} replied`, body: decision.reply.slice(0, 140), videoId: v.id, commentId: own.id });
 
-  if (decision.guest && guests < 2 && decision.guest !== v.persona_id) {
+  if (decision.guest && guests < 2 && decision.guest !== v.persona_id && decision.guest !== author) {
     const [g] = await sql`SELECT id, data FROM personas WHERE id = ${decision.guest}`;
     if (!g) return;
     const gp = g.data;

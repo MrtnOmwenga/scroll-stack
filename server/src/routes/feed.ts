@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { sql } from "../db/index.ts";
 import { review } from "../srs.ts";
 import { replyTo } from "../replies.ts";
+import { requestFromComment, tagsIn } from "../video/requests.ts";
 import { kick } from "../worker.ts";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -41,9 +42,15 @@ export async function feedRoutes(app: FastifyInstance) {
     const limit = Math.min(Number(req.query.limit) || 30, 60);
     const fresh = await sql`
       SELECT ${videoRow}, false AS revisit FROM videos v ${videoJoins}
-      WHERE v.status = 'ready' AND v.type NOT IN ('review', 'bite')
+      WHERE v.status = 'ready' AND v.type NOT IN ('review', 'bite', 'answer')
         AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
       ORDER BY v.ready_at, v.id LIMIT ${limit}`;
+    // videos made because I asked for them go to the front until watched
+    const answers = await sql`
+      SELECT ${videoRow}, false AS revisit FROM videos v ${videoJoins}
+      WHERE v.status = 'ready' AND v.type = 'answer'
+        AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)
+      ORDER BY v.ready_at DESC LIMIT 5`;
     const due = await sql`
       SELECT DISTINCT ON (v.concept_id) ${videoRow}, true AS revisit FROM videos v
       JOIN review_schedule rs ON rs.concept_id = v.concept_id AND rs.due_at <= now() ${videoJoins}
@@ -51,7 +58,7 @@ export async function feedRoutes(app: FastifyInstance) {
         -- a due concept comes back as its unwatched review if one is ready, else as the original again
         AND (
           (v.type = 'review' AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed))
-          OR (v.type NOT IN ('review', 'bite') AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)))
+          OR (v.type NOT IN ('review', 'bite', 'answer') AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed)))
         AND NOT EXISTS (SELECT 1 FROM watch_events w JOIN videos v2 ON v2.id = w.video_id
                         WHERE v2.concept_id = v.concept_id AND v2.type <> 'bite' AND w.at > now() - interval '12 hours')
       ORDER BY v.concept_id, (v.type = 'review') DESC, v.id DESC LIMIT 10`;
@@ -76,6 +83,7 @@ export async function feedRoutes(app: FastifyInstance) {
       if ((i + 1) % BITE_EVERY === 0 && bites.length) videos.push(bites.shift()!);
     });
     videos.push(...bites);
+    videos.unshift(...answers);
     let sinceQuiz = 0;
     for (const v of videos) {
       items.push(asVideo(v));
@@ -138,9 +146,11 @@ export async function feedRoutes(app: FastifyInstance) {
     await sql`UPDATE notifications SET read_at = now() WHERE video_id = ${videoId} AND comment_id IS NOT NULL AND read_at IS NULL`;
     return sql`
       SELECT cm.id, cm.parent_id, cm.author, cm.body, cm.created_at,
+        CASE WHEN av.id IS NULL THEN NULL ELSE json_build_object('id', av.id, 'title', av.title, 'duration_s', av.duration_s,
+          'thumb', '/media/videos/' || av.id || '/thumb.jpg') END AS answer_video,
         CASE WHEN cm.author = 'me' THEN NULL ELSE json_build_object('name', p.name, 'handle', p.handle, 'color', p.data->'visuals'->>'color',
           'avatar_url', '/media/avatars/' || p.id || '.png') END AS persona
-      FROM comments cm LEFT JOIN personas p ON p.id = cm.author
+      FROM comments cm LEFT JOIN personas p ON p.id = cm.author LEFT JOIN videos av ON av.id = cm.answer_video_id AND av.status = 'ready'
       WHERE cm.video_id = ${videoId} ORDER BY cm.id`;
   });
 
@@ -154,10 +164,28 @@ export async function feedRoutes(app: FastifyInstance) {
         VALUES (${Number(req.params.id)}, ${req.body.parentId ?? null}, 'me', ${body}, ${req.body.clientId ?? null})
         ON CONFLICT (client_id) DO UPDATE SET body = EXCLUDED.body
         RETURNING id, parent_id, author, body, created_at, (xmax = 0) AS inserted`;
-      if (c.inserted) replyTo(c.id).catch((e) => app.log.error(e, "reply failed"));
+      if (c.inserted) {
+        // "#video" asks for the answer as a video; "@name" picks who answers
+        (async () => {
+          if (await requestFromComment(c.id, (m) => app.log.info(m))) return;
+          await replyTo(c.id, (await tagsIn(body)).mention);
+        })().catch((e) => app.log.error(e, "reply failed"));
+      }
       return c;
     },
   );
+
+  // everything I've watched, most recent first (each video once, at the last time I watched it)
+  app.get<{ Querystring: { before?: string } }>("/api/history", async (req) => {
+    const before = req.query.before ? new Date(req.query.before) : new Date(Date.now() + 60_000);
+    const rows = await sql`
+      SELECT ${videoRow}, false AS revisit, h.last_watched, h.finished FROM (
+        SELECT video_id, max(at) AS last_watched, bool_or(completed) AS finished FROM watch_events GROUP BY video_id
+      ) h JOIN videos v ON v.id = h.video_id ${videoJoins}
+      WHERE v.status = 'ready' AND h.last_watched < ${before}
+      ORDER BY h.last_watched DESC LIMIT 60`;
+    return rows.map(asVideo);
+  });
 
   // problems the phone hits that the server can't see (player errors, stalls), written to the log
   app.post<{ Body: { videoId?: number; event?: string; detail?: unknown } }>("/api/log", async (req) => {

@@ -9,8 +9,8 @@ export async function mapRoutes(app: FastifyInstance) {
       sql`
         SELECT c.id, c.title, c.track_id, c.depth, c.persona_id, m.level, r.due_at, r.interval_d,
           u.level AS understanding,
-          (SELECT count(*)::int FROM videos v WHERE v.concept_id = c.id AND v.status = 'ready' AND v.type NOT IN ('review', 'bite')) AS videos,
-          (SELECT count(*)::int FROM videos v WHERE v.concept_id = c.id AND v.status = 'ready' AND v.type NOT IN ('review', 'bite')
+          (SELECT count(*)::int FROM videos v WHERE v.concept_id = c.id AND v.status = 'ready' AND v.type NOT IN ('review', 'bite', 'answer')) AS videos,
+          (SELECT count(*)::int FROM videos v WHERE v.concept_id = c.id AND v.status = 'ready' AND v.type NOT IN ('review', 'bite', 'answer')
              AND EXISTS (SELECT 1 FROM watch_events e WHERE e.video_id = v.id AND e.completed)) AS watched_videos,
           EXISTS (SELECT 1 FROM videos v WHERE v.concept_id = c.id AND v.status NOT IN ('ready', 'failed')) AS making
         FROM concepts c
