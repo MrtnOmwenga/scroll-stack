@@ -75,7 +75,25 @@ npm ci && (cd app && npm ci)
 npm run check       # type-checks and lints everything; also runs on every push
 ```
 
-## Third-party parts
+## How this was built
+
+I had the idea because I learn easily from tech videos in my feed, and kept putting off a proper course. I built the first version over a long weekend with [Claude Code](https://claude.com/claude-code), which wrote most of the code and documentation. The commits say so.
+
+My part was deciding what to build, using it, and saying what wasn't good enough. Some of the decisions that shaped it:
+
+- **No quiz pauses mid-video.** I didn't want videos to stop and wait for an answer. Creators pin a "what would happen if" question in the comments instead, and answer it later.
+- **Separate creators for reviews.** Making reviews with local voices keeps them affordable, but a creator would have sounded different from one video to the next. New characters solved that.
+- **Voices chosen by ear.** I compared several local models before picking two, and settled on a cheaper ElevenLabs model after hearing no difference.
+- **Follow-ups never repeat.** A follow-up has to teach something new. Explaining the same thing another way is a review's job.
+- **Comments shape the reviews.** What I ask shows what I haven't understood, so it decides what the next review covers and when it arrives.
+
+I'm now using the app to learn, and applying what I learn back to it.
+
+## Licence
+
+[MIT](LICENSE) for the code and documentation in this repo. `app/LICENSE` covers the Expo template the app started from.
+
+### Third-party parts
 
 Some tools and models this project uses have their own terms, including [Remotion](https://www.remotion.dev/docs/license), which needs a paid licence for larger companies, the ElevenLabs voices and music, and the local voice and image models. Check them before using this for anything beyond yourself. The repo contains no generated videos or music, and no model weights.
 

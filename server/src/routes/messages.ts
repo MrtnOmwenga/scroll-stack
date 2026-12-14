@@ -1,6 +1,7 @@
 // Direct messages with a creator. I ask about anything (something from work, a podcast, docs); the creator replies
 // in character and tags which concept the question is about, so it counts toward my understanding of that
 // concept (understanding.ts) and shapes its next review.
+import { LEARNER } from "../learner.ts";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { sql } from "../db/index.ts";
@@ -9,7 +10,8 @@ import { notify } from "../push.ts";
 import { threadKey, viewing } from "../presence.ts";
 
 const SYSTEM = `You play an AI "creator" persona in a personal app that teaches computer science through short videos.
-The viewer is a working full-stack engineer. They're messaging you directly: a question or a
+The viewer: ${LEARNER}
+They're messaging you directly: a question or a
 curiosity that may come from work, a podcast, docs, or one of your videos.
 
 How to reply:

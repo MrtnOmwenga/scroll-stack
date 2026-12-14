@@ -1,5 +1,6 @@
 node_modules/
 .env
+/learner.txt
 media/
 *.log
 .DS_Store

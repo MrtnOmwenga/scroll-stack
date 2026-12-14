@@ -1,3 +1,4 @@
+import { LEARNER } from "../learner.ts";
 import type { FastifyInstance } from "fastify";
 import { sql } from "../db/index.ts";
 import { evaluate, finalLevels, loadGraph, MAX_QUESTIONS, nextQuestion, shuffled } from "../quiz/engine.ts";
@@ -123,7 +124,7 @@ export async function placementRoutes(app: FastifyInstance) {
     const missed = [...levels].filter(([, l]) => l === "unknown").map(([c]) => graph.concepts.get(c)!.title);
 
     const system = `You are the study-room tutor in a personal app that teaches computer science through short videos.
-The learner is a working full-stack software engineer.
+The learner: ${LEARNER}
 
 They just finished an adaptive placement quiz. Your job in this chat:
 - Probe the areas where they were unsure or wrong, one short question at a time, to tell a real gap from a slip or nerves.

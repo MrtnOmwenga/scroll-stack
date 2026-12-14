@@ -3,6 +3,7 @@
 // - Numbers and work tips may be new, but stay inside tracks you've started; every fact in them is checked
 //   by a second, strict pass and the bite is dropped unless it's certain.
 // Written by Haiku, voiced locally, rendered with the existing scene animations. Videos of type 'bite'.
+import { LEARNER } from "../learner.ts";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
@@ -55,8 +56,8 @@ const Bite = z.object({
 });
 type Bite = z.infer<typeof Bite>;
 
-const SYSTEM = `You write 15-30 second "bites" for a personal short-video app that teaches computer science to a working
-full-stack engineer (Postgres, backend, DevOps; interview patterns in Python).
+const SYSTEM = `You write 15-30 second "bites" for a personal short-video app that teaches computer science to one person.
+The viewer: ${LEARNER} Interview-pattern code is in Python.
 A bite is ONE small thing with no setup: no greeting, no intro, no recap, no outro chatter.
 
 Rules:

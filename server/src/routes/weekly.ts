@@ -1,5 +1,6 @@
 // Weekly session at the PC: a short test on what the week's videos covered, then a chat.
 // Questions come from the bank first; concepts with no fresh question get new ones written by Claude.
+import { LEARNER } from "../learner.ts";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { sql } from "../db/index.ts";
@@ -229,7 +230,7 @@ export async function weeklyRoutes(app: FastifyInstance) {
     const watchedTitles = await sql`
       SELECT DISTINCT v.title FROM watch_events e JOIN videos v ON v.id = e.video_id WHERE e.at > now() - interval '7 days' LIMIT 60`;
     const system = `You are the study-room tutor in a personal app that teaches computer science through short videos.
-The learner is a working full-stack software engineer.
+The learner: ${LEARNER}
 
 This is their weekly session: they just took a short test on what this week's videos covered. In this chat:
 - Open with one or two lines on how the week went (use the numbers; be encouraging but honest, never gushing).

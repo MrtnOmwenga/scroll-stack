@@ -135,11 +135,11 @@ Git holds the code only. Back these up separately:
 |---|---|
 | Progress, comments and messages | `podman exec cstok-db pg_dump -U cstok cstok > backup.sql` |
 | Videos, music, pictures | `media/` |
-| API keys and settings | `.env`, `app/.env.local`, the two Firebase files |
+| API keys and settings | `.env`, `app/.env.local`, `learner.txt`, the two Firebase files |
 | Signing key and its password | See [Releasing](RELEASING.md#signing-key). If you lose it, you can't update the installed app |
 
 ## Making it yours
 
-- **Who it teaches.** The prompts describe the viewer as a full-stack engineer. Change that in `server/src/video/write.ts`, `replies.ts` and `routes/messages.ts`; `grep -rn "full-stack" server/src` finds them all.
+- **Who it teaches.** Describe yourself in a file called `learner.txt` in the repo root: your background, your goals, what you care about. Every prompt uses it, and it's git-ignored. Restart the server after changing it. Without the file, the videos are written for a general software engineer.
 - **What it teaches.** Edit `curriculum/concepts.yaml`, run `npm run curriculum:check` (needs Python with PyYAML), then `npm run db:seed`.
 - **Who teaches it.** Creators, voices and styles are in `curriculum/personas.yaml`.

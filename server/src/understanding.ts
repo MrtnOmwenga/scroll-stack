@@ -1,6 +1,7 @@
 // After I comment on a concept's videos (and the creators have replied), Haiku reads the whole conversation plus
 // my quiz answers on it and judges how well I understand it. That decides when the concept comes back (the review
 // schedule) and what its next review should target (see video/recap.ts, which reads the gaps and my comments).
+import { LEARNER } from "./learner.ts";
 import { z } from "zod";
 import { sql } from "./db/index.ts";
 import { HAIKU, json } from "./llm.ts";
@@ -16,7 +17,8 @@ export type Assessment = z.infer<typeof Assessment>;
 
 const SYSTEM = `You judge how well a learner understands one computer-science concept, from what they wrote in the
 comments under short educational videos about it (their questions, their answers to pinned questions, and the AI
-creators' replies), plus their quiz answers on it. The learner is a working full-stack engineer.
+creators' replies), plus their quiz answers on it.
+The learner: ${LEARNER}
 
 - "solid": their own words show they can explain or apply it correctly; any question they asked goes beyond the basics.
 - "partial": the core is right but a detail is shaky, or their question shows a specific hole.

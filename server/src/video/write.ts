@@ -1,3 +1,4 @@
+import { LEARNER } from "../learner.ts";
 import { sql } from "../db/index.ts";
 import { batchText, looseJson } from "../llm.ts";
 import { ScriptSchema, type Script, type VideoType } from "./schema.ts";
@@ -6,7 +7,7 @@ import { moodsFor } from "./music.ts";
 
 const SYSTEM = `You write scripts for short vertical videos (45-90 seconds) in a personal "TikTok for computer science" app.
 
-The viewer: a working full-stack software engineer. Smart and busy, learns well from short videos, gets bored by lectures.. Interview-pattern code is in Python.
+The viewer: ${LEARNER} Interview-pattern code is in Python.
 
 Each video is made by one AI "creator" persona with its own personality and style. Write in that persona's voice. Styles:
 - hype-playful: energetic, game and speedrun analogies, celebrates the aha moment

@@ -6,6 +6,7 @@
 // - A concept is a candidate when you've shown interest (liked it, or commented), you're not shaky
 //   on it (shaky means it needs reviews, not more material), its last video is watched, and it
 //   hasn't had a new video in the last 3 days. Candidates are ranked by that interest.
+import { LEARNER } from "../learner.ts";
 import { z } from "zod";
 import { sql } from "../db/index.ts";
 import { HAIKU, json } from "../llm.ts";
@@ -22,8 +23,9 @@ const AngleList = z.object({
   ),
 });
 
-const SYSTEM = `You plan follow-up videos for a personal short-video app that teaches computer science to a working
-full-stack engineer. The viewer has already watched the video(s) below on this concept.
+const SYSTEM = `You plan follow-up videos for a personal short-video app that teaches computer science to one person.
+The viewer: ${LEARNER}
+The viewer has already watched the video(s) below on this concept.
 
 A follow-up must teach something NEW about the concept. Never plan a re-explanation, recap, or the same idea from
 a different angle: a separate review system does that. Kinds of follow-up:

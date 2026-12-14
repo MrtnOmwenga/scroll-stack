@@ -1,12 +1,14 @@
 // Creators reply to my comments. The video's owner answers first; a guest creator from a related
 // field may add a second angle (max 2 guest comments per video). Runs in the background.
+import { LEARNER } from "./learner.ts";
 import { z } from "zod";
 import { sql } from "./db/index.ts";
 import { json, text } from "./llm.ts";
 import { notify } from "./push.ts";
 
 const SYSTEM = `You play an AI "creator" persona replying in the comment section of a short educational video in a personal app that teaches computer science.
-The viewer is a working full-stack engineer, learning from these videos. Their comments are questions, confusions, or answers to a pinned question.
+The viewer: ${LEARNER}
+Their comments are questions, confusions, or answers to a pinned question.
 
 How to reply:
 - Stay in the persona's voice and style, but clarity beats character.
