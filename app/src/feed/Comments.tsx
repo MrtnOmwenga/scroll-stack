@@ -157,7 +157,8 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
         <View style={{ flex: 1 }}>
           <View style={styles.nameRow}>
             <T style={styles.name}>{name}</T>
-            {c.persona ? <T style={styles.creatorTag}>Creator</T> : null}
+            {/* "Creator" only for whoever made this video; other creators chiming in are guests */}
+            {c.persona ? (c.author === video?.persona.id ? <T style={styles.creatorTag}>Creator</T> : <T style={styles.guestTag}>Guest</T>) : null}
             {!isReply && c.author === video?.persona.id ? <T style={styles.pinned}>· Pinned</T> : null}
           </View>
           <T style={styles.body}>
@@ -282,6 +283,7 @@ const styles = StyleSheet.create({
   nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
   name: { color: C.muted, fontSize: 13, fontFamily: F.semibold },
   creatorTag: { color: C.accent, fontFamily: F.monoBold, fontSize: 11 },
+  guestTag: { color: C.muted, fontFamily: F.monoBold, fontSize: 11 },
   pinned: { color: C.faint, fontSize: 11, fontFamily: F.bold },
   body: { color: C.text, fontSize: 15, lineHeight: 21, marginTop: 2 },
   mention: { color: C.muted, fontFamily: F.semibold },
