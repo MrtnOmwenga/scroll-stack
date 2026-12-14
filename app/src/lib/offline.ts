@@ -14,11 +14,21 @@ try { videos.create({ idempotent: true, intermediates: true }); } catch {}
 
 const fileFor = (id: number) => new File(videos, `${id}.mp4`);
 
-/** A local file URI for a video if it has been downloaded, else null. */
-export function localVideo(id: number): string | null {
+export function dropLocalVideo(id: number) {
+  try { const f = fileFor(id); if (f.exists) f.delete(); } catch {}
+}
+
+/** A local file URI for a video if it has been downloaded, else null. A copy whose size doesn't match the
+ *  server's (a download that was cut off) is deleted, so the video streams instead of stopping part way. */
+export function localVideo(id: number, bytes?: number): string | null {
   try {
     const f = fileFor(id);
-    return f.exists ? f.uri : null;
+    if (!f.exists) return null;
+    if (bytes && f.size !== bytes) {
+      f.delete();
+      return null;
+    }
+    return f.uri;
   } catch {
     return null;
   }
@@ -32,7 +42,7 @@ export async function prefetch(items: FeedItem[], from: number) {
   try {
     const next = items.slice(from, from + AHEAD + 1).filter((i): i is VideoItem => i.kind === "video");
     for (const v of next) {
-      if (localVideo(v.id)) continue;
+      if (localVideo(v.id, v.bytes)) continue;
       try {
         // the download lands in a temp file and is moved into place only on success
         await File.downloadFileAsync(SERVER + v.url, fileFor(v.id));

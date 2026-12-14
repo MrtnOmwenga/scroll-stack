@@ -40,6 +40,7 @@ export const api = {
   read: (id: number) => call(`/api/notifications/${id}/read`, {}),
   readAll: () => call("/api/notifications/read-all", {}),
   answer: (id: number, chosen: number) => call<{ correct: boolean; answer: number; why: string }>(`/api/quiz/${id}/answer`, { chosen }),
+  report: (videoId: number, event: string, detail: unknown) => call("/api/log", { videoId, event, detail }).catch(() => {}),
   device: (token: string) => call("/api/devices", { token }),
   personas: () => call<CreatorSummary[]>("/api/personas"),
   persona: (id: string) => call<Profile>(`/api/personas/${id}`),

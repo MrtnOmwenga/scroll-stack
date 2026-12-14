@@ -7,7 +7,7 @@ import { Avatar } from "../components/Avatar";
 import { T } from "../components/T";
 import { api, mediaUrl } from "../lib/api";
 import { clock } from "../lib/format";
-import { localVideo } from "../lib/offline";
+import { dropLocalVideo, localVideo } from "../lib/offline";
 import type { VideoItem } from "../lib/types";
 import { C, F, V, shadow } from "../theme";
 
@@ -28,7 +28,7 @@ const DOUBLE_TAP_MS = 250;
 export function VideoCard({ item, active, height, topInset, bottomInset, onOpenComments, onOpenPersona, onChange }: Props) {
   // Chosen once per card: useVideoPlayer rebuilds the player whenever the source changes, so switching to the
   // downloaded copy mid-play (prefetch finishing) would restart the video and drop its watch time.
-  const [uri] = useState(() => localVideo(item.id) ?? mediaUrl(item.url));
+  const [uri] = useState(() => localVideo(item.id, item.bytes) ?? mediaUrl(item.url));
   const player = useVideoPlayer({ uri, useCaching: true }, (p) => {
     p.loop = true;
     p.timeUpdateEventInterval = 0.25;
@@ -59,6 +59,42 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
     lastT.current = currentTime;
     if (player.duration) setProgress(currentTime / player.duration);
   });
+
+  // If playback fails or stops moving, tell the PC (it can't see the phone's player) and switch to streaming
+  // from the PC at the same point, dropping the downloaded copy in case that was the problem. Once per card.
+  const recovered = useRef(false);
+  const recover = (event: string, detail: Record<string, unknown>) => {
+    api.report(item.id, event, { ...detail, source: uri.startsWith("file:") ? "phone" : "stream", at: player.currentTime, buffered: player.bufferedPosition, duration: player.duration });
+    if (recovered.current) return;
+    recovered.current = true;
+    const at = player.currentTime;
+    if (uri.startsWith("file:")) dropLocalVideo(item.id);
+    player.replace({ uri: mediaUrl(item.url), useCaching: false });
+    player.currentTime = at;
+    lastT.current = at;
+    if (activeRef.current && !pausedRef.current) player.play();
+  };
+  useEventListener(player, "statusChange", ({ status, error }) => {
+    if (status === "error") recover("player error", { error: error?.message ?? String(error) });
+  });
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  // stall watchdog: should be playing, but the time hasn't moved for 6 s
+  useEffect(() => {
+    if (!active || paused) return;
+    let last = player.currentTime;
+    let still = 0;
+    const t = setInterval(() => {
+      const now = player.currentTime;
+      // we want it playing here, so a frozen clock is a stall whether the player says it's playing, buffering or stopped
+      still = now === last ? still + 1 : 0;
+      last = now;
+      if (still === 6) recover("stalled", { status: player.status, playing: player.playing });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [active, paused, player]);
 
   useEffect(() => {
     if (active && !paused) player.play();

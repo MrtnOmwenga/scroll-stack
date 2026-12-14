@@ -3,7 +3,7 @@ import { sql } from "../db/index.ts";
 import { review } from "../srs.ts";
 import { replyTo } from "../replies.ts";
 import { kick } from "../worker.ts";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { MEDIA } from "../paths.ts";
 import { threadKey, viewing } from "../presence.ts";
@@ -29,7 +29,10 @@ const videoJoins = sql`
 /** A video row as the app wants it: with its file and thumbnail URLs. */
 const asVideo = (v: Record<string, unknown>) => {
   const file = String(v.file);
-  return { kind: "video" as const, ...v, url: `/media/${file}`, thumb: `/media/${file.replace(/[^/]+$/, "thumb.jpg")}` };
+  // the file's size lets the phone tell a complete download from a cut-off one
+  let bytes: number | undefined;
+  try { bytes = statSync(join(MEDIA, file)).size; } catch {}
+  return { kind: "video" as const, ...v, bytes, url: `/media/${file}`, thumb: `/media/${file.replace(/[^/]+$/, "thumb.jpg")}` };
 };
 
 export async function feedRoutes(app: FastifyInstance) {
@@ -155,6 +158,13 @@ export async function feedRoutes(app: FastifyInstance) {
       return c;
     },
   );
+
+  // problems the phone hits that the server can't see (player errors, stalls), written to the log
+  app.post<{ Body: { videoId?: number; event?: string; detail?: unknown } }>("/api/log", async (req) => {
+    const { videoId, event, detail } = req.body ?? {};
+    req.log.warn({ phone: { videoId: Number(videoId) || null, event: String(event ?? "").slice(0, 40), detail } }, "phone report");
+    return { ok: true };
+  });
 
   app.get("/api/notifications", async () => {
     const items = await sql`

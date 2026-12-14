@@ -8,6 +8,7 @@ export type VideoItem = {
   url: string;
   thumb?: string;
   duration_s: number;
+  bytes?: number;
   concept: string;
   concept_id: string;
   track: string;
