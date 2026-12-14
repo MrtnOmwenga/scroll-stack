@@ -8,6 +8,7 @@ import { feedRoutes } from "./routes/feed.ts";
 import { weeklyRoutes } from "./routes/weekly.ts";
 import { mapRoutes } from "./routes/map.ts";
 import { messageRoutes } from "./routes/messages.ts";
+import { updateRoutes } from "./routes/updates.ts";
 import { startWorker } from "./worker.ts";
 
 mkdirSync(MEDIA, { recursive: true });
@@ -36,6 +37,7 @@ await app.register(feedRoutes);
 await app.register(weeklyRoutes);
 await app.register(mapRoutes);
 await app.register(messageRoutes);
+await app.register(updateRoutes);
 
 const port = Number(process.env.PORT ?? 8787);
 await app.listen({ port, host: process.env.HOST ?? "0.0.0.0" });

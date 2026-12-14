@@ -18,7 +18,8 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.mrtnomwenga.scrollstack",
-      "googleServicesFile": "./google-services.json"
+      "googleServicesFile": "./google-services.json",
+      "versionCode": 2
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -47,8 +48,17 @@
           "imageWidth": 160,
           "backgroundColor": "#0A0B0F"
         }
-      ]
+      ],
+      "./plugins/withReleaseSigning"
     ],
-    "backgroundColor": "#0A0B0F"
+    "backgroundColor": "#0A0B0F",
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "http://100.x.y.z:8787/api/updates/manifest",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    }
   }
 }

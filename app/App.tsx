@@ -17,6 +17,7 @@ import { ProfileScreen } from "./src/screens/ProfileScreen";
 import { ChatScreen, type ChatPeer } from "./src/screens/ChatScreen";
 import { EmptyState } from "./src/components/EmptyState";
 import { T } from "./src/components/T";
+import { UpdateBanner } from "./src/components/UpdateBanner";
 import { C, F, V, shadow } from "./src/theme";
 import { SERVER } from "./src/lib/config";
 import { WebTab, type WebTabHandle } from "./src/screens/WebTab";
@@ -259,6 +260,8 @@ function Main() {
         <NavItem icon="calendar" label="Weekly" on={tab === "weekly"} onPress={() => openTab("weekly")} />
         <NavItem icon="chatbox-ellipses" label="Inbox" on={tab === "inbox"} onPress={() => openTab("inbox")} badge={unread} />
       </View>
+
+      <UpdateBanner bottom={navH} />
 
       {stack.slice(1).map((s, i) => {
         const isTop = i === stack.length - 2;

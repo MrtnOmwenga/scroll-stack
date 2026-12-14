@@ -26,6 +26,7 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 - [ ] Phone fallback to Claude when the PC is down (needs an API key; low priority).
 
 ## Done
+- [x] Distribution: over-the-air updates from the PC (expo-updates; `scripts/publish-update.sh`), signed APKs for native changes (`scripts/release-apk.sh`, listed on /apk for Obtainium). Release key in ~/.config/scroll-stack, passwords in ~/.gradle/gradle.properties; both need a backup.
 - [x] One identity across the app, web pages and videos: ink background, signal-lime accent, Space Grotesk text, JetBrains Mono labels, a three-bar stack logo that doubles as the loader, new app icon and splash.
 - [x] App code split into components/ (T, Loader, Avatar, Button, ScreenHeader, EmptyState), feed/, screens/, lib/ and theme.ts.
 - [x] A video only counts as watched when about 90% of it was actually played (skipping ahead doesn't count, checked again on the server); unfinished ones come back.
