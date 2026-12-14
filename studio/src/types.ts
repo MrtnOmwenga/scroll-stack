@@ -13,8 +13,9 @@ export type Scene = {
   code: { language: string; source: string; steps: CodeStep[] } | null;
   array: { values: string[]; steps: ArrayStep[] } | null;
   diagram: {
+    layout?: "flow" | "tree";
     nodes: { id: string; label: string }[];
-    edges: { from: string; to: string; label: string }[];
+    edges: { from: string; to: string; label: string; side?: "left" | "right" | "" }[];
     steps: DiagramStep[];
   } | null;
   compare: { left: { title: string; points: string[] }; right: { title: string; points: string[] } } | null;

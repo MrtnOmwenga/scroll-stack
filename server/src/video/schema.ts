@@ -31,8 +31,13 @@ export const SceneSchema = z.object({
     .nullable(),
   diagram: z
     .object({
-      nodes: z.array(z.object({ id: z.string(), label: z.string().describe("3 words max") })).describe("2-6 nodes"),
-      edges: z.array(z.object({ from: z.string(), to: z.string(), label: z.string().describe("1-2 words or ''") })),
+      layout: z.enum(["flow", "tree"]).catch("flow").default("flow")
+        .describe("flow: boxes and arrows, 2-6 nodes. tree: a tree drawn top-down from one root, up to 10 nodes (binary trees, B-trees, heaps, tries, DOM...)"),
+      nodes: z.array(z.object({ id: z.string(), label: z.string().describe("3 words max; in a tree, a node's key(s), e.g. '300' or '300 | 600'") })),
+      edges: z.array(z.object({
+        from: z.string(), to: z.string(), label: z.string().describe("1-2 words or ''"),
+        side: z.enum(["left", "right", ""]).catch("").default("").describe("binary trees only: which child this is, so a lone child sits on the correct side; else ''"),
+      })).describe("tree: parent -> child, in left-to-right order"),
       steps: z.array(z.object({ ...step, highlight: z.array(z.string()) })).describe("1-4 steps"),
     })
     .nullable(),

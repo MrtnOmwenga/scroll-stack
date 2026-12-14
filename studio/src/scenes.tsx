@@ -208,14 +208,65 @@ const layout = (nodes: { id: string }[], edges: { from: string; to: string }[]) 
   return pos;
 };
 
+// Tree layout, top-down. Binary trees (edges with a side) are placed by in-order position, so a lone child sits
+// on its own side and every left subtree is left of its parent. Other trees: leaves spread evenly, each parent
+// centred over its children. Returns positions and how many columns it used (to size the nodes).
+const treeLayout = (nodes: { id: string }[], edges: { from: string; to: string; side?: string }[]) => {
+  const ids = new Set(nodes.map((n) => n.id));
+  const kids = new Map<string, { to: string; side?: string }[]>();
+  const hasParent = new Set<string>();
+  for (const e of edges) {
+    if (!ids.has(e.from) || !ids.has(e.to) || hasParent.has(e.to)) continue;
+    hasParent.add(e.to);
+    (kids.get(e.from) ?? kids.set(e.from, []).get(e.from)!).push(e);
+  }
+  const root = nodes.find((n) => !hasParent.has(n.id))?.id ?? nodes[0].id;
+  const binary = edges.some((e) => e.side === "left" || e.side === "right");
+  const col = new Map<string, number>();
+  const depth = new Map<string, number>();
+  let next = 0;
+  const seen = new Set<string>();
+  const visit = (id: string, d: number) => {
+    if (seen.has(id)) return;
+    seen.add(id);
+    depth.set(id, d);
+    const ch = kids.get(id) ?? [];
+    if (binary) {
+      const left = ch.find((c) => c.side === "left") ?? (ch.length === 2 ? ch[0] : undefined);
+      const right = ch.find((c) => c.side === "right") ?? (ch.length === 2 ? ch[1] : undefined);
+      if (left) visit(left.to, d + 1);
+      else if (right) next += 0.5; // a lone right child: leave a half-gap so it sits to the right
+      col.set(id, next++);
+      if (right) visit(right.to, d + 1);
+      else if (left) next += 0.5;
+    } else if (!ch.length) {
+      col.set(id, next++);
+    } else {
+      ch.forEach((c) => visit(c.to, d + 1));
+      const xs = ch.map((c) => col.get(c.to)!).filter((x) => x !== undefined);
+      col.set(id, (Math.min(...xs) + Math.max(...xs)) / 2);
+    }
+  };
+  visit(root, 0);
+  for (const n of nodes) if (!col.has(n.id)) { col.set(n.id, next++); depth.set(n.id, 0); } // anything unattached
+  const cols = Math.max(next, 1);
+  const rows = Math.max(...depth.values()) + 1;
+  const pos = new Map<string, { x: number; y: number }>();
+  for (const n of nodes) pos.set(n.id, { x: ((col.get(n.id)! + 0.5) / cols) * 860, y: (depth.get(n.id)! + 0.5) * (760 / rows) });
+  return { pos, cols };
+};
+
 const Diagram: React.FC<P> = ({ scene, len, persona, words }) => {
   const d = scene.diagram!;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const { step } = useStep(d.steps, len, words);
   const hl = new Set(d.steps[step]?.highlight ?? []);
-  const pos = layout(d.nodes, d.edges);
-  const nodeW = 250, nodeH = 96;
+  const tree = d.layout === "tree" ? treeLayout(d.nodes, d.edges) : null;
+  const pos = tree ? tree.pos : layout(d.nodes, d.edges);
+  // tree nodes shrink to fit their columns
+  const nodeW = tree ? Math.min(250, Math.max(90, 860 / tree.cols - 14)) : 250;
+  const nodeH = tree ? Math.min(96, Math.max(64, nodeW * 0.6)) : 96;
   return (
     <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", height: "100%" }}>
       <Heading text={scene.heading} color={persona.color} size={64} />
@@ -250,7 +301,7 @@ const Diagram: React.FC<P> = ({ scene, len, persona, words }) => {
             <div key={n.id} style={{
               position: "absolute", left: p.x - nodeW / 2, top: p.y - nodeH / 2, width: nodeW, height: nodeH,
               borderRadius: 18, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center",
-              fontSize: n.label.length > 14 ? 26 : 32, fontWeight: 800, padding: 10,
+              fontSize: Math.min(n.label.length > 14 ? 26 : 32, Math.floor((nodeW - 16) / Math.max(n.label.length, 1) * 1.7)), fontWeight: 800, padding: 6,
               background: on ? persona.color : C.panel, color: on ? C.bg : C.text,
               border: `3px solid ${on ? persona.color : C.panel2}`, transform: `scale(${s * (on ? 1.06 : 1)})`,
             }}>{n.label}</div>
