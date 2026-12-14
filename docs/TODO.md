@@ -10,8 +10,6 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 
 ## After the MVP
 
-- [ ] Android developer verification (Google requires it globally from 2027): hobbyist account created 2026-12-14, package and phone submitted. Check in the Android Developer Console that the package says Registered and the phone is authorised.
-
 ### Producing something, lightly
 - [ ] Poll stickers that don't pause the video; they show right/wrong at the reveal. If they get skipped a lot, show fewer.
 - [ ] Pretest cards before a new topic arc: tapping a choice locks it in with a burst and the card morphs straight into the answering video (no "next video" text). A chip appears at the reveal moment: "you guessed B ✓/✗".
@@ -28,6 +26,7 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 - [ ] Phone fallback to Claude when the PC is down (needs an API key; low priority).
 
 ## Done
+- [x] Android developer verification: package registered and phone authorised on a hobbyist account (2026-12-14). New phones go under Devices in the Android Developer Console.
 - [x] Distribution: over-the-air updates from the PC (expo-updates; `scripts/publish-update.sh`), signed APKs for native changes (`scripts/release-apk.sh`, listed on /apk for Obtainium). Release key in ~/.config/scroll-stack, passwords in ~/.gradle/gradle.properties; both need a backup.
 - [x] One identity across the app, web pages and videos: ink background, signal-lime accent, Space Grotesk text, JetBrains Mono labels, a three-bar stack logo that doubles as the loader, new app icon and splash.
 - [x] App code split into components/ (T, Loader, Avatar, Button, ScreenHeader, EmptyState), feed/, screens/, lib/ and theme.ts.
