@@ -42,10 +42,12 @@ export async function replyTo(commentId: number, by?: string | null) {
   const allGuests = await sql`SELECT id, name, data->>'tagline' AS tagline, data->'chimes_in' AS chimes FROM personas WHERE id <> ${v.persona_id}`;
   const pool = candidates.length ? candidates : allGuests;
 
-  const narration = (v.script.scenes as { narration: string }[]).map((s) => s.narration).join(" ");
+  // main videos and bites keep their script as scenes; reviews and answers as one spoken body plus a closing question
+  const s = v.script;
+  const narration = Array.isArray(s.scenes) ? (s.scenes as { narration: string }[]).map((x) => x.narration).join(" ") : [s.body, s.ask].filter(Boolean).join(" ");
   const context = `Video: "${v.title}" on "${v.concept}"
 What the video said: ${narration}
-Takeaway: ${v.script.takeaway}
+Takeaway: ${s.takeaway ?? s.question ?? ""}
 
 Comment thread so far (oldest first):
 ${thread.map((t) => `${t.author === "me" ? "Viewer" : t.author}: ${t.body}`).join("\n")}
