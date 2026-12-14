@@ -237,13 +237,10 @@ export function Comments({ video, highlight, onClose, onCount }: Props) {
                 placeholderTextColor={C.faint}
                 multiline
               />
-              {text.trim() ? (
-                <Pressable onPress={submit} style={styles.send} hitSlop={8}>
-                  <Ionicons name="arrow-up" size={18} color={C.onAccent} />
-                </Pressable>
-              ) : (
-                <Ionicons name="at" size={22} color={C.muted} style={{ marginRight: 6 }} />
-              )}
+              {/* Enter adds a new line; this button sends. Always shown, dimmed until there's text. */}
+              <Pressable onPress={submit} disabled={!text.trim()} style={[styles.send, !text.trim() && { opacity: 0.35 }]} hitSlop={8}>
+                <Ionicons name="arrow-up" size={18} color={C.onAccent} />
+              </Pressable>
             </View>
           </View>
         </View>
