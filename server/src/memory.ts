@@ -11,7 +11,8 @@ const hasText = (col: ReturnType<typeof sql>) => sql`btrim(regexp_replace(${col}
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 type Turn = { id: number; author: string; body: string; name: string | null; image?: string | null; image_note?: string | null };
 // an image I sent shows as its one-line description (written by the creator who first saw it)
-const imageText = (t: { image?: string | null; image_note?: string | null }) => (t.image ? ` [sent an image${t.image_note ? `: ${t.image_note}` : ""}]` : "");
+const imageText = (t: { author: string; image?: string | null; image_note?: string | null }) =>
+  t.image ? ` [${t.author === "me" ? "sent an image" : "drew a picture"}${t.image_note ? `: ${t.image_note}` : ""}]` : "";
 const line = (t: Turn) => `${t.author === "me" ? "Viewer" : t.name ?? t.author}: ${t.body}${imageText(t)}`;
 
 /**
@@ -23,9 +24,9 @@ export async function recentTurns(at: { commentId: number } | { messageId: numbe
   if ("commentId" in at) {
     const chain = await sql<Turn[]>`
       WITH RECURSIVE up AS (
-        SELECT id, parent_id, author, body, 0 AS d FROM comments WHERE id = ${at.commentId}
-        UNION ALL SELECT c.id, c.parent_id, c.author, c.body, up.d + 1 FROM comments c JOIN up ON c.id = up.parent_id)
-      SELECT up.id, up.author, up.body, p.name FROM up LEFT JOIN personas p ON p.id = up.author ORDER BY up.d DESC`;
+        SELECT id, parent_id, author, body, image, image_note, 0 AS d FROM comments WHERE id = ${at.commentId}
+        UNION ALL SELECT c.id, c.parent_id, c.author, c.body, c.image, c.image_note, up.d + 1 FROM comments c JOIN up ON c.id = up.parent_id)
+      SELECT up.id, up.author, up.body, up.image, up.image_note, p.name FROM up LEFT JOIN personas p ON p.id = up.author ORDER BY up.d DESC`;
     const last = chain.slice(-WINDOW);
     return chain.length > WINDOW ? [chain[0], ...last] : last;
   }

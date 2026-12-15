@@ -21,6 +21,7 @@ import { makeBites } from "./video/bites.ts";
 import { assessPending } from "./understanding.ts";
 import { makeReviews } from "./video/review.ts";
 import { processRequests, resumeRequests } from "./video/requests.ts";
+import { resumeReplies } from "./resume.ts";
 import { writeScripts } from "./video/write.ts";
 import type { Script, VideoType } from "./video/schema.ts";
 import { voiceQuota } from "./video/voice.ts";
@@ -220,6 +221,7 @@ export function startWorker(logger: (msg: string) => void) {
     }
   };
   resumeRequests(log).catch((e) => log(`[requests] resume failed: ${e}`));
+  resumeReplies(log).catch((e) => log(`[resume] failed: ${e}`));
   setInterval(tick, 10 * 60 * 1000); // every 10 minutes
   setTimeout(tick, 30 * 1000);
 }

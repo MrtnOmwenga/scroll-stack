@@ -38,6 +38,26 @@ const asVideo = (v: Record<string, unknown>) => {
   return { kind: "video" as const, ...v, bytes, url: `/media/${file}`, thumb: `/media/${file.replace(/[^/]+$/, "thumb.jpg")}` };
 };
 
+/**
+ * Answer a comment of mine: a #video request, or a creator's reply (parked first if it runs ahead).
+ * Runs after the comment is stored, and again at startup for any a restart cut off (resume.ts).
+ */
+export async function answerComment(commentId: number, log: (m: string) => void) {
+  const [c] = await sql`SELECT id, video_id, body FROM comments WHERE id = ${commentId}`;
+  const body = c.body as string;
+  if (await requestFromComment(c.id, log)) return;
+  // tag the question's concept; one I haven't reached yet gets a short answer and is saved for its video
+  const t = await tagsIn(body);
+  const q = (await questionText(t.clean, { commentId: c.id })) || body;
+  const [v] = await sql`SELECT v.concept_id, v.title FROM videos v WHERE v.id = ${c.video_id}`;
+  const above = (await recentTurns({ commentId: c.id })).slice(0, -1);
+  const r = await route(q, v.concept_id, t, `Asked under the video "${v.title}".${above.length ? `\nThe thread it replies in (oldest first):\n${turnsText(above)}` : ""}`);
+  await sql`UPDATE comments SET concept_id = ${r.conceptId} WHERE id = ${c.id}`;
+  await park(r, q, { commentId: c.id });
+  await replyTo(c.id, t.mention, parkNote(r), t.draw);
+  if (r.pulled) refill("pulled by #now").catch((e) => log(`refill failed: ${e}`));
+}
+
 export async function feedRoutes(app: FastifyInstance) {
   // The feed: unwatched videos first, then videos whose concept is due for review, with quiz cards mixed in.
   app.get<{ Querystring: { limit?: string } }>("/api/feed", async (req) => {
@@ -147,7 +167,7 @@ export async function feedRoutes(app: FastifyInstance) {
     viewing(threadKey.video(videoId));
     await sql`UPDATE notifications SET read_at = now() WHERE video_id = ${videoId} AND comment_id IS NOT NULL AND read_at IS NULL`;
     return sql`
-      SELECT cm.id, cm.parent_id, cm.author, cm.body, cm.created_at,
+      SELECT cm.id, cm.parent_id, cm.author, cm.body, cm.created_at, CASE WHEN cm.image IS NULL THEN NULL ELSE '/media/' || cm.image END AS image,
         CASE WHEN av.id IS NULL THEN NULL ELSE json_build_object('id', av.id, 'title', av.title, 'duration_s', av.duration_s,
           'thumb', '/media/videos/' || av.id || '/thumb.jpg') END AS answer_video,
         CASE WHEN cm.author = 'me' THEN NULL ELSE json_build_object('name', p.name, 'handle', p.handle, 'color', p.data->'visuals'->>'color',
@@ -168,19 +188,7 @@ export async function feedRoutes(app: FastifyInstance) {
         RETURNING id, parent_id, author, body, created_at, (xmax = 0) AS inserted`;
       if (c.inserted) {
         // "#video" asks for the answer as a video; "@name" picks who answers
-        (async () => {
-          if (await requestFromComment(c.id, (m) => app.log.info(m))) return;
-          // tag the question's concept; one I haven't reached yet gets a short answer and is saved for its video
-          const t = await tagsIn(body);
-          const q = (await questionText(t.clean, { commentId: c.id })) || body;
-          const [v] = await sql`SELECT v.concept_id, v.title FROM videos v WHERE v.id = ${Number(req.params.id)}`;
-          const above = (await recentTurns({ commentId: c.id })).slice(0, -1);
-          const r = await route(q, v.concept_id, t, `Asked under the video "${v.title}".${above.length ? `\nThe thread it replies in (oldest first):\n${turnsText(above)}` : ""}`);
-          await sql`UPDATE comments SET concept_id = ${r.conceptId} WHERE id = ${c.id}`;
-          await park(r, q, { commentId: c.id });
-          await replyTo(c.id, t.mention, parkNote(r));
-          if (r.pulled) refill("pulled by #now").catch((e) => app.log.error(e, "refill failed"));
-        })().catch((e) => app.log.error(e, "reply failed"));
+        answerComment(c.id, (m) => app.log.info(m)).catch((e) => app.log.error(e, "reply failed"));
       }
       return c;
     },

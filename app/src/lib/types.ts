@@ -40,6 +40,7 @@ export type Comment = {
   created_at: string;
   persona: { name: string; handle: string; color: string; avatar_url?: string | null } | null;
   answer_video?: AnswerVideo | null; // a reply that is a video (asked for with #video)
+  image?: string | null; // a creator's drawing
   pending?: boolean;
 };
 

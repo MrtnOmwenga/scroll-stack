@@ -16,7 +16,7 @@ import { MEDIA, mediaBase } from "../paths.ts";
 import { PRIORITY, localVoice } from "../gpu.ts";
 import { recentTurns, topicMemory, turnsText } from "../memory.ts";
 import { withImage } from "../images.ts";
-import { conceptList, tagConcept } from "../parked.ts";
+import { conceptList, questionText, tagConcept } from "../parked.ts";
 export { conceptList };
 import { type Reviewer, reviewers } from "./recap.ts";
 import { originalScenes, reviewScene } from "./review.ts";
@@ -117,7 +117,7 @@ Reply with one JSON object only, in a \`\`\`json block, with exactly this shape:
 
 const personaNames = async () => sql<{ id: string; name: string }[]>`SELECT id, name FROM personas`;
 
-/** Finds "#video", "#later", "#now" and an "@name" in a message. `clean` is the text without the tags. */
+/** Finds "#video", "#draw", "#later", "#now" and an "@name" in a message. `clean` is the text without the tags. */
 export function parseTags(body: string, people: { id: string; name: string }[]) {
   const has = (tag: string) => new RegExp(`(^|\\s)#${tag}\\b`, "i").test(body);
   let mention: string | null = null;
@@ -126,8 +126,8 @@ export function parseTags(body: string, people: { id: string; name: string }[]) 
     if (p) { mention = p.id; break; }
   }
   const isPerson = (s: string) => people.some((p) => s.trim().slice(1).toLowerCase() === p.name.toLowerCase() || s.trim().slice(1).toLowerCase() === p.id);
-  const clean = body.replace(/(^|\s)#(video|later|now)\b/gi, " ").replace(/(^|\s)@[a-z][\w-]*/gi, (s) => (isPerson(s) ? " " : s)).replace(/\s+/g, " ").trim();
-  return { wantsVideo: has("video"), later: has("later"), now: has("now"), mention, clean };
+  const clean = body.replace(/(^|\s)#(video|draw|later|now)\b/gi, " ").replace(/(^|\s)@[a-z][\w-]*/gi, (s) => (isPerson(s) ? " " : s)).replace(/\s+/g, " ").trim();
+  return { wantsVideo: has("video"), draw: has("draw"), later: has("later"), now: has("now"), mention, clean };
 }
 
 export async function tagsIn(body: string) {
@@ -183,12 +183,14 @@ export async function requestFromComment(commentId: number, log: (m: string) => 
       ${`That's ${DAILY_LIMIT} videos today, the most we make in a day, so you'll get a written answer this time.`})`;
     return false;
   }
-  const { reviewerId, conceptId } = await choose(t.clean || c.body, t.mention, c.concept_id);
+  // "#video" on its own asks for a video on the question above it
+  const question = (await questionText(t.clean, { commentId })) || c.body;
+  const { reviewerId, conceptId } = await choose(question, t.mention, c.concept_id);
   await sql`UPDATE comments SET concept_id = ${conceptId} WHERE id = ${c.id}`;
   const [placeholder] = await sql`INSERT INTO comments (video_id, parent_id, author, body, concept_id)
     VALUES (${c.video_id}, ${c.id}, ${reviewerId}, 'Making you a video on this. It’ll appear right here in a few minutes.', ${conceptId}) RETURNING id`;
   await sql`INSERT INTO video_requests (question, concept_id, reviewer_id, source_video_id, comment_id)
-    VALUES (${t.clean || c.body}, ${conceptId}, ${reviewerId}, ${c.video_id}, ${placeholder.id})`;
+    VALUES (${question}, ${conceptId}, ${reviewerId}, ${c.video_id}, ${placeholder.id})`;
   log(`[requests] video asked in comment ${commentId}, ${reviewerId} on ${conceptId}`);
   processRequests(log).catch((e) => log(`[requests] failed: ${e}`));
   return true;
@@ -208,7 +210,8 @@ export async function requestFromMessage(personaId: string, messageId: number, l
   }
   // in a chat with a reviewer, they make it; elsewhere the @named or best-fitting reviewer does
   const mention = t.mention ?? (R[personaId] ? personaId : null);
-  const question = t.clean || (m.image ? "Explain what this image shows." : m.body);
+  const question = t.clean || (m.image ? "Explain what this image shows."
+    : (await questionText("", { messageId, room: m.room, personaId })) || m.body);
   const { reviewerId, conceptId } = await choose(question, mention, null, m.image);
   await sql`UPDATE messages SET concept_id = ${conceptId} WHERE id = ${messageId}`;
   const text = reviewerId === personaId

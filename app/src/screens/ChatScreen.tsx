@@ -1,12 +1,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as ImagePicker from "expo-image-picker";
-import { Alert, FlatList, Image, KeyboardAvoidingView, Modal, Pressable, StyleSheet, TextInput, View } from "react-native";
+import { Alert, FlatList, Image, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Avatar } from "../components/Avatar";
 import { TagSuggestions, TagText, VideoReply } from "../components/Tags";
 import { Loader } from "../components/Loader";
 import { T } from "../components/T";
-import { api, mediaUrl } from "../lib/api";
+import { api } from "../lib/api";
+import { Picture, isDrawing } from "../components/Picture";
 import type { Message } from "../lib/types";
 import { C, F, R } from "../theme";
 
@@ -27,8 +28,7 @@ export function RoomAvatar({ size }: { size: number }) {
 type Pending = Message & { clientId: string; upload?: string };
 type Attachment = { uri: string; base64: string };
 
-// a sent image is served from the PC; one still sending is a local file
-const imageUri = (u: string) => (u.startsWith("/media/") ? mediaUrl(u) : u);
+
 
 /**
  * Direct messages with one creator, or the "Ask anyone" room (peer ROOM), where each reply shows who answered.
@@ -45,7 +45,6 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
   const [text, setText] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [attach, setAttach] = useState<Attachment | null>(null);
-  const [viewing, setViewing] = useState<string | null>(null);
   const list = useRef<FlatList<Message>>(null);
 
   const load = useCallback(async () => {
@@ -163,11 +162,8 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
                       <T style={[styles.name, { color: who.color }]}>{who.name}</T>
                     </Pressable>
                   ) : null}
-                  {m.image ? (
-                    <Pressable onPress={() => setViewing(imageUri(m.image!))}>
-                      <Image source={{ uri: imageUri(m.image) }} style={[styles.photo, !!m.body && { marginBottom: 6 }]} resizeMode="cover" />
-                    </Pressable>
-                  ) : null}
+                  {m.image ? <Picture uri={m.image} ratio={isDrawing(m.image) ? 0.8 : 1} /> : null}
+                  {m.image && m.body ? <View style={{ height: 6 }} /> : null}
                   {m.body ? (
                     <T v="body" color={mine ? C.onAccent : C.text}>
                       <TagText text={m.body} color={mine ? C.onAccent : C.text} tagColor={mine ? C.ink : C.accent} />
@@ -206,11 +202,6 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
           <Ionicons name="arrow-up" size={20} color={C.onAccent} />
         </Pressable>
       </View>
-      <Modal visible={!!viewing} transparent animationType="fade" onRequestClose={() => setViewing(null)}>
-        <Pressable style={styles.viewer} onPress={() => setViewing(null)}>
-          {viewing ? <Image source={{ uri: viewing }} style={StyleSheet.absoluteFill} resizeMode="contain" /> : null}
-        </Pressable>
-      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -242,7 +233,5 @@ const styles = StyleSheet.create({
   attached: { paddingHorizontal: 12, paddingTop: 8, flexDirection: "row" },
   thumb: { width: 64, height: 64, borderRadius: R.md },
   unattach: { position: "absolute", left: 66, top: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
-  photo: { width: 220, height: 220, borderRadius: R.md, backgroundColor: C.line },
-  viewer: { flex: 1, backgroundColor: "black" },
   send: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
 });

@@ -24,10 +24,11 @@ function usePeople() {
   return list;
 }
 
-const TAG = /(#(?:video|later|now)\b|@[A-Za-z][\w-]*)/g;
+const TAG = /(#(?:video|draw|later|now)\b|@[A-Za-z][\w-]*)/g;
 
 const HASHTAGS: { tag: string; icon: keyof typeof Ionicons.glyphMap; hint: string }[] = [
   { tag: "#video", icon: "videocam", hint: "answer as a short video" },
+  { tag: "#draw", icon: "brush", hint: "answer with a picture" },
   { tag: "#later", icon: "bookmark", hint: "save for the topic's video" },
   { tag: "#now", icon: "flash", hint: "make that topic next" },
 ];

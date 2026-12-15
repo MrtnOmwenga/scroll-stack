@@ -28,6 +28,8 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 
 ## Done
 - [x] Images in direct messages and Ask anyone (camera or photos); creators read them and keep a one-line description for later context. Needs APK 3 (native image picker).
+- [x] Creators reply with drawings (flow, tree, array, code, comparison) when it helps; `#draw` forces one. Rendered locally as stills.
+- [x] Replies cut off by a server restart are answered at startup.
 - [x] "Ask anyone" room (top of the Creators tab): general questions answered by whichever creator fits; a reply that's only a tag (`#later`) refers to the question above it.
 - [x] Questions ahead of the curriculum are saved for the topic's video (`#later`, `#now`); answer videos get diagrams, code and comparisons with an automatic check; tree layout for diagrams; each question counts toward its own concept.
 - [x] Videos on request: `#video` in a comment or message, `@name` to pick who answers; tag suggestions above the keyboard. GPU work by priority, voice model kept loaded between requests.

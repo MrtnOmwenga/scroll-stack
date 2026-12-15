@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Animated, Dimensions, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { Avatar } from "../components/Avatar";
 import { TagSuggestions, TagText, VideoReply } from "../components/Tags";
+import { Picture, isDrawing } from "../components/Picture";
 import { T } from "../components/T";
 import { C, F } from "../theme";
 import { Ionicons } from "@expo/vector-icons";
@@ -165,6 +166,7 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
             {replyingTo ? <T style={styles.mention}>@{replyingTo.persona?.name ?? "you"} </T> : null}
             <TagText text={c.body} />
           </T>
+          {c.image ? <Picture uri={c.image} width={200} ratio={isDrawing(c.image) ? 0.8 : 1} gap /> : null}
           {c.answer_video ? <VideoReply video={c.answer_video} onPlay={onPlayVideo} /> : null}
           <View style={styles.meta}>
             <T style={styles.date}>{c.pending ? "sending…" : ago(c.created_at)}</T>

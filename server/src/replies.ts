@@ -6,6 +6,7 @@ import { sql } from "./db/index.ts";
 import { json, text } from "./llm.ts";
 import { notify } from "./push.ts";
 import { recentTurns, topicMemory, turnsText } from "./memory.ts";
+import { DrawField, MEDIA_RULE, draw } from "./video/draw.ts";
 
 const SYSTEM = `You play an AI "creator" persona replying in the comment section of a short educational video in a personal app that teaches computer science.
 The viewer: ${LEARNER}
@@ -20,10 +21,12 @@ How to reply:
 - Never condescend. They're smart, just new to this part.
 - Give the complete answer. Your personality may describe how you run videos or reviews (leaving a step for them
   to fill in, setting puzzles); in a reply, keep your voice but drop those habits: never hold back the key step,
-  never end on "something's missing" or a riddle. End with at most one short question, and only if it helps.`;
+  never end on "something's missing" or a riddle. End with at most one short question, and only if it helps.
+${MEDIA_RULE}`;
 
 const Decision = z.object({
   reply: z.string(),
+  draw: DrawField,
   guest: z.string().nullable(),
   guest_angle: z.string().nullable(),
 });
@@ -32,7 +35,7 @@ const Decision = z.object({
  * Reply to a comment of mine. `by`: a creator I @named, who answers instead of the video's creator.
  * `note`: extra instructions for this reply, e.g. that the question runs ahead of the curriculum (parked.ts).
  */
-export async function replyTo(commentId: number, by?: string | null, note = "") {
+export async function replyTo(commentId: number, by?: string | null, note = "", forceDraw = false) {
   const [c] = await sql`SELECT id, video_id, body, concept_id FROM comments WHERE id = ${commentId}`;
   const [v] = await sql`
     SELECT v.id, v.title, v.script, v.persona_id, v.concept_id, co.title AS concept, p.data AS persona
@@ -92,6 +95,13 @@ Set guest to their id and guest_angle to one sentence describing the angle, or b
 
   const [own] = await sql`INSERT INTO comments (video_id, parent_id, author, body, concept_id) VALUES (${v.id}, ${c.id}, ${author}, ${decision.reply}, ${c.concept_id}) RETURNING id`;
   await notify({ kind: "reply", title: `${p.name} replied`, body: decision.reply.slice(0, 140), videoId: v.id, commentId: own.id });
+  // a picture follows the text when the creator chose one, or I asked with #draw
+  const what = decision.draw ?? (forceDraw ? "Whatever best shows the answer to the viewer's question" : null);
+  if (what) {
+    draw({ key: `c${own.id}`, question: c.body, reply: decision.reply, what, persona: { id: author, name: p.name, handle: p.handle, color: p.visuals.color } })
+      .then((d) => d && sql`UPDATE comments SET image = ${d.path}, image_note = ${d.caption} WHERE id = ${own.id}`)
+      .catch((e) => console.warn(`drawing for comment ${own.id} failed: ${e}`));
+  }
 
   if (!note && decision.guest && guests < 2 && decision.guest !== v.persona_id && decision.guest !== author) {
     const [g] = await sql`SELECT id, data FROM personas WHERE id = ${decision.guest}`;
