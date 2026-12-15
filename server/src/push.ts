@@ -58,9 +58,9 @@ async function sendTo(token: string, title: string, body: string, data: Record<s
   else console.warn("push failed", r.status, text);
 }
 
-export async function notify(n: { kind: string; title: string; body?: string; videoId?: number; commentId?: number; personaId?: string }) {
+export async function notify(n: { kind: string; title: string; body?: string; videoId?: number; commentId?: number; personaId?: string; room?: boolean }) {
   // a reply landing in the comments sheet or chat that's open right now is already seen
-  const key = n.personaId ? threadKey.chat(n.personaId) : n.videoId && n.commentId ? threadKey.video(n.videoId) : null;
+  const key = n.room ? threadKey.room() : n.personaId ? threadKey.chat(n.personaId) : n.videoId && n.commentId ? threadKey.video(n.videoId) : null;
   const seen = key !== null && isViewing(key);
   const [row] = await sql`INSERT INTO notifications (kind, title, body, video_id, comment_id, persona_id, read_at)
     VALUES (${n.kind}, ${n.title}, ${n.body ?? null}, ${n.videoId ?? null}, ${n.commentId ?? null}, ${n.personaId ?? null},
@@ -72,6 +72,7 @@ export async function notify(n: { kind: string; title: string; body?: string; vi
   if (n.videoId) data.videoId = String(n.videoId);
   if (n.commentId) data.commentId = String(n.commentId);
   if (n.personaId) data.personaId = n.personaId;
+  if (n.room) data.personaId = "room"; // the app opens the "Ask anyone" room
   for (const t of tokens) {
     try {
       await sendTo(t.token, n.title, n.body ?? "", data);

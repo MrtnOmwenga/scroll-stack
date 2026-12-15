@@ -14,7 +14,7 @@ import { Comments } from "./src/feed/Comments";
 import { CreatorsScreen } from "./src/screens/CreatorsScreen";
 import { InboxScreen } from "./src/screens/InboxScreen";
 import { ProfileScreen } from "./src/screens/ProfileScreen";
-import { ChatScreen, type ChatPeer } from "./src/screens/ChatScreen";
+import { ChatScreen, ROOM, type ChatPeer } from "./src/screens/ChatScreen";
 import { HistoryScreen } from "./src/screens/HistoryScreen";
 import { EmptyState } from "./src/components/EmptyState";
 import { T } from "./src/components/T";
@@ -147,9 +147,13 @@ function Main() {
     setComments((c) => (c && c.video.id === v.id ? { ...c, video: { ...c.video, ...v } } : c));
   }, []);
 
-  const openNotification = async (n: Pick<Notification, "id" | "video_id" | "comment_id" | "persona_id">) => {
+  const openNotification = async (n: Pick<Notification, "id" | "video_id" | "comment_id" | "persona_id"> & { kind?: string }) => {
     api.read(n.id).catch(() => {});
     loadUnread();
+    if (n.kind === "room" || n.persona_id === ROOM.id) {
+      push({ name: "chat", peer: ROOM });
+      return;
+    }
     if (n.persona_id) {
       // a creator answered a direct message
       try {
@@ -295,7 +299,7 @@ function Main() {
         if (s.name === "chat")
           return (
             <SlideIn key={i} style={layer}>
-              <ChatScreen peer={s.peer} top={insets.top} bottom={insets.bottom} onBack={pop} onOpenProfile={() => openPersona(s.peer.id)} onPlayVideo={playVideo} />
+              <ChatScreen peer={s.peer} top={insets.top} bottom={insets.bottom} onBack={pop} onOpenProfile={() => openPersona(s.peer.id)} onPlayVideo={playVideo} onOpenChat={openChat} />
             </SlideIn>
           );
         if (s.name === "history")

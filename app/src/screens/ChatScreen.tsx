@@ -10,10 +10,30 @@ import type { Message } from "../lib/types";
 import { C, F, R } from "../theme";
 
 export type ChatPeer = { id: string; name: string; handle: string; color: string; avatar_url: string | null };
+
+/** "Ask anyone": the group chat with every creator, where whoever fits the question best answers. */
+export const ROOM: ChatPeer = { id: "room", name: "Ask anyone", handle: "the right creator answers", color: C.accent, avatar_url: null };
+
+/** The room's picture: a group icon instead of a face. */
+export function RoomAvatar({ size }: { size: number }) {
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" }}>
+      <Ionicons name="people" size={size * 0.5} color={C.onAccent} />
+    </View>
+  );
+}
 type Pending = Message & { clientId: string };
 
-/** Direct messages with one creator. Questions asked here count toward that topic's reviews. */
-export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVideo }: { peer: ChatPeer; top: number; bottom: number; onBack: () => void; onOpenProfile: () => void; onPlayVideo: (id: number) => void }) {
+/**
+ * Direct messages with one creator, or the "Ask anyone" room (peer ROOM), where each reply shows who answered.
+ * Questions asked here count toward that topic's reviews.
+ */
+export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVideo, onOpenChat }: {
+  peer: ChatPeer; top: number; bottom: number; onBack: () => void; onOpenProfile: () => void; onPlayVideo: (id: number) => void;
+  /** room only: tapping a creator's name continues with them in their own chat */
+  onOpenChat?: (p: ChatPeer) => void;
+}) {
+  const room = peer.id === ROOM.id;
   const [items, setItems] = useState<Message[]>([]);
   const [outbox, setOutbox] = useState<Pending[]>([]);
   const [text, setText] = useState("");
@@ -65,8 +85,8 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
     <KeyboardAvoidingView behavior="height" style={styles.screen}>
       <View style={[styles.bar, { paddingTop: top + 6 }]}>
         <Pressable onPress={onBack} hitSlop={12}><Ionicons name="chevron-back" size={26} color={C.text} /></Pressable>
-        <Pressable style={styles.peer} onPress={onOpenProfile}>
-          <Avatar name={peer.name} color={peer.color} url={peer.avatar_url} size={34} />
+        <Pressable style={styles.peer} onPress={room ? undefined : onOpenProfile}>
+          {room ? <RoomAvatar size={34} /> : <Avatar name={peer.name} color={peer.color} url={peer.avatar_url} size={34} />}
           <View>
             <T v="heading">{peer.name}</T>
             <T v="meta" style={{ fontSize: 11 }}>{peer.handle}</T>
@@ -85,18 +105,31 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
           ListHeaderComponent={waiting ? <Typing color={peer.color} /> : undefined}
           ListFooterComponent={
             <View style={styles.intro}>
-              <Avatar name={peer.name} color={peer.color} url={peer.avatar_url} size={72} />
+              {room ? <RoomAvatar size={72} /> : <Avatar name={peer.name} color={peer.color} url={peer.avatar_url} size={72} />}
               <T v="title" style={{ marginTop: 10 }}>{peer.name}</T>
               <T v="small" style={{ textAlign: "center", marginTop: 4 }}>
-                Ask about anything: something from work, a podcast, docs, or one of the videos. Add #video to get the answer as a short video.
+                {room
+                  ? "Not sure who to ask? Ask here and the creator who knows the topic answers. @name picks someone yourself, and #video gets the answer as a short video."
+                  : "Ask about anything: something from work, a podcast, docs, or one of the videos. Add #video to get the answer as a short video."}
               </T>
             </View>
           }
           renderItem={({ item: m }) => {
             const mine = m.author === "me";
+            const who = room && !mine ? m.persona : null;
             return (
-              <View style={[styles.msgRow, mine && { justifyContent: "flex-end" }]}>
+              <View style={[styles.msgRow, mine && { justifyContent: "flex-end" }, who && { gap: 8, alignItems: "flex-end" }]}>
+                {who ? (
+                  <Pressable onPress={() => onOpenChat?.(who)} hitSlop={6}>
+                    <Avatar name={who.name} color={who.color} url={who.avatar_url} size={28} />
+                  </Pressable>
+                ) : null}
                 <View style={[styles.bubble, mine ? styles.mine : styles.theirs, m.pending && { opacity: 0.6 }]}>
+                  {who ? (
+                    <Pressable onPress={() => onOpenChat?.(who)} hitSlop={4}>
+                      <T style={[styles.name, { color: who.color }]}>{who.name}</T>
+                    </Pressable>
+                  ) : null}
                   <T v="body" color={mine ? C.onAccent : C.text}>
                     <TagText text={m.body} color={mine ? C.onAccent : C.text} tagColor={mine ? C.ink : C.accent} />
                   </T>
@@ -114,7 +147,7 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
           style={styles.input}
           value={text}
           onChangeText={setText}
-          placeholder={`Message ${peer.name}…`}
+          placeholder={room ? "Ask anything…" : `Message ${peer.name}…`}
           placeholderTextColor={C.faint}
           multiline
         />
@@ -145,6 +178,7 @@ const styles = StyleSheet.create({
   bubble: { maxWidth: "82%", borderRadius: R.lg, paddingHorizontal: 14, paddingVertical: 10 },
   mine: { backgroundColor: C.accent, borderBottomRightRadius: 4 },
   theirs: { backgroundColor: C.raised, borderBottomLeftRadius: 4 },
+  name: { fontFamily: F.bold, fontSize: 12, marginBottom: 2 },
   tag: { fontFamily: F.mono, fontSize: 10, color: C.onAccent, opacity: 0.6, marginTop: 4 },
   inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, paddingTop: 8, borderTopWidth: 1, borderColor: C.line },
   input: { flex: 1, color: C.text, fontFamily: F.regular, fontSize: 15, backgroundColor: C.raised, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, maxHeight: 120 },

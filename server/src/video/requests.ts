@@ -195,14 +195,14 @@ export async function requestFromComment(commentId: number, log: (m: string) => 
 
 /** Same for a direct message to `personaId`. The video arrives in that chat. */
 export async function requestFromMessage(personaId: string, messageId: number, log: (m: string) => void): Promise<boolean> {
-  const [m] = await sql`SELECT id, body FROM messages WHERE id = ${messageId}`;
+  const [m] = await sql`SELECT id, body, room FROM messages WHERE id = ${messageId}`;
   const t = await tagsIn(m.body);
   if (!t.wantsVideo) return false;
   const R = reviewers();
   const [peer] = await sql`SELECT name FROM personas WHERE id = ${personaId}`;
   if ((await usedToday()) >= DAILY_LIMIT) {
-    await sql`INSERT INTO messages (persona_id, author, body) VALUES (${personaId}, ${personaId},
-      ${`That's ${DAILY_LIMIT} videos today, the most we make in a day, so here's a written answer instead.`})`;
+    await sql`INSERT INTO messages (persona_id, author, body, room) VALUES (${personaId}, ${personaId},
+      ${`That's ${DAILY_LIMIT} videos today, the most we make in a day, so here's a written answer instead.`}, ${m.room})`;
     return false;
   }
   // in a chat with a reviewer, they make it; elsewhere the @named or best-fitting reviewer does
@@ -212,7 +212,7 @@ export async function requestFromMessage(personaId: string, messageId: number, l
   const text = reviewerId === personaId
     ? "Making you a video on this. It’ll appear right here in a few minutes."
     : `I’ve asked ${R[reviewerId].name} to make you a video on this. It’ll appear right here in a few minutes.`;
-  const [placeholder] = await sql`INSERT INTO messages (persona_id, author, body, concept_id) VALUES (${personaId}, ${personaId}, ${text}, ${conceptId}) RETURNING id`;
+  const [placeholder] = await sql`INSERT INTO messages (persona_id, author, body, concept_id, room) VALUES (${personaId}, ${personaId}, ${text}, ${conceptId}, ${m.room}) RETURNING id`;
   // a video on the same concept I've watched, for a picture to reuse
   const [src] = await sql`SELECT v.id FROM videos v WHERE v.concept_id = ${conceptId} AND v.status = 'ready' AND v.type NOT IN ('review', 'bite', 'answer')
     AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id) ORDER BY v.id DESC LIMIT 1`;
@@ -317,8 +317,10 @@ async function make(req: Record<string, any>, log: (m: string) => void) {
     const thread = await sql`SELECT cm.author, cm.body FROM comments cm WHERE cm.video_id = ${req.source_video_id} AND cm.id < ${req.comment_id} ORDER BY cm.id`;
     conversation = thread.map((t) => `${t.author === "me" ? "Viewer" : t.author}: ${t.body}`).join("\n");
   } else {
-    const [m] = await sql`SELECT persona_id FROM messages WHERE id = ${req.message_id}`;
-    const msgs = await sql`SELECT author, body FROM messages WHERE persona_id = ${m.persona_id} AND id < ${req.message_id} ORDER BY id DESC LIMIT 12`;
+    const [m] = await sql`SELECT persona_id, room FROM messages WHERE id = ${req.message_id}`;
+    const msgs = m.room
+      ? await sql`SELECT author, body FROM messages WHERE room AND id < ${req.message_id} ORDER BY id DESC LIMIT 12`
+      : await sql`SELECT author, body FROM messages WHERE persona_id = ${m.persona_id} AND NOT room AND id < ${req.message_id} ORDER BY id DESC LIMIT 12`;
     conversation = msgs.reverse().map((t) => `${t.author === "me" ? "Viewer" : t.author}: ${t.body}`).join("\n");
   }
 
@@ -370,8 +372,9 @@ async function make(req: Record<string, any>, log: (m: string) => void) {
     await sql`UPDATE comments SET body = ${a.reply}, answer_video_id = ${v.id} WHERE id = ${req.comment_id}`;
     await notify({ kind: "reply", title: `${r.name} made you a video`, body: a.title, videoId: req.source_video_id, commentId: req.comment_id });
   } else {
-    const [m] = await sql`UPDATE messages SET body = ${a.reply}, answer_video_id = ${v.id}, read_at = NULL, created_at = now() WHERE id = ${req.message_id} RETURNING persona_id`;
-    await notify({ kind: "dm", title: `${r.name} made you a video`, body: a.title, personaId: m.persona_id });
+    const [m] = await sql`UPDATE messages SET body = ${a.reply}, answer_video_id = ${v.id}, read_at = NULL, created_at = now() WHERE id = ${req.message_id} RETURNING persona_id, room`;
+    await notify(m.room ? { kind: "room", title: `${r.name} made you a video`, body: a.title, room: true }
+      : { kind: "dm", title: `${r.name} made you a video`, body: a.title, personaId: m.persona_id });
   }
   log(`[requests] #${req.id} ready as video #${v.id} (${durationS.toFixed(0)}s long, made in ${Math.round((Date.now() - t0) / 1000)}s)`);
 }

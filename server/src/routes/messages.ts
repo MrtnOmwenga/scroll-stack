@@ -5,11 +5,11 @@ import { LEARNER } from "../learner.ts";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { sql } from "../db/index.ts";
-import { json } from "../llm.ts";
+import { HAIKU, json } from "../llm.ts";
 import { notify } from "../push.ts";
 import { threadKey, viewing } from "../presence.ts";
 import { requestFromMessage, tagsIn } from "../video/requests.ts";
-import { park, parkNote, route } from "../parked.ts";
+import { park, parkNote, questionText, route } from "../parked.ts";
 import { refill } from "../worker.ts";
 
 const SYSTEM = `You play an AI "creator" persona in a personal app that teaches computer science through short videos.
@@ -30,80 +30,202 @@ How to reply:
 - Never condescend.`;
 
 const Reply = z.object({ reply: z.string() });
+const RoomReply = z.object({
+  reply: z.string(),
+  guest: z.string().nullable().describe("Id of ONE other creator whose field adds a genuinely different, useful angle, or null (the usual case)"),
+  guest_angle: z.string().nullable().describe("One sentence: the angle they'd add, or null"),
+});
 
-/** `note`: extra instructions, e.g. that the question runs ahead of the curriculum. `conceptId`: what it's about. */
-async function replyTo(personaId: string, messageId: number, note: string, conceptId: string | null) {
+const ROOM = `You're answering in "Ask anyone", a group chat with every creator in the app. The viewer asks general
+questions there when they don't know who to ask, and whoever fits best answers. You were picked for this one.
+Other creators may have answered earlier messages in the room; build on what they said rather than repeating it.`;
+
+/** Recent room messages, oldest first, with who wrote each. */
+async function roomHistory(before: number, n: number) {
+  const rows = await sql`SELECT m.author, m.body, p.name FROM messages m LEFT JOIN personas p ON p.id = m.author
+    WHERE m.room AND m.id <= ${before} ORDER BY m.id DESC LIMIT ${n}`;
+  return rows.reverse().map((m) => `${m.author === "me" ? "Viewer" : m.name}: ${m.body}`).join("\n");
+}
+
+/**
+ * A creator answers my message. `note`: extra instructions, e.g. that the question runs ahead of the curriculum.
+ * `conceptId`: what it's about. `room`: the message is in "Ask anyone", where another creator may add an angle.
+ */
+async function replyTo(personaId: string, messageId: number, note: string, conceptId: string | null, room = false) {
   const [p] = await sql`SELECT id, name, handle, style, data FROM personas WHERE id = ${personaId}`;
-  const history = await sql`SELECT id, author, body FROM messages WHERE persona_id = ${personaId} ORDER BY id DESC LIMIT 20`;
-  const others = await sql`SELECT name, data->>'tagline' AS tagline FROM personas WHERE id <> ${personaId} AND style NOT IN ('review', 'bite')`;
+  const others = await sql`SELECT id, name, data->>'tagline' AS tagline FROM personas WHERE id <> ${personaId} AND style NOT IN ('review', 'bite')`;
   const d = p.data;
+  const conversation = room
+    ? await roomHistory(messageId, 16)
+    : (await sql`SELECT author, body FROM messages WHERE persona_id = ${personaId} AND NOT room ORDER BY id DESC LIMIT 20`)
+        .reverse().map((m) => `${m.author === "me" ? "Viewer" : p.name}: ${m.body}`).join("\n");
   const r = await json({
-    purpose: `dm:${personaId}`,
-    system: SYSTEM,
-    schema: Reply,
+    purpose: room ? `room:${personaId}` : `dm:${personaId}`,
+    system: room ? `${SYSTEM}\n\n${ROOM}` : SYSTEM,
+    schema: room ? RoomReply : Reply,
     effort: "low",
     maxTokens: 4000,
     messages: [{
       role: "user",
       content: `You are ${p.name} (${p.handle}). ${d.tagline ?? ""}
 Personality: ${String(d.personality ?? "").trim()}
-Other creators: ${others.map((o) => `${o.name} (${o.tagline})`).join("; ")}
+Other creators: ${others.map((o) => `${room ? `${o.id}: ` : ""}${o.name} (${o.tagline})`).join("; ")}
 
 Conversation so far (oldest first):
-${history.reverse().map((m) => `${m.author === "me" ? "Viewer" : p.name}: ${m.body}`).join("\n")}
+${conversation}
 
-Reply to the viewer's latest message.${note}`,
+Reply to the viewer's latest message.${note}${room && !note ? "\nThen decide whether ONE other creator should add a second angle. Usually not: only when the question genuinely spans their field too." : ""}`,
     }],
   });
-  await sql`INSERT INTO messages (persona_id, author, body, concept_id) VALUES (${personaId}, ${personaId}, ${r.reply}, ${conceptId})`;
-  await notify({ kind: "dm", title: `${p.name} replied`, body: r.reply.slice(0, 140), personaId });
+  await sql`INSERT INTO messages (persona_id, author, body, concept_id, room) VALUES (${personaId}, ${personaId}, ${r.reply}, ${conceptId}, ${room})`;
+  await notify(room ? { kind: "room", title: `${p.name} answered in Ask anyone`, body: r.reply.slice(0, 140), room: true }
+    : { kind: "dm", title: `${p.name} replied`, body: r.reply.slice(0, 140), personaId });
+
+  const g = room && !note && "guest" in r && r.guest && r.guest !== personaId ? others.find((o) => o.id === r.guest) : null;
+  if (!g) return;
+  const [gp] = await sql`SELECT id, name, handle, data FROM personas WHERE id = ${g.id}`;
+  const second = await json({
+    purpose: `room:${gp.id}:guest`,
+    system: `${SYSTEM}\n\n${ROOM}`,
+    schema: Reply,
+    effort: "low",
+    maxTokens: 3000,
+    messages: [{
+      role: "user",
+      content: `You are ${gp.name} (${gp.handle}). ${gp.data.tagline ?? ""}
+Personality: ${String(gp.data.personality ?? "").trim()}
+${p.name} already answered. Add a second angle from your field: ${"guest_angle" in r ? r.guest_angle : ""}
+Don't repeat ${p.name}; keep it short (20-80 words).
+
+Conversation so far (oldest first):
+${await roomHistory(Number.MAX_SAFE_INTEGER, 16)}`,
+    }],
+  });
+  await sql`INSERT INTO messages (persona_id, author, body, concept_id, room) VALUES (${gp.id}, ${gp.id}, ${second.reply}, ${conceptId}, true)`;
+  await notify({ kind: "room", title: `${gp.name} added another angle`, body: second.reply.slice(0, 140), room: true });
+}
+
+const Pick = z.object({ persona: z.string().describe("Id of the creator who should answer") });
+
+/**
+ * Who answers a room question: the creator I @named; else the creator who teaches the question's concept;
+ * else Haiku picks by field, preferring whoever answered last when it's a follow-up.
+ */
+async function roomResponder(question: string, mention: string | null, conceptId: string | null, messageId: number) {
+  if (mention) return mention;
+  if (conceptId) {
+    const [c] = await sql`SELECT c.persona_id FROM concepts c JOIN personas p ON p.id = c.persona_id WHERE c.id = ${conceptId} AND p.style NOT IN ('review', 'bite')`;
+    if (c) return c.persona_id as string;
+  }
+  const creators = await sql`SELECT id, name, data->>'tagline' AS tagline FROM personas WHERE style NOT IN ('review', 'bite') ORDER BY id`;
+  const [last] = await sql`SELECT author FROM messages WHERE room AND author <> 'me' AND id < ${messageId} ORDER BY id DESC LIMIT 1`;
+  const r = await json({
+    purpose: "room:pick",
+    model: HAIKU,
+    system: "You pick which creator in a learning app should answer a viewer's question, by their field.",
+    schema: Pick,
+    effort: "low",
+    maxTokens: 1000,
+    messages: [{
+      role: "user",
+      content: `Creators (id: name, field):
+${creators.map((c) => `${c.id}: ${c.name}, ${c.tagline}`).join("\n")}
+
+Recent conversation (oldest first):
+${await roomHistory(messageId - 1, 6) || "(none)"}
+
+Question: "${question}"
+${last ? `If it's a follow-up to the last answer, pick ${last.author}, who gave it.` : ""}`,
+    }],
+  });
+  return creators.some((c) => c.id === r.persona) ? r.persona : (last?.author ?? creators[0].id);
 }
 
 export async function messageRoutes(app: FastifyInstance) {
-  // conversations, newest first
-  app.get("/api/messages", async () =>
-    sql`SELECT DISTINCT ON (m.persona_id) m.persona_id, m.author, m.body, m.created_at, p.name, p.handle, p.data->'visuals'->>'color' AS color,
-          (SELECT count(*)::int FROM messages u WHERE u.persona_id = m.persona_id AND u.author <> 'me' AND u.read_at IS NULL) AS unread
-        FROM messages m JOIN personas p ON p.id = m.persona_id ORDER BY m.persona_id, m.id DESC`
-      .then((rows) => rows.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at))));
+  // conversations, newest first, with "Ask anyone" always on top
+  app.get("/api/messages", async () => {
+    const dms = await sql`SELECT DISTINCT ON (m.persona_id) m.persona_id, m.author, m.body, m.created_at, p.name, p.handle, p.data->'visuals'->>'color' AS color,
+          (SELECT count(*)::int FROM messages u WHERE u.persona_id = m.persona_id AND NOT u.room AND u.author <> 'me' AND u.read_at IS NULL) AS unread
+        FROM messages m JOIN personas p ON p.id = m.persona_id WHERE NOT m.room ORDER BY m.persona_id, m.id DESC`;
+    const [last] = await sql`SELECT m.author, m.body, m.created_at, p.name FROM messages m LEFT JOIN personas p ON p.id = m.author WHERE m.room ORDER BY m.id DESC LIMIT 1`;
+    const [{ unread }] = await sql`SELECT count(*)::int AS unread FROM messages WHERE room AND author <> 'me' AND read_at IS NULL`;
+    const room = {
+      persona_id: "room", name: "Ask anyone", handle: "every creator", color: null, unread,
+      author: last ? (last.author === "me" ? "me" : "creator") : "creator",
+      body: last ? (last.author === "me" ? last.body : `${last.name}: ${last.body}`) : "Not sure who to ask? Ask here and the right creator answers.",
+      created_at: last?.created_at ?? null,
+    };
+    return [room, ...dms.sort((a, b) => +new Date(b.created_at) - +new Date(a.created_at))];
+  });
 
-  app.get<{ Params: { persona: string } }>("/api/messages/:persona", async (req) => {
-    const rows = await sql`
+  const thread = (where: ReturnType<typeof sql>) => sql`
       SELECT m.id, m.author, m.body, m.created_at, c.title AS concept,
         CASE WHEN av.id IS NULL THEN NULL ELSE json_build_object('id', av.id, 'title', av.title, 'duration_s', av.duration_s,
-          'thumb', '/media/videos/' || av.id || '/thumb.jpg') END AS answer_video
+          'thumb', '/media/videos/' || av.id || '/thumb.jpg') END AS answer_video,
+        CASE WHEN m.author = 'me' THEN NULL ELSE json_build_object('id', p.id, 'name', p.name, 'handle', p.handle,
+          'color', p.data->'visuals'->>'color', 'avatar_url', '/media/avatars/' || p.id || '.png') END AS persona
       FROM messages m LEFT JOIN concepts c ON c.id = m.concept_id LEFT JOIN videos av ON av.id = m.answer_video_id AND av.status = 'ready'
-      WHERE m.persona_id = ${req.params.persona} ORDER BY m.id`;
-    viewing(threadKey.chat(req.params.persona));
-    await sql`UPDATE messages SET read_at = now() WHERE persona_id = ${req.params.persona} AND author <> 'me' AND read_at IS NULL`;
-    await sql`UPDATE notifications SET read_at = now() WHERE persona_id = ${req.params.persona} AND read_at IS NULL`;
+        LEFT JOIN personas p ON p.id = m.author
+      WHERE ${where} ORDER BY m.id`;
+
+  app.get<{ Params: { persona: string } }>("/api/messages/:persona", async (req) => {
+    const id = req.params.persona;
+    if (id === "room") {
+      viewing(threadKey.room());
+      const rows = await thread(sql`m.room`);
+      await sql`UPDATE messages SET read_at = now() WHERE room AND author <> 'me' AND read_at IS NULL`;
+      await sql`UPDATE notifications SET read_at = now() WHERE kind = 'room' AND read_at IS NULL`;
+      return rows;
+    }
+    const rows = await thread(sql`m.persona_id = ${id} AND NOT m.room`);
+    viewing(threadKey.chat(id));
+    await sql`UPDATE messages SET read_at = now() WHERE persona_id = ${id} AND NOT room AND author <> 'me' AND read_at IS NULL`;
+    await sql`UPDATE notifications SET read_at = now() WHERE persona_id = ${id} AND read_at IS NULL`;
     return rows;
   });
 
   app.post<{ Params: { persona: string }; Body: { body: string; clientId?: string } }>("/api/messages/:persona", async (req, reply) => {
     const body = (req.body?.body ?? "").trim();
     if (!body) return reply.code(400).send({ error: "empty" });
-    const [persona] = await sql`SELECT 1 FROM personas WHERE id = ${req.params.persona}`;
-    if (!persona) return reply.code(404).send({ error: "no such creator" });
+    const room = req.params.persona === "room";
+    // in the room, a message is filed under whoever answered last until it's routed
+    const [target] = room
+      ? await sql`SELECT coalesce((SELECT author FROM messages WHERE room AND author <> 'me' ORDER BY id DESC LIMIT 1),
+          (SELECT id FROM personas WHERE style NOT IN ('review', 'bite') ORDER BY id LIMIT 1)) AS id`
+      : await sql`SELECT id FROM personas WHERE id = ${req.params.persona}`;
+    if (!target) return reply.code(404).send({ error: "no such creator" });
     const [m] = await sql`
-      INSERT INTO messages (persona_id, author, body, client_id) VALUES (${req.params.persona}, 'me', ${body}, ${req.body.clientId ?? null})
+      INSERT INTO messages (persona_id, author, body, client_id, room) VALUES (${target.id}, 'me', ${body}, ${req.body.clientId ?? null}, ${room})
       ON CONFLICT (client_id) DO UPDATE SET body = EXCLUDED.body
       RETURNING id, author, body, created_at, (xmax = 0) AS inserted`;
     if (m.inserted) {
-      const persona = req.params.persona;
+      const log = (x: string) => app.log.info(x);
       (async () => {
-        // "#video" asks for the answer as a video, made by a reviewer and sent in this chat
-        if (await requestFromMessage(persona, m.id, (x) => app.log.info(x))) return;
-        // tag the question's concept; one I haven't reached yet gets a short answer and is saved for its video
         const t = await tagsIn(body);
-        const recent = await sql`SELECT author, body FROM messages WHERE persona_id = ${persona} AND id < ${m.id} ORDER BY id DESC LIMIT 6`;
-        const context = recent.length ? `Earlier in this chat (newest first):\n${recent.map((x) => `${x.author === "me" ? "Viewer" : x.author}: ${x.body}`).join("\n")}` : "";
-        const r = await route(t.clean || body, null, t, context);
+        const q = (await questionText(t.clean, { messageId: m.id, room, personaId: target.id })) || body;
+        let persona: string = target.id;
+        let context: string;
+        let routed: Awaited<ReturnType<typeof route>> | null = null;
+        if (room) {
+          // pick who answers from the question's concept; they get the message (and any #video request)
+          const before = await roomHistory(m.id - 1, 6);
+          context = before ? `Earlier in this chat (oldest first):\n${before}` : "";
+          routed = await route(q, null, t, context);
+          persona = await roomResponder(q, t.mention, routed.conceptId, m.id);
+          await sql`UPDATE messages SET persona_id = ${persona} WHERE id = ${m.id}`;
+        } else {
+          const recent = await sql`SELECT author, body FROM messages WHERE persona_id = ${persona} AND NOT room AND id < ${m.id} ORDER BY id DESC LIMIT 6`;
+          context = recent.length ? `Earlier in this chat (newest first):\n${recent.map((x) => `${x.author === "me" ? "Viewer" : x.author}: ${x.body}`).join("\n")}` : "";
+        }
+        // "#video" asks for the answer as a video, made by a reviewer and sent in this chat
+        if (await requestFromMessage(persona, m.id, log)) return;
+        // tag the question's concept; one I haven't reached yet gets a short answer and is saved for its video
+        const r = routed ?? (await route(q, null, t, context));
         if (r.conceptId) await sql`UPDATE messages SET concept_id = ${r.conceptId} WHERE id = ${m.id}`;
-        await park(r, t.clean || body, { messageId: m.id, personaId: persona });
-        await replyTo(persona, m.id, parkNote(r), r.conceptId);
+        await park(r, q, { messageId: m.id, personaId: persona });
+        await replyTo(persona, m.id, parkNote(r), r.conceptId, room);
         if (r.pulled) refill("pulled by #now").catch((e) => app.log.error(e, "refill failed"));
-      })().catch((e) => app.log.error(e, "dm reply failed"));
+      })().catch((e) => app.log.error(e, room ? "room reply failed" : "dm reply failed"));
     }
     return m;
   });

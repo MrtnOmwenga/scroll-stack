@@ -7,6 +7,7 @@ const lastSeen = new Map<string, number>();
 export const threadKey = {
   video: (id: number) => `video:${id}`,
   chat: (personaId: string) => `chat:${personaId}`,
+  room: () => "room",
 };
 
 export function viewing(key: string) {

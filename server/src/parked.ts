@@ -107,6 +107,28 @@ Give a short intuition-level answer (25-60 words): the core idea in plain words,
   }. Don't make it sound like a brush-off.`;
 }
 
+/**
+ * The question a message is asking. A reply that's only tags ("#later") refers to my last question before it:
+ * up the comment thread, or earlier in the chat.
+ */
+export async function questionText(clean: string, at: { commentId?: number; messageId?: number; room?: boolean; personaId?: string }) {
+  if (clean) return clean;
+  const strip = (b: string) => b.replace(/(^|\s)[#@][\w-]+/g, " ").replace(/\s+/g, " ").trim();
+  if (at.commentId) {
+    const up = await sql<{ author: string; body: string }[]>`
+      WITH RECURSIVE up(id, parent_id, author, body, depth) AS (
+        SELECT id, parent_id, author, body, 0 FROM comments WHERE id = ${at.commentId}
+        UNION ALL SELECT c.id, c.parent_id, c.author, c.body, up.depth + 1 FROM comments c JOIN up ON c.id = up.parent_id)
+      SELECT author, body FROM up WHERE depth > 0 ORDER BY depth`;
+    for (const c of up) if (c.author === "me" && strip(c.body)) return strip(c.body);
+  } else if (at.messageId) {
+    const prev = await sql<{ body: string }[]>`SELECT body FROM messages WHERE author = 'me' AND id < ${at.messageId}
+      AND (${!!at.room} AND room OR NOT ${!!at.room} AND NOT room AND persona_id = ${at.personaId ?? ""}) ORDER BY id DESC LIMIT 5`;
+    for (const m of prev) if (strip(m.body)) return strip(m.body);
+  }
+  return clean;
+}
+
 /** Open questions on a concept, oldest first, for its next video to open with. */
 export async function parkedFor(conceptId: string) {
   return sql<{ id: number; question: string; days: number }[]>`
@@ -143,9 +165,12 @@ export async function deliverParked(ids: number[], videoId: number) {
       await notify({ kind: "reply", title: `${v.name} answered your question`, body: v.title, videoId: c.video_id, commentId: r.id });
     } else if (q.persona_id) {
       const body = q.persona_id === v.persona_id ? mine : `${v.name}'s new video answers this in full. It opens with your question.`;
-      await sql`INSERT INTO messages (persona_id, author, body, concept_id, answer_video_id)
-        VALUES (${q.persona_id}, ${q.persona_id}, ${body}, ${q.concept_id}, ${videoId})`;
-      await notify({ kind: "dm", title: `Your question has its video`, body: v.title, personaId: q.persona_id });
+      const [orig] = await sql`SELECT room FROM messages WHERE id = ${q.message_id}`;
+      const room = !!orig?.room;
+      await sql`INSERT INTO messages (persona_id, author, body, concept_id, answer_video_id, room)
+        VALUES (${q.persona_id}, ${q.persona_id}, ${body}, ${q.concept_id}, ${videoId}, ${room})`;
+      await notify(room ? { kind: "room", title: "Your question has its video", body: v.title, room: true }
+        : { kind: "dm", title: `Your question has its video`, body: v.title, personaId: q.persona_id });
     }
   }
 }

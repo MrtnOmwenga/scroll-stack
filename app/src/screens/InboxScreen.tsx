@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { Avatar } from "../components/Avatar";
+import { RoomAvatar } from "./ChatScreen";
 import { Loader } from "../components/Loader";
 import { ScreenHeader } from "../components/ScreenHeader";
 import { T } from "../components/T";
@@ -54,14 +55,14 @@ export function InboxScreen({ top, onOpen, onOpenChat, onRead }: Props) {
           convos.map((c) => {
             const p = people.get(c.persona_id);
             return (
-              <Pressable key={c.persona_id} style={styles.row} onPress={() => onOpenChat({ id: c.persona_id, name: c.name, handle: c.handle, color: c.color, avatar_url: p?.avatar_url ?? null })}>
-                <Avatar name={c.name} color={c.color} url={p?.avatar_url} size={48} />
+              <Pressable key={c.persona_id} style={styles.row} onPress={() => onOpenChat({ id: c.persona_id, name: c.name, handle: c.handle, color: c.color ?? C.accent, avatar_url: p?.avatar_url ?? null })}>
+                {c.persona_id === "room" ? <RoomAvatar size={48} /> : <Avatar name={c.name} color={c.color ?? C.accent} url={p?.avatar_url} size={48} />}
                 <View style={{ flex: 1 }}>
                   <T v="heading">{c.name}</T>
                   <T v="small" numberOfLines={1} color={c.unread ? C.text : C.muted}>{c.author === "me" ? "You: " : ""}{c.body}</T>
                 </View>
                 <View style={{ alignItems: "flex-end", gap: 6 }}>
-                  <T v="meta" style={{ fontSize: 11 }}>{ago(c.created_at)}</T>
+                  {c.created_at ? <T v="meta" style={{ fontSize: 11 }}>{ago(c.created_at)}</T> : null}
                   {c.unread ? <View style={styles.unread} /> : null}
                 </View>
               </Pressable>

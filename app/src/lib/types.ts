@@ -59,9 +59,11 @@ export type Notification = {
   color: string | null;
 };
 
-export type Message = { id: number; author: string; body: string; created_at: string; concept?: string | null; answer_video?: AnswerVideo | null; pending?: boolean };
+export type MessageAuthor = { id: string; name: string; handle: string; color: string; avatar_url: string | null };
+export type Message = { id: number; author: string; body: string; created_at: string; concept?: string | null; answer_video?: AnswerVideo | null; pending?: boolean; persona?: MessageAuthor | null };
 
-export type Conversation = { persona_id: string; author: string; body: string; created_at: string; name: string; handle: string; color: string; unread: number };
+/** persona_id "room" is "Ask anyone", the group chat where the best-fitting creator answers. */
+export type Conversation = { persona_id: string; author: string; body: string; created_at: string | null; name: string; handle: string; color: string | null; unread: number };
 
 export type CreatorSummary = Persona & { tagline: string; videos: number; role: "creator" | "reviewer" | "bites" };
 

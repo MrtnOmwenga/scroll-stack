@@ -55,6 +55,7 @@ The worker (`worker.ts`) runs every 10 minutes. It aims for about three days of 
 
 - **Comments** (`replies.ts`). The video's creator answers first, with the complete answer (no held-back steps or puzzles, even from reviewers who use them in their videos). A creator from a related field may add a second angle. Each comment counts towards the concept it's about, not just the video's.
 - **Messages** (`routes/messages.ts`). Ask any creator anything. The question is tagged with a concept, so it counts towards your reviews.
+- **Ask anyone** (`routes/messages.ts`). A group chat with every creator, stored with direct messages but flagged `room`. Each question is tagged with its concept and answered by the creator who teaches it; with no clear concept, Haiku picks by field and prefers whoever answered last for a follow-up. `@name` overrides. A second creator can add an angle when a question spans their field too. Your message is filed under the creator who answered, so it counts toward understanding like a direct message. `#video`, `#later` and `#now` work here too.
 - **Presence** (`presence.ts`). A reply that lands while you have the thread open is stored as read and doesn't buzz the phone.
 
 ## The app
