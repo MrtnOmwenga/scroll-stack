@@ -26,6 +26,14 @@
     "plugins": [
       "expo-video",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "Attach a photo or screenshot to a question.",
+          "cameraPermission": "Take a photo to ask a creator about it.",
+          "microphonePermission": false
+        }
+      ],
+      [
         "expo-build-properties",
         {
           "android": {

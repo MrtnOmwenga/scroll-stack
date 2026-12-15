@@ -60,7 +60,9 @@ export type Notification = {
 };
 
 export type MessageAuthor = { id: string; name: string; handle: string; color: string; avatar_url: string | null };
-export type Message = { id: number; author: string; body: string; created_at: string; concept?: string | null; answer_video?: AnswerVideo | null; pending?: boolean; persona?: MessageAuthor | null };
+export type Message = { id: number; author: string; body: string; created_at: string; concept?: string | null; answer_video?: AnswerVideo | null; pending?: boolean; persona?: MessageAuthor | null;
+  /** an attached image, served from the PC (or a local file while it's still sending) */
+  image?: string | null };
 
 /** persona_id "room" is "Ask anyone", the group chat where the best-fitting creator answers. */
 export type Conversation = { persona_id: string; author: string; body: string; created_at: string | null; name: string; handle: string; color: string | null; unread: number };

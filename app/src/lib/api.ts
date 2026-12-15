@@ -47,5 +47,6 @@ export const api = {
   persona: (id: string) => call<Profile>(`/api/personas/${id}`),
   conversations: () => call<Conversation[]>("/api/messages"),
   messages: (persona: string) => call<Message[]>(`/api/messages/${persona}`),
-  message: (persona: string, body: string, clientId: string) => call<Message>(`/api/messages/${persona}`, { body, clientId }),
+  /** `image`: base64 JPEG of an attached photo or screenshot */
+  message: (persona: string, body: string, clientId: string, image?: string) => call<Message>(`/api/messages/${persona}`, { body, clientId, image }),
 };

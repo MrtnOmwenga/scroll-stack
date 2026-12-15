@@ -11,6 +11,7 @@ import { threadKey, viewing } from "../presence.ts";
 import { requestFromMessage, tagsIn } from "../video/requests.ts";
 import { park, parkNote, questionText, route } from "../parked.ts";
 import { WINDOW, recentTurns, topicMemory, turnsText } from "../memory.ts";
+import { saveImage, withImage } from "../images.ts";
 import { refill } from "../worker.ts";
 
 const SYSTEM = `You play an AI "creator" persona in a personal app that teaches computer science through short videos.
@@ -30,9 +31,12 @@ How to reply:
   never end on "something's missing" or a riddle. End with at most one short question, and only if it helps.
 - Never condescend.`;
 
-const Reply = z.object({ reply: z.string() });
+const imageNote = z.string().nullable().default(null)
+  .describe("Only if the viewer's latest message has an image: one plain line saying what it shows (e.g. 'a Python traceback ending in KeyError: user_id'), kept so later replies know. Otherwise null");
+const Reply = z.object({ reply: z.string(), image_note: imageNote });
 const RoomReply = z.object({
   reply: z.string(),
+  image_note: imageNote,
   guest: z.string().nullable().describe("Id of ONE other creator whose field adds a genuinely different, useful angle, or null (the usual case)"),
   guest_angle: z.string().nullable().describe("One sentence: the angle they'd add, or null"),
 });
@@ -58,6 +62,7 @@ async function replyTo(personaId: string, messageId: number, note: string, conce
   const d = p.data;
   // the last few turns here, plus what the app knows about the question's topic from anywhere (memory.ts)
   const turns = await recentTurns({ messageId });
+  const [{ image }] = await sql`SELECT image FROM messages WHERE id = ${messageId}`;
   const conversation = turnsText(turns) + (await topicMemory(conceptId, { messageIds: turns.map((t) => t.id) }));
   const r = await json({
     purpose: room ? `room:${personaId}` : `dm:${personaId}`,
@@ -67,16 +72,17 @@ async function replyTo(personaId: string, messageId: number, note: string, conce
     maxTokens: 4000,
     messages: [{
       role: "user",
-      content: `You are ${p.name} (${p.handle}). ${d.tagline ?? ""}
+      content: withImage(`You are ${p.name} (${p.handle}). ${d.tagline ?? ""}
 Personality: ${String(d.personality ?? "").trim()}
 Other creators: ${others.map((o) => `${room ? `${o.id}: ` : ""}${o.name} (${o.tagline})`).join("; ")}
 
 Conversation so far (oldest first):
 ${conversation}
-
-Reply to the viewer's latest message.${note}${room && !note ? "\nThen decide whether ONE other creator should add a second angle. Usually not: only when the question genuinely spans their field too." : ""}`,
+${image ? "\nThe image above is attached to the viewer's latest message. Answer about what it actually shows; if part of it is unreadable, say which part.\n" : ""}
+Reply to the viewer's latest message.${note}${room && !note ? "\nThen decide whether ONE other creator should add a second angle. Usually not: only when the question genuinely spans their field too." : ""}`, image),
     }],
   });
+  if (image && r.image_note) await sql`UPDATE messages SET image_note = ${r.image_note} WHERE id = ${messageId}`;
   await sql`INSERT INTO messages (persona_id, author, body, concept_id, room) VALUES (${personaId}, ${personaId}, ${r.reply}, ${conceptId}, ${room})`;
   await notify(room ? { kind: "room", title: `${p.name} answered in Ask anyone`, body: r.reply.slice(0, 140), room: true }
     : { kind: "dm", title: `${p.name} replied`, body: r.reply.slice(0, 140), personaId });
@@ -98,7 +104,7 @@ ${p.name} already answered. Add a second angle from your field: ${"guest_angle" 
 Don't repeat ${p.name}; keep it short (20-80 words).
 
 Conversation so far (oldest first):
-${conversation}
+${conversation}${image && r.image_note ? `\n(The viewer's image shows: ${r.image_note})` : ""}
 ${p.name}: ${r.reply}`,
     }],
   });
@@ -145,10 +151,11 @@ ${last ? `If it's a follow-up to the last answer, pick ${last.author}, who gave 
 export async function messageRoutes(app: FastifyInstance) {
   // conversations, newest first, with "Ask anyone" always on top
   app.get("/api/messages", async () => {
-    const dms = await sql`SELECT DISTINCT ON (m.persona_id) m.persona_id, m.author, m.body, m.created_at, p.name, p.handle, p.data->'visuals'->>'color' AS color,
+    const dms = await sql`SELECT DISTINCT ON (m.persona_id) m.persona_id, m.author,
+          CASE WHEN m.image IS NOT NULL AND m.body = '' THEN '📷 Photo' ELSE m.body END AS body, m.created_at, p.name, p.handle, p.data->'visuals'->>'color' AS color,
           (SELECT count(*)::int FROM messages u WHERE u.persona_id = m.persona_id AND NOT u.room AND u.author <> 'me' AND u.read_at IS NULL) AS unread
         FROM messages m JOIN personas p ON p.id = m.persona_id WHERE NOT m.room ORDER BY m.persona_id, m.id DESC`;
-    const [last] = await sql`SELECT m.author, m.body, m.created_at, p.name FROM messages m LEFT JOIN personas p ON p.id = m.author WHERE m.room ORDER BY m.id DESC LIMIT 1`;
+    const [last] = await sql`SELECT m.author, CASE WHEN m.image IS NOT NULL AND m.body = '' THEN '📷 Photo' ELSE m.body END AS body, m.created_at, p.name FROM messages m LEFT JOIN personas p ON p.id = m.author WHERE m.room ORDER BY m.id DESC LIMIT 1`;
     const [{ unread }] = await sql`SELECT count(*)::int AS unread FROM messages WHERE room AND author <> 'me' AND read_at IS NULL`;
     const room = {
       persona_id: "room", name: "Ask anyone", handle: "every creator", color: null, unread,
@@ -160,7 +167,7 @@ export async function messageRoutes(app: FastifyInstance) {
   });
 
   const thread = (where: ReturnType<typeof sql>) => sql`
-      SELECT m.id, m.author, m.body, m.created_at, c.title AS concept,
+      SELECT m.id, m.author, m.body, m.created_at, c.title AS concept, CASE WHEN m.image IS NULL THEN NULL ELSE '/media/' || m.image END AS image,
         CASE WHEN av.id IS NULL THEN NULL ELSE json_build_object('id', av.id, 'title', av.title, 'duration_s', av.duration_s,
           'thumb', '/media/videos/' || av.id || '/thumb.jpg') END AS answer_video,
         CASE WHEN m.author = 'me' THEN NULL ELSE json_build_object('id', p.id, 'name', p.name, 'handle', p.handle,
@@ -185,9 +192,11 @@ export async function messageRoutes(app: FastifyInstance) {
     return rows;
   });
 
-  app.post<{ Params: { persona: string }; Body: { body: string; clientId?: string } }>("/api/messages/:persona", async (req, reply) => {
+  // an image comes as base64 in the JSON body, so this route takes bodies up to 20 MB
+  app.post<{ Params: { persona: string }; Body: { body: string; clientId?: string; image?: string } }>("/api/messages/:persona", { bodyLimit: 20 * 1024 * 1024 }, async (req, reply) => {
     const body = (req.body?.body ?? "").trim();
-    if (!body) return reply.code(400).send({ error: "empty" });
+    const upload = req.body?.image || null;
+    if (!body && !upload) return reply.code(400).send({ error: "empty" });
     const room = req.params.persona === "room";
     // in the room, a message is filed under whoever answered last until it's routed
     const [target] = room
@@ -198,12 +207,25 @@ export async function messageRoutes(app: FastifyInstance) {
     const [m] = await sql`
       INSERT INTO messages (persona_id, author, body, client_id, room) VALUES (${target.id}, 'me', ${body}, ${req.body.clientId ?? null}, ${room})
       ON CONFLICT (client_id) DO UPDATE SET body = EXCLUDED.body
-      RETURNING id, author, body, created_at, (xmax = 0) AS inserted`;
+      RETURNING id, author, body, created_at, image, (xmax = 0) AS inserted`;
+    if (m.inserted && upload) {
+      try {
+        m.image = await saveImage(upload, `m-${m.id}`);
+        await sql`UPDATE messages SET image = ${m.image} WHERE id = ${m.id}`;
+      } catch (e) {
+        await sql`DELETE FROM messages WHERE id = ${m.id}`;
+        app.log.warn(e, "image upload unreadable");
+        return reply.code(400).send({ error: "couldn't read that image" });
+      }
+    }
+    if (m.image) m.image = `/media/${m.image}`;
     if (m.inserted) {
       const log = (x: string) => app.log.info(x);
       (async () => {
         const t = await tagsIn(body);
-        const q = (await questionText(t.clean, { messageId: m.id, room, personaId: target.id })) || body;
+        const image: string | null = upload ? (await sql`SELECT image FROM messages WHERE id = ${m.id}`)[0].image : null;
+        const q = image && !t.clean ? "(an image, no text: what does it show, and what's going on?)"
+          : (await questionText(t.clean, { messageId: m.id, room, personaId: target.id })) || body;
         let persona: string = target.id;
         let context: string;
         let routed: Awaited<ReturnType<typeof route>> | null = null;
@@ -211,7 +233,7 @@ export async function messageRoutes(app: FastifyInstance) {
           // pick who answers from the question's concept; they get the message (and any #video request)
           const before = await roomHistory(m.id - 1, WINDOW);
           context = before ? `Earlier in this chat (oldest first):\n${before}` : "";
-          routed = await route(q, null, t, context);
+          routed = await route(q, null, t, context, image);
           persona = await roomResponder(q, t.mention, routed.conceptId, m.id);
           await sql`UPDATE messages SET persona_id = ${persona} WHERE id = ${m.id}`;
         } else {
@@ -221,7 +243,7 @@ export async function messageRoutes(app: FastifyInstance) {
         // "#video" asks for the answer as a video, made by a reviewer and sent in this chat
         if (await requestFromMessage(persona, m.id, log)) return;
         // tag the question's concept; one I haven't reached yet gets a short answer and is saved for its video
-        const r = routed ?? (await route(q, null, t, context));
+        const r = routed ?? (await route(q, null, t, context, image));
         if (r.conceptId) await sql`UPDATE messages SET concept_id = ${r.conceptId} WHERE id = ${m.id}`;
         await park(r, q, { messageId: m.id, personaId: persona });
         await replyTo(persona, m.id, parkNote(r), r.conceptId, room);

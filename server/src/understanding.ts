@@ -56,7 +56,8 @@ export async function assess(conceptId: string): Promise<Assessment | null> {
   const mine = thread.filter((t) => t.author === "me");
   // direct-message exchanges about this concept: my tagged messages plus the creator's reply right after each
   const dms = await sql`
-    SELECT m.id, m.author, m.body, p.name, m.persona_id FROM messages m JOIN personas p ON p.id = m.persona_id
+    SELECT m.id, m.author, m.body || CASE WHEN m.image IS NULL THEN '' ELSE ' [sent an image' || coalesce(': ' || m.image_note, '') || ']' END AS body,
+      p.name, m.persona_id FROM messages m JOIN personas p ON p.id = m.persona_id
     WHERE m.persona_id IN (SELECT persona_id FROM messages WHERE concept_id = ${conceptId} AND author = 'me')
     ORDER BY m.id`;
   const taggedIds = new Set((await sql`SELECT id FROM messages WHERE concept_id = ${conceptId} AND author = 'me'`).map((r) => r.id));

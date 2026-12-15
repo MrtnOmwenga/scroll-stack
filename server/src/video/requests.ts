@@ -15,6 +15,7 @@ import { notify } from "../push.ts";
 import { MEDIA, mediaBase } from "../paths.ts";
 import { PRIORITY, localVoice } from "../gpu.ts";
 import { recentTurns, topicMemory, turnsText } from "../memory.ts";
+import { withImage } from "../images.ts";
 import { conceptList, tagConcept } from "../parked.ts";
 export { conceptList };
 import { type Reviewer, reviewers } from "./recap.ts";
@@ -142,10 +143,10 @@ async function usedToday() {
  * Who makes it: the reviewer named with @, else the one whose style fits the question best (Haiku decides).
  * The concept follows the question: the video's own concept unless the question is about another one.
  */
-async function choose(question: string, mention: string | null, home: string | null) {
+async function choose(question: string, mention: string | null, home: string | null, image?: string | null) {
   const R = reviewers();
   const explainers = Object.entries(R).filter(([, r]) => EXPLAIN[r.format]);
-  const conceptId = await tagConcept(question, home);
+  const conceptId = await tagConcept(question, home, "", image);
   if (!conceptId) throw new Error("no concept fits the question");
   if (mention && R[mention]) return { reviewerId: mention, conceptId };
   const pick = await json({
@@ -195,7 +196,7 @@ export async function requestFromComment(commentId: number, log: (m: string) => 
 
 /** Same for a direct message to `personaId`. The video arrives in that chat. */
 export async function requestFromMessage(personaId: string, messageId: number, log: (m: string) => void): Promise<boolean> {
-  const [m] = await sql`SELECT id, body, room FROM messages WHERE id = ${messageId}`;
+  const [m] = await sql`SELECT id, body, room, image FROM messages WHERE id = ${messageId}`;
   const t = await tagsIn(m.body);
   if (!t.wantsVideo) return false;
   const R = reviewers();
@@ -207,7 +208,8 @@ export async function requestFromMessage(personaId: string, messageId: number, l
   }
   // in a chat with a reviewer, they make it; elsewhere the @named or best-fitting reviewer does
   const mention = t.mention ?? (R[personaId] ? personaId : null);
-  const { reviewerId, conceptId } = await choose(t.clean || m.body, mention, null);
+  const question = t.clean || (m.image ? "Explain what this image shows." : m.body);
+  const { reviewerId, conceptId } = await choose(question, mention, null, m.image);
   await sql`UPDATE messages SET concept_id = ${conceptId} WHERE id = ${messageId}`;
   const text = reviewerId === personaId
     ? "Making you a video on this. It’ll appear right here in a few minutes."
@@ -216,8 +218,8 @@ export async function requestFromMessage(personaId: string, messageId: number, l
   // a video on the same concept I've watched, for a picture to reuse
   const [src] = await sql`SELECT v.id FROM videos v WHERE v.concept_id = ${conceptId} AND v.status = 'ready' AND v.type NOT IN ('review', 'bite', 'answer')
     AND EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id) ORDER BY v.id DESC LIMIT 1`;
-  await sql`INSERT INTO video_requests (question, concept_id, reviewer_id, source_video_id, message_id)
-    VALUES (${t.clean || m.body}, ${conceptId}, ${reviewerId}, ${src?.id ?? null}, ${placeholder.id})`;
+  await sql`INSERT INTO video_requests (question, concept_id, reviewer_id, source_video_id, message_id, image)
+    VALUES (${question}, ${conceptId}, ${reviewerId}, ${src?.id ?? null}, ${placeholder.id}, ${m.image})`;
   log(`[requests] video asked in a message to ${peer?.name ?? personaId}, ${reviewerId} on ${conceptId}`);
   processRequests(log).catch((e) => log(`[requests] failed: ${e}`));
   return true;
@@ -246,13 +248,15 @@ export async function writeAnswer(req: Record<string, any>, r: Reviewer, convers
 How you explain: ${EXPLAIN[r.format] ?? EXPLAIN["new-angle"]}
 
 Concept: ${concept.title}
-Their question: "${req.question}"${source}
+Their question: "${req.question}"${req.image ? `
+They attached the image above. The video can't show it, so if it matters, say what part you mean and rebuild
+the relevant bit as your own visual (the code, the diagram, the numbers).` : ""}${source}
 
 The conversation so far (oldest first):
 ${conversation}`;
   const ask = (content: string) =>
     // the scene shapes are too big for strict structured output, so the shape is in the prompt and checked here
-    looseJson({ purpose: `video-request:${req.id}`, model: HAIKU, system: SYSTEM, schema: Answer, effort: "high", maxTokens: 8000, messages: [{ role: "user", content }] });
+    looseJson({ purpose: `video-request:${req.id}`, model: HAIKU, system: SYSTEM, schema: Answer, effort: "high", maxTokens: 8000, messages: [{ role: "user", content: withImage(content, req.image) }] });
   const spoken = (a: Answer) => [...a.scenes.map((x) => x.narration), a.ask].join(" ");
   const words = (a: Answer) => spoken(a).split(/\s+/).filter(Boolean).length;
   const problems = (a: Answer) => [

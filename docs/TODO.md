@@ -9,6 +9,7 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 - [ ] Bite length: the first two came out at 17-18 s including the thinking countdown; the target is 15-30 s.
 
 ## After the MVP
+- [ ] **2026-12-29: review the conversation window (6 turns).** Rerun `scripts/experiments/context-window.ts` and `topic-memory.ts` on two weeks of comments, DMs and Ask anyone (update the comment ids), and check decision 001 still holds.
 
 ### Producing something, lightly
 - [ ] Poll stickers that don't pause the video; they show right/wrong at the reveal. If they get skipped a lot, show fewer.
@@ -26,6 +27,7 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 - [ ] Phone fallback to Claude when the PC is down (needs an API key; low priority).
 
 ## Done
+- [x] Images in direct messages and Ask anyone (camera or photos); creators read them and keep a one-line description for later context. Needs APK 3 (native image picker).
 - [x] "Ask anyone" room (top of the Creators tab): general questions answered by whichever creator fits; a reply that's only a tag (`#later`) refers to the question above it.
 - [x] Questions ahead of the curriculum are saved for the topic's video (`#later`, `#now`); answer videos get diagrams, code and comparisons with an automatic check; tree layout for diagrams; each question counts toward its own concept.
 - [x] Videos on request: `#video` in a comment or message, `@name` to pick who answers; tag suggestions above the keyboard. GPU work by priority, voice model kept loaded between requests.

@@ -9,8 +9,10 @@ export const WINDOW = 6;
 // a message that's more than just tags ("#later" on its own says nothing about what was asked)
 const hasText = (col: ReturnType<typeof sql>) => sql`btrim(regexp_replace(${col}, '(^|\\s)[#@][\\w-]+', ' ', 'g')) <> ''`;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-type Turn = { id: number; author: string; body: string; name: string | null };
-const line = (t: Turn) => `${t.author === "me" ? "Viewer" : t.name ?? t.author}: ${t.body}`;
+type Turn = { id: number; author: string; body: string; name: string | null; image?: string | null; image_note?: string | null };
+// an image I sent shows as its one-line description (written by the creator who first saw it)
+const imageText = (t: { image?: string | null; image_note?: string | null }) => (t.image ? ` [sent an image${t.image_note ? `: ${t.image_note}` : ""}]` : "");
+const line = (t: Turn) => `${t.author === "me" ? "Viewer" : t.name ?? t.author}: ${t.body}${imageText(t)}`;
 
 /**
  * The recent turns of a conversation, oldest first, ending with `upTo` itself.
@@ -29,7 +31,7 @@ export async function recentTurns(at: { commentId: number } | { messageId: numbe
   }
   const [m] = await sql`SELECT persona_id, room FROM messages WHERE id = ${at.messageId}`;
   const rows = await sql<Turn[]>`
-    SELECT m.id, m.author, m.body, p.name FROM messages m LEFT JOIN personas p ON p.id = m.author
+    SELECT m.id, m.author, m.body, m.image, m.image_note, p.name FROM messages m LEFT JOIN personas p ON p.id = m.author
     WHERE m.id <= ${at.messageId} AND (${m.room} AND m.room OR NOT ${m.room} AND NOT m.room AND m.persona_id = ${m.persona_id})
     ORDER BY m.id DESC LIMIT ${WINDOW}`;
   return rows.reverse();
@@ -67,13 +69,14 @@ export async function topicMemory(conceptId: string | null, skip: { commentIds?:
       WHERE cm.author = 'me' AND coalesce(cm.concept_id, v.concept_id) = ${conceptId} AND cm.id <> ALL(${skipC})
         AND cm.created_at <= ${until} AND ${hasText(sql`cm.body`)}
       UNION ALL
-      SELECT m.created_at, CASE WHEN m.room THEN 'Ask anyone' ELSE 'a message to ' || pm.name END, m.body, p.name, r.body
+      SELECT m.created_at, CASE WHEN m.room THEN 'Ask anyone' ELSE 'a message to ' || pm.name END,
+        m.body || CASE WHEN m.image IS NULL THEN '' ELSE ' [sent an image' || coalesce(': ' || m.image_note, '') || ']' END, p.name, r.body
       FROM messages m JOIN personas pm ON pm.id = m.persona_id
       LEFT JOIN LATERAL (SELECT body, author FROM messages x WHERE x.id > m.id AND x.author <> 'me' AND x.room = m.room
         AND (m.room OR x.persona_id = m.persona_id) ORDER BY x.id LIMIT 1) r ON true
       LEFT JOIN personas p ON p.id = r.author
       WHERE m.author = 'me' AND m.concept_id = ${conceptId} AND m.id <> ALL(${skipM})
-        AND m.created_at <= ${until} AND ${hasText(sql`m.body`)}
+        AND m.created_at <= ${until} AND (m.image IS NOT NULL OR ${hasText(sql`m.body`)})
     ) x ORDER BY at DESC LIMIT 6`;
   if (!u && !videos.length && !asked.length) return "";
 

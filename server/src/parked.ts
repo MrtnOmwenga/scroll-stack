@@ -12,6 +12,7 @@ import { z } from "zod";
 import { sql } from "./db/index.ts";
 import { HAIKU, json } from "./llm.ts";
 import { notify } from "./push.ts";
+import { withImage } from "./images.ts";
 
 let listCache: string | null = null;
 export async function conceptList() {
@@ -26,7 +27,7 @@ const Tag = z.object({ concept_id: z.string().nullable().describe("Id of the con
  * The concept a question is mainly about. `home` is the concept of the video it was asked under: the answer unless
  * the question is clearly about another concept. Without one (direct messages), null when nothing fits well.
  */
-export async function tagConcept(question: string, home: string | null, context = ""): Promise<string | null> {
+export async function tagConcept(question: string, home: string | null, context = "", image?: string | null): Promise<string | null> {
   const r = await json({
     purpose: "tag-concept",
     model: HAIKU,
@@ -36,12 +37,12 @@ export async function tagConcept(question: string, home: string | null, context 
     maxTokens: 1000,
     messages: [{
       role: "user",
-      content: `${context ? `${context}\n\n` : ""}Question: "${question}"
+      content: withImage(`${context ? `${context}\n\n` : ""}Question: "${question}"
 ${home ? `It was asked under a video on "${home}". Return ${home} unless the question is mainly about a different concept in the list (for example asking how a later or neighbouring topic works); then return that one.`
   : "Return the closest concept, or null if none fits well."}
 
 Concepts (id: title (track)):
-${await conceptList()}`,
+${await conceptList()}`, image),
     }],
   });
   const id = r.concept_id ?? home;
@@ -78,8 +79,8 @@ async function missingPrereqs(conceptId: string) {
  * Tag a question and decide whether to park it. `tags`: the question's #later / #now.
  * Parking needs a concept; #now only pulls a concept I haven't reached (one I have already has its video).
  */
-export async function route(question: string, home: string | null, tags: { later: boolean; now: boolean }, context = ""): Promise<Route> {
-  const conceptId = await tagConcept(question, home, context).catch(() => home);
+export async function route(question: string, home: string | null, tags: { later: boolean; now: boolean }, context = "", image?: string | null): Promise<Route> {
+  const conceptId = await tagConcept(question, home, context, image).catch(() => home);
   if (!conceptId) return { conceptId, park: false, pulled: false, ahead: false, title: null, before: [] };
   const ahead = await isAhead(conceptId);
   const [c] = await sql`SELECT title FROM concepts WHERE id = ${conceptId}`;

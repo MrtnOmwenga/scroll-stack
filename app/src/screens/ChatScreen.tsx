@@ -1,11 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FlatList, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
+import { Alert, FlatList, Image, KeyboardAvoidingView, Modal, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Avatar } from "../components/Avatar";
 import { TagSuggestions, TagText, VideoReply } from "../components/Tags";
 import { Loader } from "../components/Loader";
 import { T } from "../components/T";
-import { api } from "../lib/api";
+import { api, mediaUrl } from "../lib/api";
 import type { Message } from "../lib/types";
 import { C, F, R } from "../theme";
 
@@ -22,7 +23,12 @@ export function RoomAvatar({ size }: { size: number }) {
     </View>
   );
 }
-type Pending = Message & { clientId: string };
+/** `upload`: the attached image as base64, kept until the server has it */
+type Pending = Message & { clientId: string; upload?: string };
+type Attachment = { uri: string; base64: string };
+
+// a sent image is served from the PC; one still sending is a local file
+const imageUri = (u: string) => (u.startsWith("/media/") ? mediaUrl(u) : u);
 
 /**
  * Direct messages with one creator, or the "Ask anyone" room (peer ROOM), where each reply shows who answered.
@@ -38,6 +44,8 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
   const [outbox, setOutbox] = useState<Pending[]>([]);
   const [text, setText] = useState("");
   const [loaded, setLoaded] = useState(false);
+  const [attach, setAttach] = useState<Attachment | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const list = useRef<FlatList<Message>>(null);
 
   const load = useCallback(async () => {
@@ -50,10 +58,16 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
   // a message stays in the outbox (shown as pending) until the server has it; the client id makes retries safe
   const deliver = useCallback(async (m: Pending) => {
     try {
-      await api.message(peer.id, m.body, m.clientId);
+      await api.message(peer.id, m.body, m.clientId, m.upload);
       await load();
       setOutbox((o) => o.filter((x) => x.clientId !== m.clientId));
-    } catch {}
+    } catch (e) {
+      // the server refused it (an image it couldn't read): retrying won't help
+      if (String(e).includes("400")) {
+        setOutbox((o) => o.filter((x) => x.clientId !== m.clientId));
+        Alert.alert("Couldn't send that", "The PC couldn't read the image. Try another one.");
+      }
+    }
   }, [peer.id, load]);
   const outboxRef = useRef<Pending[]>([]);
   outboxRef.current = outbox;
@@ -68,11 +82,30 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
     return () => clearInterval(t);
   }, [load, deliver]);
 
+  const pick = async (camera: boolean) => {
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7, base64: true };
+    if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return;
+    const r = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    const a = r.canceled ? null : r.assets[0];
+    if (a?.base64) setAttach({ uri: a.uri, base64: a.base64 });
+  };
+  const chooseImage = () =>
+    Alert.alert("Attach an image", "A screenshot, some code, a diagram or a photo of a whiteboard.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Camera", onPress: () => pick(true) },
+      { text: "Photos", onPress: () => pick(false) },
+    ]);
+
+  const canSend = !!text.trim() || !!attach;
   const send = () => {
     const body = text.trim();
-    if (!body) return;
+    if (!body && !attach) return;
     setText("");
-    const m: Pending = { id: -Date.now(), clientId: `${Date.now()}-${Math.random()}`, author: "me", body, created_at: new Date().toISOString(), pending: true };
+    setAttach(null);
+    const m: Pending = {
+      id: -Date.now(), clientId: `${Date.now()}-${Math.random()}`, author: "me", body, created_at: new Date().toISOString(), pending: true,
+      image: attach?.uri ?? null, upload: attach?.base64,
+    };
     setOutbox((o) => [...o, m]);
     deliver(m);
   };
@@ -130,9 +163,16 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
                       <T style={[styles.name, { color: who.color }]}>{who.name}</T>
                     </Pressable>
                   ) : null}
-                  <T v="body" color={mine ? C.onAccent : C.text}>
-                    <TagText text={m.body} color={mine ? C.onAccent : C.text} tagColor={mine ? C.ink : C.accent} />
-                  </T>
+                  {m.image ? (
+                    <Pressable onPress={() => setViewing(imageUri(m.image!))}>
+                      <Image source={{ uri: imageUri(m.image) }} style={[styles.photo, !!m.body && { marginBottom: 6 }]} resizeMode="cover" />
+                    </Pressable>
+                  ) : null}
+                  {m.body ? (
+                    <T v="body" color={mine ? C.onAccent : C.text}>
+                      <TagText text={m.body} color={mine ? C.onAccent : C.text} tagColor={mine ? C.ink : C.accent} />
+                    </T>
+                  ) : null}
                   {m.answer_video ? <VideoReply video={m.answer_video} onPlay={onPlayVideo} /> : null}
                   {mine && m.concept ? <T style={styles.tag}>about {m.concept}</T> : null}
                 </View>
@@ -142,7 +182,18 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
         />
       )}
       <TagSuggestions text={text} onChange={setText} />
+      {attach ? (
+        <View style={styles.attached}>
+          <Image source={{ uri: attach.uri }} style={styles.thumb} />
+          <Pressable onPress={() => setAttach(null)} hitSlop={10} style={styles.unattach} accessibilityLabel="Remove image">
+            <Ionicons name="close" size={14} color={C.text} />
+          </Pressable>
+        </View>
+      ) : null}
       <View style={[styles.inputRow, { paddingBottom: bottom + 8 }]}>
+        <Pressable onPress={chooseImage} hitSlop={8} style={styles.attach} accessibilityLabel="Attach an image">
+          <Ionicons name="image-outline" size={24} color={C.muted} />
+        </Pressable>
         <TextInput
           style={styles.input}
           value={text}
@@ -151,10 +202,15 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
           placeholderTextColor={C.faint}
           multiline
         />
-        <Pressable onPress={send} disabled={!text.trim()} style={[styles.send, !text.trim() && { opacity: 0.35 }]} hitSlop={6}>
+        <Pressable onPress={send} disabled={!canSend} style={[styles.send, !canSend && { opacity: 0.35 }]} hitSlop={6}>
           <Ionicons name="arrow-up" size={20} color={C.onAccent} />
         </Pressable>
       </View>
+      <Modal visible={!!viewing} transparent animationType="fade" onRequestClose={() => setViewing(null)}>
+        <Pressable style={styles.viewer} onPress={() => setViewing(null)}>
+          {viewing ? <Image source={{ uri: viewing }} style={StyleSheet.absoluteFill} resizeMode="contain" /> : null}
+        </Pressable>
+      </Modal>
     </KeyboardAvoidingView>
   );
 }
@@ -182,5 +238,11 @@ const styles = StyleSheet.create({
   tag: { fontFamily: F.mono, fontSize: 10, color: C.onAccent, opacity: 0.6, marginTop: 4 },
   inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 8, paddingHorizontal: 12, paddingTop: 8, borderTopWidth: 1, borderColor: C.line },
   input: { flex: 1, color: C.text, fontFamily: F.regular, fontSize: 15, backgroundColor: C.raised, borderRadius: 22, paddingHorizontal: 16, paddingVertical: 10, maxHeight: 120 },
+  attach: { height: 40, justifyContent: "center" },
+  attached: { paddingHorizontal: 12, paddingTop: 8, flexDirection: "row" },
+  thumb: { width: 64, height: 64, borderRadius: R.md },
+  unattach: { position: "absolute", left: 66, top: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
+  photo: { width: 220, height: 220, borderRadius: R.md, backgroundColor: C.line },
+  viewer: { flex: 1, backgroundColor: "black" },
   send: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
 });
