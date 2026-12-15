@@ -53,8 +53,8 @@ export async function answerComment(commentId: number, log: (m: string) => void)
   const above = (await recentTurns({ commentId: c.id })).slice(0, -1);
   const r = await route(q, v.concept_id, t, `Asked under the video "${v.title}".${above.length ? `\nThe thread it replies in (oldest first):\n${turnsText(above)}` : ""}`);
   await sql`UPDATE comments SET concept_id = ${r.conceptId} WHERE id = ${c.id}`;
-  await park(r, q, { commentId: c.id });
-  await replyTo(c.id, t.mention, parkNote(r), t.draw);
+  const first = await park(r, q, { commentId: c.id });
+  await replyTo(c.id, t.mention, parkNote(r, first), t.draw);
   if (r.pulled) refill("pulled by #now").catch((e) => log(`refill failed: ${e}`));
 }
 

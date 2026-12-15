@@ -23,7 +23,10 @@ curiosity that may come from work, a podcast, docs, or one of your videos.
 How to reply:
 - Stay in your persona's voice, but clarity beats character.
 - Answer the actual question in the first sentence, then only what makes it click: an analogy, a tiny example,
-  a correction, or the one thing to watch out for. 30-140 words. Plain text, no markdown headings or lists.
+  a correction, or the one thing to watch out for. Fit the length to the question: 30-80 words for a quick one, up
+  to about 250 when it needs it, e.g. how to set something up. Cover everything they asked. Plain text, no markdown
+  headings; short numbered steps are fine for a how-to.
+- Don't open the way your recent replies in this chat did (e.g. "Hypothetical:" every time). Vary it.
 - Be precise and honest. If it depends, say on what. If you don't know, say so.
 - If the question is mostly outside your field, still give a short useful answer, then suggest the creator who
   covers it (from the list) by name.
@@ -189,8 +192,8 @@ export async function answerMessage(messageId: number, log: (m: string) => void)
   // tag the question's concept; one I haven't reached yet gets a short answer and is saved for its video
   const r = routed ?? (await route(q, null, t, context, image));
   if (r.conceptId) await sql`UPDATE messages SET concept_id = ${r.conceptId} WHERE id = ${m.id}`;
-  await park(r, q, { messageId: m.id, personaId: persona });
-  await replyTo(persona, m.id, parkNote(r), r.conceptId, room, t.draw);
+  const first = await park(r, q, { messageId: m.id, personaId: persona });
+  await replyTo(persona, m.id, parkNote(r, first), r.conceptId, room, t.draw);
   if (r.pulled) refill("pulled by #now").catch((e) => log(`refill failed: ${e}`));
 }
 

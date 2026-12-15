@@ -90,18 +90,23 @@ export async function route(question: string, home: string | null, tags: { later
 }
 
 export async function park(r: Route, question: string, at: { commentId?: number; messageId?: number; personaId?: string }) {
-  if (!r.park || !r.conceptId) return;
+  if (!r.park || !r.conceptId) return false;
+  // a question already waiting on this concept means the viewer has been told it's saved; don't say it again
+  const [waiting] = await sql`SELECT 1 FROM parked_questions WHERE concept_id = ${r.conceptId} AND answered_video_id IS NULL LIMIT 1`;
   await sql`INSERT INTO parked_questions (concept_id, question, comment_id, message_id, persona_id)
     VALUES (${r.conceptId}, ${question}, ${at.commentId ?? null}, ${at.messageId ?? null}, ${at.personaId ?? null})`;
+  return !waiting;
 }
 
 /** What the creator is told when a question is parked, so the reply gives the short version and says what's coming. */
-export function parkNote(r: Route): string {
+export function parkNote(r: Route, first = true): string {
   if (!r.park) return "";
   if (!r.ahead)
     return `\n\nThe viewer tagged this #later: they want it saved for a coming video on "${r.title}" rather than answered in full now. Give a one or two sentence pointer, then say you've saved the question and a coming video on it will answer it properly.`;
-  return `\n\nThis question is about "${r.title}", which the viewer hasn't reached yet in the app, so they're missing background it needs.
-Give a short intuition-level answer (25-60 words): the core idea in plain words, true but simplified, nothing that needs the missing background. Then say the full version is coming in its own video, ${
+  if (!first && !r.pulled)
+    return `\n\nThis is about "${r.title}", which the viewer hasn't reached yet in the app. They've already been told a video on it is coming and their questions are saved, so don't mention that again; just answer. If the question is practical (setting up or using a tool, a decision at work), answer it in full. Only if it can't be understood without the missing background, give the intuition in plain words.`;
+  return `\n\nThis question is about "${r.title}", which the viewer hasn't reached yet in the app.
+If the question is practical (setting up or using a tool, how to do something at work, a decision they have to make), answer it in full: they can use the answer now, and missing theory doesn't stop them. Only if it can't be understood without the missing background, give a short intuition-level answer instead: the core idea in plain words, true but simplified. Either way, say once, briefly, that the full version is coming in its own video, ${
     !r.pulled ? "and that you've saved their question so that video starts with it"
     : !r.before.length ? "which is being made now and will be in their feed soon, opening with their question"
     : `which is now next in line, right after ${r.before.length <= 3 ? `videos on ${r.before.join(", ")}` : `${r.before.length} shorter topics it builds on (such as ${r.before.slice(-2).join(" and ")})`}, and it will open with their question`
