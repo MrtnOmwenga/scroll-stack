@@ -26,7 +26,7 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 - [ ] Phone fallback to Claude when the PC is down (needs an API key; low priority).
 
 ## Done
-- [x] "Ask anyone" room: general questions answered by whichever creator fits; a reply that's only a tag (`#later`) refers to the question above it.
+- [x] "Ask anyone" room (top of the Creators tab): general questions answered by whichever creator fits; a reply that's only a tag (`#later`) refers to the question above it.
 - [x] Questions ahead of the curriculum are saved for the topic's video (`#later`, `#now`); answer videos get diagrams, code and comparisons with an automatic check; tree layout for diagrams; each question counts toward its own concept.
 - [x] Videos on request: `#video` in a comment or message, `@name` to pick who answers; tag suggestions above the keyboard. GPU work by priority, voice model kept loaded between requests.
 - [x] Watch history page (clock icon on Home).

@@ -246,7 +246,7 @@ function Main() {
       {/* other tabs stay mounted once opened, so the map and the weekly session keep their state */}
       {visited.has("creators") ? (
         <View style={[styles.tabPage, { bottom: navH, display: tab === "creators" ? "flex" : "none" }]}>
-          <CreatorsScreen top={insets.top} onOpen={openPersona} />
+          <CreatorsScreen top={insets.top} onOpen={openPersona} onOpenRoom={() => openChat(ROOM)} />
         </View>
       ) : null}
       {visited.has("map") ? (

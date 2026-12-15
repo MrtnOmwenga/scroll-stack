@@ -372,7 +372,10 @@ async function make(req: Record<string, any>, log: (m: string) => void) {
     await sql`UPDATE comments SET body = ${a.reply}, answer_video_id = ${v.id} WHERE id = ${req.comment_id}`;
     await notify({ kind: "reply", title: `${r.name} made you a video`, body: a.title, videoId: req.source_video_id, commentId: req.comment_id });
   } else {
-    const [m] = await sql`UPDATE messages SET body = ${a.reply}, answer_video_id = ${v.id}, read_at = NULL, created_at = now() WHERE id = ${req.message_id} RETURNING persona_id, room`;
+    // in a creator's chat the reply stays theirs; in the room it's the reviewer who made the video who posts it
+    const [m] = await sql`UPDATE messages SET body = ${a.reply}, answer_video_id = ${v.id}, read_at = NULL, created_at = now(),
+      author = CASE WHEN room THEN ${req.reviewer_id} ELSE author END, persona_id = CASE WHEN room THEN ${req.reviewer_id} ELSE persona_id END
+      WHERE id = ${req.message_id} RETURNING persona_id, room`;
     await notify(m.room ? { kind: "room", title: `${r.name} made you a video`, body: a.title, room: true }
       : { kind: "dm", title: `${r.name} made you a video`, body: a.title, personaId: m.persona_id });
   }

@@ -26,7 +26,8 @@ export function InboxScreen({ top, onOpen, onOpenChat, onRead }: Props) {
   const [people, setPeople] = useState<Map<string, CreatorSummary>>(new Map());
   useEffect(() => {
     api.notifications().then((r) => setItems(r.items)).catch(() => setItems([]));
-    api.conversations().then(setConvos).catch(() => {});
+    // "Ask anyone" lives at the top of the Creators tab
+    api.conversations().then((cs) => setConvos(cs.filter((c) => c.persona_id !== "room"))).catch(() => {});
     api.personas().then((ps) => setPeople(new Map(ps.map((p) => [p.id, p])))).catch(() => {});
   }, []);
 

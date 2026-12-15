@@ -7,6 +7,7 @@ import { T } from "../components/T";
 import { api } from "../lib/api";
 import type { CreatorSummary } from "../lib/types";
 import { C } from "../theme";
+import { RoomAvatar } from "./ChatScreen";
 
 const SECTIONS: { role: CreatorSummary["role"]; title: string }[] = [
   { role: "creator", title: "Creators" },
@@ -14,7 +15,7 @@ const SECTIONS: { role: CreatorSummary["role"]; title: string }[] = [
   { role: "bites", title: "Bites" },
 ];
 
-export function CreatorsScreen({ top, onOpen }: { top: number; onOpen: (id: string) => void }) {
+export function CreatorsScreen({ top, onOpen, onOpenRoom }: { top: number; onOpen: (id: string) => void; onOpenRoom: () => void }) {
   const [items, setItems] = useState<CreatorSummary[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -31,6 +32,15 @@ export function CreatorsScreen({ top, onOpen }: { top: number; onOpen: (id: stri
           sections={SECTIONS.map((s) => ({ title: s.title, data: items.filter((p) => p.role === s.role) })).filter((s) => s.data.length)}
           keyExtractor={(p) => p.id}
           stickySectionHeadersEnabled={false}
+          ListHeaderComponent={
+            <Pressable style={[styles.row, { paddingTop: 16 }]} onPress={onOpenRoom}>
+              <RoomAvatar size={52} />
+              <View style={{ flex: 1 }}>
+                <T v="heading">Ask anyone</T>
+                <T v="small" numberOfLines={2}>Not sure who to ask? The creator who knows the topic answers.</T>
+              </View>
+            </Pressable>
+          }
           renderSectionHeader={({ section }) => <T v="label" style={styles.section}>{section.title}</T>}
           renderItem={({ item: p }) => (
             <Pressable style={styles.row} onPress={() => onOpen(p.id)}>
