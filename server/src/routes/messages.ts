@@ -10,6 +10,7 @@ import { notify } from "../push.ts";
 import { threadKey, viewing } from "../presence.ts";
 import { requestFromMessage, tagsIn } from "../video/requests.ts";
 import { park, parkNote, questionText, route } from "../parked.ts";
+import { WINDOW, recentTurns, topicMemory, turnsText } from "../memory.ts";
 import { refill } from "../worker.ts";
 
 const SYSTEM = `You play an AI "creator" persona in a personal app that teaches computer science through short videos.
@@ -55,10 +56,9 @@ async function replyTo(personaId: string, messageId: number, note: string, conce
   const [p] = await sql`SELECT id, name, handle, style, data FROM personas WHERE id = ${personaId}`;
   const others = await sql`SELECT id, name, data->>'tagline' AS tagline FROM personas WHERE id <> ${personaId} AND style NOT IN ('review', 'bite')`;
   const d = p.data;
-  const conversation = room
-    ? await roomHistory(messageId, 16)
-    : (await sql`SELECT author, body FROM messages WHERE persona_id = ${personaId} AND NOT room ORDER BY id DESC LIMIT 20`)
-        .reverse().map((m) => `${m.author === "me" ? "Viewer" : p.name}: ${m.body}`).join("\n");
+  // the last few turns here, plus what the app knows about the question's topic from anywhere (memory.ts)
+  const turns = await recentTurns({ messageId });
+  const conversation = turnsText(turns) + (await topicMemory(conceptId, { messageIds: turns.map((t) => t.id) }));
   const r = await json({
     purpose: room ? `room:${personaId}` : `dm:${personaId}`,
     system: room ? `${SYSTEM}\n\n${ROOM}` : SYSTEM,
@@ -98,7 +98,8 @@ ${p.name} already answered. Add a second angle from your field: ${"guest_angle" 
 Don't repeat ${p.name}; keep it short (20-80 words).
 
 Conversation so far (oldest first):
-${await roomHistory(Number.MAX_SAFE_INTEGER, 16)}`,
+${conversation}
+${p.name}: ${r.reply}`,
     }],
   });
   await sql`INSERT INTO messages (persona_id, author, body, concept_id, room) VALUES (${gp.id}, ${gp.id}, ${second.reply}, ${conceptId}, true)`;
@@ -132,7 +133,7 @@ async function roomResponder(question: string, mention: string | null, conceptId
 ${creators.map((c) => `${c.id}: ${c.name}, ${c.tagline}`).join("\n")}
 
 Recent conversation (oldest first):
-${await roomHistory(messageId - 1, 6) || "(none)"}
+${await roomHistory(messageId - 1, WINDOW) || "(none)"}
 
 Question: "${question}"
 ${last ? `If it's a follow-up to the last answer, pick ${last.author}, who gave it.` : ""}`,
@@ -208,7 +209,7 @@ export async function messageRoutes(app: FastifyInstance) {
         let routed: Awaited<ReturnType<typeof route>> | null = null;
         if (room) {
           // pick who answers from the question's concept; they get the message (and any #video request)
-          const before = await roomHistory(m.id - 1, 6);
+          const before = await roomHistory(m.id - 1, WINDOW);
           context = before ? `Earlier in this chat (oldest first):\n${before}` : "";
           routed = await route(q, null, t, context);
           persona = await roomResponder(q, t.mention, routed.conceptId, m.id);

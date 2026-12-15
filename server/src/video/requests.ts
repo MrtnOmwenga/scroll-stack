@@ -14,7 +14,7 @@ import { HAIKU, json, looseJson, spentThisMonth, CAPS } from "../llm.ts";
 import { notify } from "../push.ts";
 import { MEDIA, mediaBase } from "../paths.ts";
 import { PRIORITY, localVoice } from "../gpu.ts";
-import { understandingBrief } from "../understanding.ts";
+import { recentTurns, topicMemory, turnsText } from "../memory.ts";
 import { conceptList, tagConcept } from "../parked.ts";
 export { conceptList };
 import { type Reviewer, reviewers } from "./recap.ts";
@@ -249,7 +249,7 @@ Concept: ${concept.title}
 Their question: "${req.question}"${source}
 
 The conversation so far (oldest first):
-${conversation}${(await understandingBrief(req.concept_id)).text}`;
+${conversation}`;
   const ask = (content: string) =>
     // the scene shapes are too big for strict structured output, so the shape is in the prompt and checked here
     looseJson({ purpose: `video-request:${req.id}`, model: HAIKU, system: SYSTEM, schema: Answer, effort: "high", maxTokens: 8000, messages: [{ role: "user", content }] });
@@ -311,21 +311,16 @@ async function make(req: Record<string, any>, log: (m: string) => void) {
   const r = R[req.reviewer_id];
   const t0 = Date.now();
 
-  // what's been said so far, so the video doesn't repeat an explanation that didn't land
-  let conversation: string;
-  if (req.comment_id) {
-    const thread = await sql`SELECT cm.author, cm.body FROM comments cm WHERE cm.video_id = ${req.source_video_id} AND cm.id < ${req.comment_id} ORDER BY cm.id`;
-    conversation = thread.map((t) => `${t.author === "me" ? "Viewer" : t.author}: ${t.body}`).join("\n");
-  } else {
-    const [m] = await sql`SELECT persona_id, room FROM messages WHERE id = ${req.message_id}`;
-    const msgs = m.room
-      ? await sql`SELECT author, body FROM messages WHERE room AND id < ${req.message_id} ORDER BY id DESC LIMIT 12`
-      : await sql`SELECT author, body FROM messages WHERE persona_id = ${m.persona_id} AND NOT room AND id < ${req.message_id} ORDER BY id DESC LIMIT 12`;
-    conversation = msgs.reverse().map((t) => `${t.author === "me" ? "Viewer" : t.author}: ${t.body}`).join("\n");
-  }
+  // the last few turns before the request (not the "making you a video" placeholder itself); topic memory is added
+  // in writeAnswer, so the video doesn't repeat an explanation that didn't land anywhere else either
+  const [ph] = req.comment_id ? await sql`SELECT parent_id FROM comments WHERE id = ${req.comment_id}` : [null];
+  const turns = (ph?.parent_id ? await recentTurns({ commentId: ph.parent_id }) : await recentTurns({ messageId: req.message_id }))
+    .filter((t) => t.id !== req.comment_id && t.id !== req.message_id);
+  const conversation = turnsText(turns);
+  const seen = req.comment_id ? { commentIds: turns.map((t) => t.id) } : { messageIds: turns.map((t) => t.id) };
 
   const orig = req.source_video_id ? await originalScenes(req.source_video_id) : [];
-  const a = await writeAnswer(req, r, conversation || "(nothing else yet)", orig.length);
+  const a = await writeAnswer(req, r, (conversation || "(nothing else yet)") + (await topicMemory(req.concept_id, seen)), orig.length);
   const [concept] = await sql`SELECT title FROM concepts WHERE id = ${req.concept_id}`;
   const [v] = await sql`INSERT INTO videos (concept_id, persona_id, type, title, script, status)
     VALUES (${req.concept_id}, ${req.reviewer_id}, 'answer', ${a.title}, ${sql.json({ ...a, reviewer: req.reviewer_id, request: req.id })}, 'draft')

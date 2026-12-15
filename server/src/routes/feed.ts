@@ -5,6 +5,7 @@ import { replyTo } from "../replies.ts";
 import { requestFromComment, tagsIn } from "../video/requests.ts";
 import { kick, refill } from "../worker.ts";
 import { park, parkNote, questionText, route } from "../parked.ts";
+import { recentTurns, turnsText } from "../memory.ts";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { MEDIA } from "../paths.ts";
@@ -173,7 +174,8 @@ export async function feedRoutes(app: FastifyInstance) {
           const t = await tagsIn(body);
           const q = (await questionText(t.clean, { commentId: c.id })) || body;
           const [v] = await sql`SELECT v.concept_id, v.title FROM videos v WHERE v.id = ${Number(req.params.id)}`;
-          const r = await route(q, v.concept_id, t, `Asked under the video "${v.title}".`);
+          const above = (await recentTurns({ commentId: c.id })).slice(0, -1);
+          const r = await route(q, v.concept_id, t, `Asked under the video "${v.title}".${above.length ? `\nThe thread it replies in (oldest first):\n${turnsText(above)}` : ""}`);
           await sql`UPDATE comments SET concept_id = ${r.conceptId} WHERE id = ${c.id}`;
           await park(r, q, { commentId: c.id });
           await replyTo(c.id, t.mention, parkNote(r));

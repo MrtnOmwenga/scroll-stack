@@ -31,6 +31,7 @@ It runs on your own PC and your own phone. There are no accounts and no hosted v
 
 **Conversations**
 - Creators reply to your comments in character, and you can message them directly
+- Creators remember what you've asked about a topic anywhere in the app, not just in the current chat ([why](docs/decisions/001-topic-memory.md))
 - An "Ask anyone" group chat for general questions: the creator who teaches the topic answers, and another can add an angle
 - What you ask shows what you misunderstood, and the next review addresses it
 - Add `#video` to a comment or message and the answer comes back as a short video with its own diagrams, code or comparisons, made on your GPU in about two to three minutes; `@name` picks who answers

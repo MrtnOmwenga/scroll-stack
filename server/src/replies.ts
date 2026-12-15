@@ -5,6 +5,7 @@ import { z } from "zod";
 import { sql } from "./db/index.ts";
 import { json, text } from "./llm.ts";
 import { notify } from "./push.ts";
+import { recentTurns, topicMemory, turnsText } from "./memory.ts";
 
 const SYSTEM = `You play an AI "creator" persona replying in the comment section of a short educational video in a personal app that teaches computer science.
 The viewer: ${LEARNER}
@@ -36,7 +37,6 @@ export async function replyTo(commentId: number, by?: string | null, note = "") 
   const [v] = await sql`
     SELECT v.id, v.title, v.script, v.persona_id, v.concept_id, co.title AS concept, p.data AS persona
     FROM videos v JOIN concepts co ON co.id = v.concept_id JOIN personas p ON p.id = v.persona_id WHERE v.id = ${c.video_id}`;
-  const thread = await sql`SELECT author, body FROM comments WHERE video_id = ${v.id} ORDER BY id`;
   const [{ guests }] = await sql`SELECT count(*)::int AS guests FROM comments WHERE video_id = ${v.id} AND author NOT IN ('me', ${v.persona_id})`;
 
   // guests: creators owning a concept directly linked to this one
@@ -49,16 +49,18 @@ export async function replyTo(commentId: number, by?: string | null, note = "") 
   const pool = candidates.length ? candidates : allGuests;
 
   // main videos and bites keep their script as scenes; reviews and answers as one spoken body plus a closing question
+  // this thread's last few turns, plus what the app knows about the question's topic from anywhere (memory.ts)
+  const turns = await recentTurns({ commentId: c.id });
   const s = v.script;
   const narration = Array.isArray(s.scenes) ? (s.scenes as { narration: string }[]).map((x) => x.narration).join(" ") : [s.body, s.ask].filter(Boolean).join(" ");
   const context = `Video: "${v.title}" on "${v.concept}"
 What the video said: ${narration}
 Takeaway: ${s.takeaway ?? s.question ?? ""}
 
-Comment thread so far (oldest first):
-${thread.map((t) => `${t.author === "me" ? "Viewer" : t.author}: ${t.body}`).join("\n")}
+This thread, latest turns (oldest first):
+${turnsText(turns.slice(0, -1)) || "(it's a new comment)"}
 
-The viewer's new comment to answer: "${c.body}"`;
+The viewer's new comment to answer: "${c.body}"${await topicMemory(c.concept_id ?? v.concept_id, { commentIds: turns.map((t) => t.id) })}`;
   let p = v.persona;
   let author = v.persona_id;
   if (by && by !== v.persona_id) {
