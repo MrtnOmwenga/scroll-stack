@@ -53,8 +53,9 @@ const Part = z.object({
 type Part = z.infer<typeof Part>;
 
 const Answer = z.object({
+  broad: z.boolean().default(false).describe("true when the question asks for an overview of several parts (e.g. 'the key systems of X', interview prep); false for one thing"),
   title: z.string().describe("Feed title for the video, 60 characters max, says what it answers"),
-  scenes: z.array(Part).describe("1-3 scenes, in the order you explain"),
+  scenes: z.array(Part).describe("1-3 scenes (up to 5 when broad), in the order you explain"),
   ask: z.string().describe("A short spoken question that checks they've got it now, one sentence"),
   question: z.string().describe("That question for the screen, 14 words max"),
   reply: z.string().describe("A one-line comment to post with the video, in your voice, 20 words max"),
@@ -66,7 +67,10 @@ through short videos. They asked for a video because a written answer wouldn't l
 app's reviewers: a character with your own voice and style (given below).
 
 Rules:
-- 90 to 140 words of narration (all scenes + ask together), hard limit. Spoken English, short sentences, contractions.
+- Length fits the question. A question about one thing ("broad": false): 90 to 140 words of narration (all scenes +
+  ask together), 1-3 scenes. A question asking for an overview of several parts, like "go over the key systems of
+  X" or interview prep ("broad": true): 160 to 260 words, 3-5 scenes, one part per scene, and cover every part they
+  asked about. Hard limits either way. Spoken English, short sentences, contractions.
 - Give the complete answer. Your personality describes how you run reviews; in an answer, keep your voice and tone
   but drop those habits: never leave a step out for them to fill in, never set a puzzle or riddle, never hold back
   the key point. The only question is the short check at the end.
@@ -76,7 +80,7 @@ Rules:
 - Every claim must be correct. If you're not certain of something, leave it out. Never invent incidents or numbers.
 - Talk to the viewer directly. Write symbols as spoken ("O of n", not "O(n)"). No code read out character by character.
 - "ask" is one short question that checks they've got it; don't answer it.
-- Split the explanation into 1-3 scenes. Each scene is what's on screen while you say its narration. Show, don't
+- Split the explanation into scenes (1-3, or 3-5 when broad). Each scene is what's on screen while you say its narration. Show, don't
   just tell: pick the visual that teaches each part.
     code: a snippet (14 lines max, 50 characters per line max), steps highlight lines as you talk through them.
     array: values in a row (2-8 values, 6 characters each max) with pointers and highlights, for anything index based.
@@ -93,8 +97,9 @@ Rules:
 
 Reply with one JSON object only, in a \`\`\`json block, with exactly this shape:
 {
+  "broad": boolean,                     // true only for an overview of several parts
   "title": string,                      // feed title, 60 characters max, says what it answers
-  "scenes": [                           // 1-3
+  "scenes": [                           // 1-3, or 3-5 when broad
     {
       "kind": "text" | "code" | "array" | "diagram" | "compare" | "fact" | "source",
       "narration": string,              // what you say while this is on screen
@@ -259,12 +264,15 @@ The conversation so far (oldest first):
 ${conversation}`;
   const ask = (content: string) =>
     // the scene shapes are too big for strict structured output, so the shape is in the prompt and checked here
-    looseJson({ purpose: `video-request:${req.id}`, model: HAIKU, system: SYSTEM, schema: Answer, effort: "high", maxTokens: 8000, messages: [{ role: "user", content: withImage(content, req.image) }] });
+    looseJson({ purpose: `video-request:${req.id}`, model: HAIKU, system: SYSTEM, schema: Answer, effort: "high", maxTokens: 20000, messages: [{ role: "user", content: withImage(content, req.image) }] });
   const spoken = (a: Answer) => [...a.scenes.map((x) => x.narration), a.ask].join(" ");
   const words = (a: Answer) => spoken(a).split(/\s+/).filter(Boolean).length;
   const problems = (a: Answer) => [
-    ...(a.scenes.length < 1 || a.scenes.length > 3 ? [`${a.scenes.length} scenes; use 1-3`] : []),
-    ...(words(a) > 150 ? [`${words(a)} words of narration; keep it to 90-140`] : []),
+    ...(a.broad
+      ? [...(a.scenes.length < 3 || a.scenes.length > 5 ? [`${a.scenes.length} scenes; a broad answer uses 3-5`] : []),
+         ...(words(a) > 270 ? [`${words(a)} words of narration; keep it to 160-260`] : [])]
+      : [...(a.scenes.length < 1 || a.scenes.length > 3 ? [`${a.scenes.length} scenes; use 1-3`] : []),
+         ...(words(a) > 150 ? [`${words(a)} words of narration; keep it to 90-140`] : [])]),
     ...a.scenes.flatMap((x, i) => sceneProblems(x, origCount).map((m) => `scene ${i + 1} (${x.kind}): ${m}`)),
   ];
   let out = await ask(brief);
@@ -275,7 +283,7 @@ ${conversation}`;
     if (problems(retry).length < first.length) out = retry;
   }
   // anything still broken is shown as text instead
-  out.scenes = out.scenes.slice(0, 3).map((x) => (sceneProblems(x, origCount).length ? asText(x) : x));
+  out.scenes = out.scenes.slice(0, out.broad ? 5 : 3).map((x) => (sceneProblems(x, origCount).length ? asText(x) : x));
   return out;
 }
 
