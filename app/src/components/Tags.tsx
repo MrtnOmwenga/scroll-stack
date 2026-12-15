@@ -57,7 +57,7 @@ export function TagSuggestions({ text, onChange }: { text: string; onChange: (t:
     const tags = HASHTAGS.filter((h) => h.tag.slice(1).startsWith(q));
     if (!tags.length) return null;
     return (
-      <ScrollView horizontal style={styles.bar} contentContainerStyle={{ gap: 8, paddingHorizontal: 12 }} keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
+      <ScrollView horizontal style={styles.bar} contentContainerStyle={styles.barRow} keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
         {tags.map((h) => (
           <Pressable key={h.tag} style={styles.chip} onPress={() => pick(h.tag)}>
             <Ionicons name={h.icon} size={15} color={C.accent} />
@@ -73,7 +73,7 @@ export function TagSuggestions({ text, onChange }: { text: string; onChange: (t:
   const hits = list.filter((p) => p.name.toLowerCase().startsWith(q) || p.id.startsWith(q)).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   if (!hits.length) return null;
   return (
-    <ScrollView horizontal style={styles.bar} contentContainerStyle={{ gap: 8, paddingHorizontal: 12 }} keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
+    <ScrollView horizontal style={styles.bar} contentContainerStyle={styles.barRow} keyboardShouldPersistTaps="always" showsHorizontalScrollIndicator={false}>
       {hits.map((p) => (
         <Pressable key={p.id} style={styles.chip} onPress={() => pick(`@${p.name.toLowerCase()}`)}>
           <Avatar name={p.name} color={p.color} url={p.avatar_url} size={22} />
@@ -100,7 +100,10 @@ export function VideoReply({ video, onPlay }: { video: AnswerVideo; onPlay: (id:
 }
 
 const styles = StyleSheet.create({
-  bar: { flexGrow: 0, paddingVertical: 8, paddingHorizontal: 12, borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  // a fixed height that never shrinks: in a chat the keyboard squeezes the column, and a shrinkable bar came out
+  // as empty slivers with the chips' text cut off
+  bar: { flexGrow: 0, flexShrink: 0, height: 52, borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.line },
+  barRow: { gap: 8, paddingHorizontal: 12, alignItems: "center" },
   chip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 7, alignSelf: "flex-start" },
   chipText: { color: C.text, fontFamily: F.semibold, fontSize: 14 },
   hint: { color: C.muted, fontSize: 12 },
