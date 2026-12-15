@@ -35,8 +35,9 @@ export const api = {
     send(`/api/videos/${id}/watch`, { watchedMs, durationMs, completed }),
   react: (id: number, r: { liked?: boolean; saved?: boolean }) => send<{ liked: boolean; saved: boolean }>(`/api/videos/${id}/react`, r),
   comments: (id: number) => call<Comment[]>(`/api/videos/${id}/comments`),
-  comment: (id: number, body: string, clientId: string, parentId?: number) =>
-    call<Comment>(`/api/videos/${id}/comments`, { body, clientId, parentId }),
+  /** `image`: base64 JPEG of an attached photo or screenshot */
+  comment: (id: number, body: string, clientId: string, parentId?: number, image?: string) =>
+    call<Comment>(`/api/videos/${id}/comments`, { body, clientId, parentId, image }),
   notifications: () => call<{ items: Notification[]; unread: number }>("/api/notifications"),
   read: (id: number) => call(`/api/notifications/${id}/read`, {}),
   readAll: () => call("/api/notifications/read-all", {}),

@@ -7,6 +7,7 @@ import { json, text } from "./llm.ts";
 import { notify } from "./push.ts";
 import { recentTurns, topicMemory, turnsText } from "./memory.ts";
 import { DrawField, MEDIA_RULE, draw } from "./video/draw.ts";
+import { withImage } from "./images.ts";
 
 const SYSTEM = `You play an AI "creator" persona replying in the comment section of a short educational video in a personal app that teaches computer science.
 The viewer: ${LEARNER}
@@ -29,6 +30,8 @@ const Decision = z.object({
   draw: DrawField,
   guest: z.string().nullable(),
   guest_angle: z.string().nullable(),
+  image_note: z.string().nullable().default(null)
+    .describe("Only if the viewer's comment has an image: one plain line saying what it shows, kept so later replies know. Otherwise null"),
 });
 
 /**
@@ -36,7 +39,8 @@ const Decision = z.object({
  * `note`: extra instructions for this reply, e.g. that the question runs ahead of the curriculum (parked.ts).
  */
 export async function replyTo(commentId: number, by?: string | null, note = "", forceDraw = false) {
-  const [c] = await sql`SELECT id, video_id, body, concept_id FROM comments WHERE id = ${commentId}`;
+  const [c] = await sql`SELECT id, video_id, body, concept_id, image FROM comments WHERE id = ${commentId}`;
+  const image: string | null = c.image;
   const [v] = await sql`
     SELECT v.id, v.title, v.script, v.persona_id, v.concept_id, co.title AS concept, p.data AS persona
     FROM videos v JOIN concepts co ON co.id = v.concept_id JOIN personas p ON p.id = v.persona_id WHERE v.id = ${c.video_id}`;
@@ -63,7 +67,7 @@ Takeaway: ${s.takeaway ?? s.question ?? ""}
 This thread, latest turns (oldest first):
 ${turnsText(turns.slice(0, -1)) || "(it's a new comment)"}
 
-The viewer's new comment to answer: "${c.body}"${await topicMemory(c.concept_id ?? v.concept_id, { commentIds: turns.map((t) => t.id) })}`;
+The viewer's new comment to answer: "${c.body}"${image ? "\n(The image above is attached to it. Answer about what it actually shows; if part of it is unreadable, say which part.)" : ""}${await topicMemory(c.concept_id ?? v.concept_id, { commentIds: turns.map((t) => t.id) })}`;
   let p = v.persona;
   let author = v.persona_id;
   if (by && by !== v.persona_id) {
@@ -81,7 +85,7 @@ The viewer's new comment to answer: "${c.body}"${await topicMemory(c.concept_id 
     maxTokens: 4000,
     messages: [{
       role: "user",
-      content: `You are ${p.name} (${p.handle}), ${p.style ?? ""}. ${String(p.personality ?? "").trim()}${author !== v.persona_id ? `
+      content: withImage(`You are ${p.name} (${p.handle}), ${p.style ?? ""}. ${String(p.personality ?? "").trim()}${author !== v.persona_id ? `
 The viewer @mentioned you in ${v.persona.name}'s comment section, so you answer this one.` : ""}
 
 ${context}
@@ -89,16 +93,17 @@ ${note}
 
 Write your reply. Then decide whether ONE other creator should add a second angle: only if their field gives a genuinely different, helpful explanation (not a repeat)${guests >= 2 ? " — the video already has two guest comments, so set guest to null" : ""}.
 Possible guests: ${pool.map((g) => `${g.id} (${g.name}: ${g.tagline}; chimes in on ${(g.chimes ?? []).join(", ")})`).join(" | ")}
-Set guest to their id and guest_angle to one sentence describing the angle, or both null.`,
+Set guest to their id and guest_angle to one sentence describing the angle, or both null.`, image),
     }],
   });
+  if (image && decision.image_note) await sql`UPDATE comments SET image_note = ${decision.image_note} WHERE id = ${c.id}`;
 
   const [own] = await sql`INSERT INTO comments (video_id, parent_id, author, body, concept_id) VALUES (${v.id}, ${c.id}, ${author}, ${decision.reply}, ${c.concept_id}) RETURNING id`;
   await notify({ kind: "reply", title: `${p.name} replied`, body: decision.reply.slice(0, 140), videoId: v.id, commentId: own.id });
   // a picture follows the text when the creator chose one, or I asked with #draw
   const what = decision.draw ?? (forceDraw ? "Whatever best shows the answer to the viewer's question" : null);
   if (what) {
-    draw({ key: `c${own.id}`, question: c.body, reply: decision.reply, what, persona: { id: author, name: p.name, handle: p.handle, color: p.visuals.color } })
+    draw({ key: `c${own.id}`, question: c.body, reply: decision.reply, what, image, persona: { id: author, name: p.name, handle: p.handle, color: p.visuals.color } })
       .then((d) => d && sql`UPDATE comments SET image = ${d.path}, image_note = ${d.caption} WHERE id = ${own.id}`)
       .catch((e) => console.warn(`drawing for comment ${own.id} failed: ${e}`));
   }

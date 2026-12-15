@@ -40,8 +40,9 @@ export type Comment = {
   created_at: string;
   persona: { name: string; handle: string; color: string; avatar_url?: string | null } | null;
   answer_video?: AnswerVideo | null; // a reply that is a video (asked for with #video)
-  image?: string | null; // a creator's drawing
+  image?: string | null; // my attached image, or a creator's drawing
   pending?: boolean;
+  upload?: string; // the attached image as base64, kept until the server has it
 };
 
 export type AnswerVideo = { id: number; title: string; duration_s: number; thumb: string };

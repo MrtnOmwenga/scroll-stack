@@ -178,7 +178,7 @@ ${explainers.map(([id, r]) => `${id}: ${EXPLAIN[r.format]}`).join("\n")}`,
  * Over the daily limit, a short note explains and the normal text reply follows (returns false).
  */
 export async function requestFromComment(commentId: number, log: (m: string) => void): Promise<boolean> {
-  const [c] = await sql`SELECT cm.id, cm.video_id, cm.body, v.concept_id FROM comments cm JOIN videos v ON v.id = cm.video_id WHERE cm.id = ${commentId}`;
+  const [c] = await sql`SELECT cm.id, cm.video_id, cm.body, cm.image, v.concept_id FROM comments cm JOIN videos v ON v.id = cm.video_id WHERE cm.id = ${commentId}`;
   const t = await tagsIn(c.body);
   if (!t.wantsVideo) return false;
   const R = reviewers();
@@ -189,13 +189,14 @@ export async function requestFromComment(commentId: number, log: (m: string) => 
     return false;
   }
   // "#video" on its own asks for a video on the question above it
-  const question = (await questionText(t.clean, { commentId })) || c.body;
-  const { reviewerId, conceptId } = await choose(question, t.mention, c.concept_id);
+  const question = c.image && !t.clean ? "Explain what this image shows."
+    : (await questionText(t.clean, { commentId })) || c.body;
+  const { reviewerId, conceptId } = await choose(question, t.mention, c.concept_id, c.image);
   await sql`UPDATE comments SET concept_id = ${conceptId} WHERE id = ${c.id}`;
   const [placeholder] = await sql`INSERT INTO comments (video_id, parent_id, author, body, concept_id)
     VALUES (${c.video_id}, ${c.id}, ${reviewerId}, 'Making you a video on this. It’ll appear right here in a few minutes.', ${conceptId}) RETURNING id`;
-  await sql`INSERT INTO video_requests (question, concept_id, reviewer_id, source_video_id, comment_id)
-    VALUES (${question}, ${conceptId}, ${reviewerId}, ${c.video_id}, ${placeholder.id})`;
+  await sql`INSERT INTO video_requests (question, concept_id, reviewer_id, source_video_id, comment_id, image)
+    VALUES (${question}, ${conceptId}, ${reviewerId}, ${c.video_id}, ${placeholder.id}, ${c.image})`;
   log(`[requests] video asked in comment ${commentId}, ${reviewerId} on ${conceptId}`);
   processRequests(log).catch((e) => log(`[requests] failed: ${e}`));
   return true;

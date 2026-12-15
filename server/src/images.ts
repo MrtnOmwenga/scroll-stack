@@ -1,4 +1,4 @@
-// Images I attach to a direct message or an Ask anyone question. Stored under media/uploads/, shrunk so the long
+// Images I attach to a comment, a direct message or an Ask anyone question. Stored under media/uploads/, shrunk so the long
 // side is at most 1568 px (what Claude works at anyway; anything bigger only costs more tokens).
 import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

@@ -30,7 +30,7 @@ It runs on your own PC and your own phone. There are no accounts and no hosted v
 - An interactive map of every concept, coloured by how well you know it
 
 **Conversations**
-- Creators reply to your comments in character, and you can message them directly, with a screenshot or photo if it helps
+- Creators reply to your comments in character, and you can message them directly. Comments and messages can include a screenshot or photo, and text can be long-pressed to copy
 - Creators remember what you've asked about a topic anywhere in the app, not just in the current chat ([why](docs/decisions/001-topic-memory.md))
 - An "Ask anyone" group chat for general questions: the creator who teaches the topic answers, and another can add an angle
 - What you ask shows what you misunderstood, and the next review addresses it

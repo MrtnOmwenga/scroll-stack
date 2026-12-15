@@ -103,8 +103,9 @@ const styles = StyleSheet.create({
   // a fixed height that never shrinks: in a chat the keyboard squeezes the column, and a shrinkable bar came out
   // as empty slivers with the chips' text cut off
   bar: { flexGrow: 0, flexShrink: 0, height: 52, borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.line },
-  barRow: { gap: 8, paddingHorizontal: 12, alignItems: "center" },
-  chip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 7, alignSelf: "flex-start" },
+  // the row fills the bar's height so the chips sit in its vertical middle
+  barRow: { gap: 8, paddingHorizontal: 12, alignItems: "center", minHeight: 52 },
+  chip: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: C.raised, borderRadius: R.pill, paddingHorizontal: 12, paddingVertical: 7 },
   chipText: { color: C.text, fontFamily: F.semibold, fontSize: 14 },
   hint: { color: C.muted, fontSize: 12 },
   card: { flexDirection: "row", gap: 10, marginTop: 8, backgroundColor: C.raised, borderRadius: R.md, padding: 8, alignItems: "center", maxWidth: 300 },

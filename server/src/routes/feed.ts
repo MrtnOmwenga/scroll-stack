@@ -1,3 +1,4 @@
+import { saveImage } from "../images.ts";
 import type { FastifyInstance } from "fastify";
 import { sql } from "../db/index.ts";
 import { review } from "../srs.ts";
@@ -43,15 +44,17 @@ const asVideo = (v: Record<string, unknown>) => {
  * Runs after the comment is stored, and again at startup for any a restart cut off (resume.ts).
  */
 export async function answerComment(commentId: number, log: (m: string) => void) {
-  const [c] = await sql`SELECT id, video_id, body FROM comments WHERE id = ${commentId}`;
+  const [c] = await sql`SELECT id, video_id, body, image FROM comments WHERE id = ${commentId}`;
   const body = c.body as string;
+  const image: string | null = c.image;
   if (await requestFromComment(c.id, log)) return;
   // tag the question's concept; one I haven't reached yet gets a short answer and is saved for its video
   const t = await tagsIn(body);
-  const q = (await questionText(t.clean, { commentId: c.id })) || body;
+  const q = image && !t.clean ? "(an image, no text: what does it show, and how does it relate to the video?)"
+    : (await questionText(t.clean, { commentId: c.id })) || body;
   const [v] = await sql`SELECT v.concept_id, v.title FROM videos v WHERE v.id = ${c.video_id}`;
   const above = (await recentTurns({ commentId: c.id })).slice(0, -1);
-  const r = await route(q, v.concept_id, t, `Asked under the video "${v.title}".${above.length ? `\nThe thread it replies in (oldest first):\n${turnsText(above)}` : ""}`);
+  const r = await route(q, v.concept_id, t, `Asked under the video "${v.title}".${above.length ? `\nThe thread it replies in (oldest first):\n${turnsText(above)}` : ""}`, image);
   await sql`UPDATE comments SET concept_id = ${r.conceptId} WHERE id = ${c.id}`;
   const first = await park(r, q, { commentId: c.id });
   await replyTo(c.id, t.mention, parkNote(r, first), t.draw);
@@ -176,16 +179,29 @@ export async function feedRoutes(app: FastifyInstance) {
       WHERE cm.video_id = ${videoId} ORDER BY cm.id`;
   });
 
-  app.post<{ Params: { id: string }; Body: { body: string; parentId?: number; clientId?: string } }>(
-    "/api/videos/:id/comments",
+  // an image comes as base64 in the JSON body, so this route takes bodies up to 20 MB
+  app.post<{ Params: { id: string }; Body: { body: string; parentId?: number; clientId?: string; image?: string } }>(
+    "/api/videos/:id/comments", { bodyLimit: 20 * 1024 * 1024 },
     async (req, reply) => {
       const body = (req.body?.body ?? "").trim();
-      if (!body) return reply.code(400).send({ error: "empty" });
+      const upload = req.body?.image || null;
+      if (!body && !upload) return reply.code(400).send({ error: "empty" });
       const [c] = await sql`
         INSERT INTO comments (video_id, parent_id, author, body, client_id)
         VALUES (${Number(req.params.id)}, ${req.body.parentId ?? null}, 'me', ${body}, ${req.body.clientId ?? null})
         ON CONFLICT (client_id) DO UPDATE SET body = EXCLUDED.body
-        RETURNING id, parent_id, author, body, created_at, (xmax = 0) AS inserted`;
+        RETURNING id, parent_id, author, body, created_at, image, (xmax = 0) AS inserted`;
+      if (c.inserted && upload) {
+        try {
+          c.image = await saveImage(upload, `c-${c.id}`);
+          await sql`UPDATE comments SET image = ${c.image} WHERE id = ${c.id}`;
+        } catch (e) {
+          await sql`DELETE FROM comments WHERE id = ${c.id}`;
+          app.log.warn(e, "image upload unreadable");
+          return reply.code(400).send({ error: "couldn't read that image" });
+        }
+      }
+      if (c.image) c.image = `/media/${c.image}`;
       if (c.inserted) {
         // "#video" asks for the answer as a video; "@name" picks who answers
         answerComment(c.id, (m) => app.log.info(m)).catch((e) => app.log.error(e, "reply failed"));

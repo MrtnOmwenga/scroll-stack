@@ -165,7 +165,7 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
                   {m.image ? <Picture uri={m.image} ratio={isDrawing(m.image) ? 0.8 : 1} /> : null}
                   {m.image && m.body ? <View style={{ height: 6 }} /> : null}
                   {m.body ? (
-                    <T v="body" color={mine ? C.onAccent : C.text}>
+                    <T v="body" color={mine ? C.onAccent : C.text} selectable>
                       <TagText text={m.body} color={mine ? C.onAccent : C.text} tagColor={mine ? C.ink : C.accent} />
                     </T>
                   ) : null}

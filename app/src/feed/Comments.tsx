@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Animated, Dimensions, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import { Alert, Animated, Dimensions, Image, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import { Avatar } from "../components/Avatar";
 import { TagSuggestions, TagText, VideoReply } from "../components/Tags";
 import { Picture, isDrawing } from "../components/Picture";
 import { T } from "../components/T";
-import { C, F } from "../theme";
+import { C, F, R } from "../theme";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { api } from "../lib/api";
@@ -19,6 +20,7 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
   const [outbox, setOutbox] = useState<Comment[]>([]);
   const [text, setText] = useState("");
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
+  const [attach, setAttach] = useState<{ uri: string; base64: string } | null>(null);
   const [offline, setOffline] = useState(false);
   const [open, setOpen] = useState<Set<number>>(new Set()); // threads with their replies shown
   const input = useRef<{ focus: () => void; blur: () => void } | null>(null);
@@ -87,25 +89,45 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
     load();
     const t = setInterval(async () => {
       await load();
-      for (const p of outboxRef.current) send(p.body, p.parent_id ?? undefined, String(p.id));
+      for (const p of outboxRef.current) send(p.body, p.parent_id ?? undefined, String(p.id), p.upload, p.image ?? undefined);
     }, 4000);
     return () => clearInterval(t);
   }, [video?.id]);
 
-  const send = async (body: string, parentId?: number, clientId = `${Date.now()}-${Math.random()}`) => {
+  const send = async (body: string, parentId?: number, clientId = `${Date.now()}-${Math.random()}`, upload?: string, localUri?: string) => {
     if (!video) return;
     try {
-      await api.comment(video.id, body, clientId, parentId);
+      await api.comment(video.id, body, clientId, parentId, upload);
       setOutbox((o) => o.filter((x) => String(x.id) !== clientId));
       load();
-    } catch {
+    } catch (e) {
+      // the server refused it (an image it couldn't read): retrying won't help
+      if (String(e).includes("400")) {
+        setOutbox((o) => o.filter((x) => String(x.id) !== clientId));
+        Alert.alert("Couldn't send that", "The PC couldn't read the image. Try another one.");
+        return;
+      }
       setOutbox((o) =>
         o.some((x) => String(x.id) === clientId)
           ? o
-          : [...o, { id: clientId as unknown as number, parent_id: parentId ?? null, author: "me", body, created_at: new Date().toISOString(), persona: null, pending: true }],
+          : [...o, { id: clientId as unknown as number, parent_id: parentId ?? null, author: "me", body, created_at: new Date().toISOString(), persona: null, pending: true, image: localUri ?? null, upload }],
       );
     }
   };
+
+  const pick = async (camera: boolean) => {
+    const opts: ImagePicker.ImagePickerOptions = { mediaTypes: ["images"], quality: 0.7, base64: true };
+    if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return;
+    const r = camera ? await ImagePicker.launchCameraAsync(opts) : await ImagePicker.launchImageLibraryAsync(opts);
+    const a = r.canceled ? null : r.assets[0];
+    if (a?.base64) setAttach({ uri: a.uri, base64: a.base64 });
+  };
+  const chooseImage = () =>
+    Alert.alert("Attach an image", "A screenshot, some code, a diagram or a photo of a whiteboard.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Camera", onPress: () => pick(true) },
+      { text: "Photos", onPress: () => pick(false) },
+    ]);
 
   const all = [...items, ...outbox];
   const byId = new Map(all.map((c) => [c.id, c]));
@@ -118,13 +140,16 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
   const top = all.filter((c) => !c.parent_id);
   const repliesOf = (id: number) => all.filter((c) => c.parent_id && rootOf(c) === id);
 
+  const canSend = !!text.trim() || !!attach;
   const submit = () => {
     const body = text.trim();
-    if (!body) return;
+    if (!body && !attach) return;
+    const a = attach;
     setText("");
+    setAttach(null);
     if (replyTo) setOpen((o) => new Set(o).add(rootOf(replyTo)));
     else setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 300);
-    send(body, replyTo?.id);
+    send(body, replyTo?.id, undefined, a?.base64, a?.uri);
     setReplyTo(null);
   };
 
@@ -162,10 +187,11 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
             {c.author === video?.persona.id ? <T style={styles.creatorTag}>Creator</T> : null}
             {!isReply && c.author === video?.persona.id ? <T style={styles.pinned}>· Pinned</T> : null}
           </View>
-          <T style={styles.body}>
+          {/* long-press to select and copy */}
+          {c.body || replyingTo ? <T style={styles.body} selectable>
             {replyingTo ? <T style={styles.mention}>@{replyingTo.persona?.name ?? "you"} </T> : null}
             <TagText text={c.body} />
-          </T>
+          </T> : null}
           {c.image ? <Picture uri={c.image} width={200} ratio={isDrawing(c.image) ? 0.8 : 1} gap /> : null}
           {c.answer_video ? <VideoReply video={c.answer_video} onPlay={onPlayVideo} /> : null}
           <View style={styles.meta}>
@@ -231,8 +257,18 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
             </View>
           ) : null}
           <TagSuggestions text={text} onChange={setText} />
+          {attach ? (
+            <View style={styles.attached}>
+              <Image source={{ uri: attach.uri }} style={styles.thumb} />
+              <Pressable onPress={() => setAttach(null)} hitSlop={10} style={styles.unattach} accessibilityLabel="Remove image">
+                <Ionicons name="close" size={14} color={C.text} />
+              </Pressable>
+            </View>
+          ) : null}
           <View style={[styles.inputRow, { paddingBottom: insets.bottom + 8 + keyboard }]}>
-            <YouAvatar size={36} />
+            <Pressable onPress={chooseImage} hitSlop={8} style={styles.attach} accessibilityLabel="Attach an image">
+              <Ionicons name="image-outline" size={24} color={C.muted} />
+            </Pressable>
             <View style={styles.inputPill}>
               <TextInput
                 ref={input as never}
@@ -244,7 +280,7 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
                 multiline
               />
               {/* Enter adds a new line; this button sends. Always shown, dimmed until there's text. */}
-              <Pressable onPress={submit} disabled={!text.trim()} style={[styles.send, !text.trim() && { opacity: 0.35 }]} hitSlop={8}>
+              <Pressable onPress={submit} disabled={!canSend} style={[styles.send, !canSend && { opacity: 0.35 }]} hitSlop={8}>
                 <Ionicons name="arrow-up" size={18} color={C.onAccent} />
               </Pressable>
             </View>
@@ -296,6 +332,10 @@ const styles = StyleSheet.create({
   viewRepliesText: { color: C.muted, fontSize: 13, fontFamily: F.semibold },
   replyingBar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", backgroundColor: C.raised, paddingHorizontal: 16, paddingVertical: 8 },
   replying: { color: C.muted, fontSize: 13 },
+  attach: { height: 44, justifyContent: "center" },
+  attached: { paddingHorizontal: 14, paddingTop: 8, flexDirection: "row" },
+  thumb: { width: 64, height: 64, borderRadius: R.md },
+  unattach: { position: "absolute", left: 68, top: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
   inputRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingTop: 8, borderTopWidth: StyleSheet.hairlineWidth, borderColor: C.line },
   inputPill: { flex: 1, flexDirection: "row", alignItems: "center", backgroundColor: C.raised, borderRadius: 22, paddingLeft: 16, paddingRight: 6, minHeight: 44 },
   input: { flex: 1, color: C.text, fontFamily: F.regular, fontSize: 15, paddingVertical: 10, maxHeight: 120 },
