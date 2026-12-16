@@ -63,6 +63,25 @@ const Note: React.FC<{ text: string; color: string }> = ({ text, color }) =>
     </div>
   ) : null;
 
+/** What the process is holding at this step (a waiting list, the call stack), as a row of chips. */
+const Held: React.FC<{ label?: string; items?: string[]; color: string }> = ({ label, items, color }) => {
+  const frame = useCurrentFrame();
+  if (!label) return null;
+  return (
+    <div style={{ marginTop: 30 }}>
+      <div style={{ fontFamily: mono, fontSize: 26, color: C.muted, letterSpacing: 1, marginBottom: 12 }}>{label.toUpperCase()}</div>
+      <div style={{ display: "flex", gap: 12, minHeight: 82, padding: 12, background: C.panel, borderRadius: 16, border: `2px solid ${C.panel2}`, alignItems: "center", flexWrap: "nowrap", overflow: "hidden" }}>
+        {(items ?? []).length ? (items ?? []).map((h, i) => (
+          <div key={`${h}-${i}`} style={{
+            fontFamily: mono, fontSize: 30, fontWeight: 700, padding: "10px 18px", borderRadius: 12,
+            background: C.panel2, color: C.text, border: `2px solid ${color}`, opacity: Math.min(1, (frame + 1) / 6),
+          }}>{h}</div>
+        )) : <div style={{ fontFamily: mono, fontSize: 28, color: C.muted, paddingLeft: 8 }}>empty</div>}
+      </div>
+    </div>
+  );
+};
+
 export const SceneView: React.FC<P> = (p) => {
   switch (p.scene.kind) {
     case "hook": return <Hook {...p} />;
@@ -139,6 +158,7 @@ const Code: React.FC<P> = ({ scene, len, persona, words }) => {
           </pre>
         )}
       </Highlight>
+      <Held label={scene.held_label} items={code.steps[step]?.held} color={persona.color} />
       <Note text={code.steps[step]?.note ?? ""} color={persona.color} />
     </div>
   );
@@ -188,6 +208,7 @@ const ArrayViz: React.FC<P> = ({ scene, len, persona, words }) => {
           </div>
         ))}
       </div>
+      <Held label={scene.held_label} items={cur?.held} color={persona.color} />
       <Note text={cur?.note ?? ""} color={persona.color} />
     </div>
   );
@@ -270,7 +291,9 @@ const Diagram: React.FC<P> = ({ scene, len, persona, words }) => {
   return (
     <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", height: "100%" }}>
       <Heading text={scene.heading} color={persona.color} size={64} />
-      <div style={{ position: "relative", width: 860, height: 760 }}>
+      {/* with a held panel the drawing shrinks to 80% to make room for it */}
+      <div style={{ height: scene.held_label ? 608 : 760, width: scene.held_label ? 688 : 860, alignSelf: "center" }}>
+      <div style={{ position: "relative", width: 860, height: 760, transform: scene.held_label ? "scale(0.8)" : undefined, transformOrigin: "top left" }}>
         <svg width={860} height={760} style={{ position: "absolute", inset: 0, overflow: "visible" }}>
           <defs>
             <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -308,6 +331,8 @@ const Diagram: React.FC<P> = ({ scene, len, persona, words }) => {
           );
         })}
       </div>
+      </div>
+      <Held label={scene.held_label} items={d.steps[step]?.held} color={persona.color} />
       <Note text={d.steps[step]?.note ?? ""} color={persona.color} />
     </div>
   );

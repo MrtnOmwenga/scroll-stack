@@ -240,7 +240,7 @@ const BLANK = { code: null, array: null, diagram: null, compare: null, fact: nul
 /** What would render badly in one answer scene. `origCount`: how many scenes the source video has. */
 function sceneProblems(x: Part, origCount: number): string[] {
   if (x.kind === "source") return x.source_index == null || x.source_index < 0 || x.source_index >= origCount ? ["source_index isn't one of the source video's scenes"] : [];
-  return checkScene({ ...BLANK, ...x, kind: x.kind });
+  return checkScene({ held_label: "", ...BLANK, ...x, kind: x.kind });
 }
 
 const asText = (x: Part): Part => ({ ...x, ...BLANK, kind: "text", lines: x.kind === "text" ? x.lines.slice(0, 3) : [] });

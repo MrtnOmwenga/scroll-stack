@@ -1,6 +1,6 @@
 // Mirrors server/src/video/schema.ts (the script Claude writes) plus render-time data.
 
-export type Step = { note: string; cue?: string };
+export type Step = { note: string; cue?: string; held?: string[] };
 export type CodeStep = Step & { lines: number[] };
 export type ArrayStep = Step & { pointers: { name: string; index: number }[]; highlight: number[] };
 export type DiagramStep = Step & { highlight: string[] };
@@ -8,6 +8,7 @@ export type DiagramStep = Step & { highlight: string[] };
 export type Scene = {
   kind: "hook" | "text" | "code" | "array" | "diagram" | "compare" | "fact" | "outro";
   narration: string;
+  held_label?: string; // a panel under the visual: what the process holds at each step
   heading: string;
   lines: string[];
   code: { language: string; source: string; steps: CodeStep[] } | null;

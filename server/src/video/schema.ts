@@ -3,18 +3,20 @@ import { z } from "zod";
 const step = {
   note: z.string().describe("On-screen note for this step, 8 words max"),
   cue: z.string().default("").describe("First 2-5 words of the narration sentence where this step starts, copied verbatim"),
+  held: z.array(z.string()).default([]).describe("Only when the scene has a held_label: what is being held at this step, in order, e.g. ['Mia', 'Owen']. Else []"),
 };
 
 export const SceneSchema = z.object({
   kind: z.enum(["hook", "text", "code", "array", "diagram", "compare", "fact", "outro"]),
-  narration: z.string().describe("What the creator says during this scene: 1-3 short spoken sentences"),
+  narration: z.string().describe("What the creator says during this scene: 1-3 short spoken sentences; a walkthrough scene with steps, one or two per step"),
+  held_label: z.string().default("").describe("Optional panel under the visual for what the process holds between steps: 'Waiting list (oldest first)', 'Call stack', 'Locks held'. '' for none"),
   heading: z.string().describe("Short on-screen heading, 6 words max ('' for none)"),
   lines: z.array(z.string()).describe("text: 2-4 bullet lines of 7 words max. hook: optional one subline. Otherwise []"),
   code: z
     .object({
       language: z.string(),
       source: z.string().describe("12 lines max, 46 characters per line max"),
-      steps: z.array(z.object({ ...step, lines: z.array(z.number().int()) })).describe("1-4 steps; lines are 1-based"),
+      steps: z.array(z.object({ ...step, lines: z.array(z.number().int()) })).describe("1-8 steps; lines are 1-based"),
     })
     .nullable(),
   array: z
@@ -26,7 +28,7 @@ export const SceneSchema = z.object({
           pointers: z.array(z.object({ name: z.string().describe("1-4 chars, e.g. L, R, i"), index: z.number().int() })),
           highlight: z.array(z.number().int()),
         }),
-      ).describe("2-5 steps"),
+      ).describe("1-8 steps"),
     })
     .nullable(),
   diagram: z
@@ -38,7 +40,7 @@ export const SceneSchema = z.object({
         from: z.string(), to: z.string(), label: z.string().describe("1-2 words or ''"),
         side: z.enum(["left", "right", ""]).catch("").default("").describe("binary trees only: which child this is, so a lone child sits on the correct side; else ''"),
       })).describe("tree: parent -> child, in left-to-right order"),
-      steps: z.array(z.object({ ...step, highlight: z.array(z.string()) })).describe("1-4 steps"),
+      steps: z.array(z.object({ ...step, highlight: z.array(z.string()) })).describe("1-8 steps"),
     })
     .nullable(),
   compare: z
@@ -52,7 +54,7 @@ export const SceneSchema = z.object({
 
 export const ScriptSchema = z.object({
   title: z.string().describe("Feed title, 60 characters max"),
-  scenes: z.array(SceneSchema).describe("5-8 scenes; first is 'hook', last is 'outro'"),
+  scenes: z.array(SceneSchema).describe("4-9 scenes; first is 'hook', last is 'outro'"),
   takeaway: z.string().describe("One-line takeaway shown on the outro, 14 words max"),
   quiz: z.object({
     question: z.string(),
@@ -92,7 +94,8 @@ export function checkScene(s: Scene): string[] {
       const lines = c.source.replace(/\n+$/, "").split("\n");
       if (lines.length > 14) e.push(`code has ${lines.length} lines, 14 max`);
       lines.forEach((l, i) => { if (l.length > 50) e.push(`code line ${i + 1} is ${l.length} characters, 50 max`); });
-      if (!c.steps.length || c.steps.length > 4) e.push("code needs 1-4 steps");
+      if (!c.steps.length || c.steps.length > 8) e.push("code needs 1-8 steps");
+      if (s.held_label && lines.length > 10) e.push(`code with a held panel can have 10 lines at most; this has ${lines.length}`);
       c.steps.forEach((st, i) => st.lines.forEach((n) => { if (n < 1 || n > lines.length) e.push(`code step ${i + 1} points at line ${n}, which doesn't exist`); }));
       cues(c.steps, "code");
       break;
@@ -102,7 +105,7 @@ export function checkScene(s: Scene): string[] {
       if (!a) { e.push("kind is array but array is null"); break; }
       if (a.values.length < 2 || a.values.length > 8) e.push(`array has ${a.values.length} values, 2-8`);
       a.values.forEach((v) => { if (v.length > 6) e.push(`array value "${v}" is too long (6 characters max)`); });
-      if (!a.steps.length || a.steps.length > 5) e.push("array needs 1-5 steps");
+      if (!a.steps.length || a.steps.length > 8) e.push("array needs 1-8 steps");
       a.steps.forEach((st, i) => {
         for (const p of st.pointers) if (p.index < 0 || p.index >= a.values.length) e.push(`array step ${i + 1}: pointer ${p.name} at index ${p.index} is outside the array`);
         for (const h of st.highlight) if (h < 0 || h >= a.values.length) e.push(`array step ${i + 1}: highlight ${h} is outside the array`);
@@ -120,7 +123,7 @@ export function checkScene(s: Scene): string[] {
       d.nodes.forEach((n) => { if (n.label.length > 18) e.push(`node label "${n.label}" is too long (18 characters max)`); });
       for (const x of d.edges) if (!ids.has(x.from) || !ids.has(x.to)) e.push(`edge ${x.from} -> ${x.to} refers to a node that doesn't exist`);
       d.steps.forEach((st, i) => st.highlight.forEach((h) => { if (!ids.has(h)) e.push(`diagram step ${i + 1} highlights "${h}", which isn't a node`); }));
-      if (!d.steps.length || d.steps.length > 4) e.push("diagram needs 1-4 steps");
+      if (!d.steps.length || d.steps.length > 8) e.push("diagram needs 1-8 steps");
       if (d.layout === "tree") {
         const parents = new Map<string, number>();
         for (const x of d.edges) parents.set(x.to, (parents.get(x.to) ?? 0) + 1);
@@ -154,5 +157,25 @@ export function checkScene(s: Scene): string[] {
       else if (s.fact.value.length > 12) e.push(`fact value "${s.fact.value}" is too long (a number or 1-2 words)`);
       break;
   }
+  // the held panel: a short row of chips under code, array and diagram visuals
+  const steps = (s.code?.steps ?? s.array?.steps ?? s.diagram?.steps ?? []) as { held?: string[] }[];
+  if (s.held_label) {
+    if (!["code", "array", "diagram"].includes(s.kind)) e.push("held_label only works on code, array and diagram scenes");
+    if (s.held_label.length > 32) e.push(`held_label is ${s.held_label.length} characters, 32 max`);
+    steps.forEach((st, i) => {
+      if ((st.held ?? []).length > 6) e.push(`step ${i + 1} holds ${st.held!.length} items, 6 max`);
+      (st.held ?? []).forEach((h) => { if (h.length > 10) e.push(`held item "${h}" is too long (10 characters max)`); });
+    });
+  } else if (steps.some((st) => st.held?.length)) e.push("steps list held items but held_label is empty");
+  return e;
+}
+
+/** Whole-script problems: every scene's, plus the narration length. */
+export function checkScript(x: Script): string[] {
+  const e = x.scenes.flatMap((s, i) => checkScene(s).map((m) => `scene ${i + 1} (${s.kind}): ${m}`));
+  const words = x.scenes.map((s) => s.narration).join(" ").split(/\s+/).filter(Boolean).length;
+  if (words < 130 || words > 400) e.push(`total narration is ${words} words; keep it within 150-380`);
+  if (x.scenes[0]?.kind !== "hook") e.push("the first scene must be kind 'hook'");
+  if (x.scenes.at(-1)?.kind !== "outro") e.push("the last scene must be kind 'outro'");
   return e;
 }

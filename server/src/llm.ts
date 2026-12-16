@@ -99,7 +99,11 @@ export async function json<T extends z.ZodType>(o: Common & { schema: T }): Prom
  * the reply is validated locally, and validation errors are sent back once for a fix.
  */
 export async function looseJson<T extends z.ZodType>(
-  o: Common & { schema: T; attempts?: number; /** a reply already in hand (e.g. from a batch): validated first, no new call if it passes */ prior?: string },
+  o: Common & {
+    schema: T; attempts?: number; /** a reply already in hand (e.g. from a batch): validated first, no new call if it passes */ prior?: string;
+    /** problems the schema can't see (layout limits, word counts); a non-empty list asks for a fix, and the last try is accepted anyway */
+    check?: (x: z.infer<T>) => string[];
+  },
 ): Promise<z.infer<T>> {
   const messages = [...o.messages];
   const attempts = o.attempts ?? 2;
@@ -111,8 +115,11 @@ export async function looseJson<T extends z.ZodType>(
     try {
       parsed = JSON.parse(body);
       const r = o.schema.safeParse(parsed);
-      if (r.success) return r.data;
-      problem = r.error.issues.slice(0, 15).map((x) => `${x.path.join(".")}: ${x.message}`).join("\n");
+      if (r.success) {
+        const extra = o.check?.(r.data) ?? [];
+        if (!extra.length || i === attempts - 1) return r.data;
+        problem = extra.slice(0, 15).join("\n");
+      } else problem = r.error.issues.slice(0, 15).map((x) => `${x.path.join(".")}: ${x.message}`).join("\n");
     } catch (e) {
       problem = `Invalid JSON: ${String(e)}`;
     }
