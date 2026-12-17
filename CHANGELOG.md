@@ -6,6 +6,8 @@ phone as over-the-air updates or run on the server, and are listed under **Unrel
 The server reports the commit it's running at `/api/version`, and the app shows it at the bottom of the
 Creators tab.
 
+## Unreleased
+
 ## 1.1.0 (2026-12-17)
 
 ### App (needs the new APK)
