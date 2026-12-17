@@ -8,6 +8,8 @@ import { api } from "../lib/api";
 import type { CreatorSummary } from "../lib/types";
 import { C } from "../theme";
 import { RoomAvatar } from "./ChatScreen";
+import Constants from "expo-constants";
+import * as Updates from "expo-updates";
 
 const SECTIONS: { role: CreatorSummary["role"]; title: string }[] = [
   { role: "creator", title: "Creators" },
@@ -41,6 +43,7 @@ export function CreatorsScreen({ top, onOpen, onOpenRoom }: { top: number; onOpe
               </View>
             </Pressable>
           }
+          ListFooterComponent={<VersionLine />}
           renderSectionHeader={({ section }) => <T v="label" style={styles.section}>{section.title}</T>}
           renderItem={({ item: p }) => (
             <Pressable style={styles.row} onPress={() => onOpen(p.id)}>
@@ -58,7 +61,25 @@ export function CreatorsScreen({ top, onOpen, onOpenRoom }: { top: number; onOpe
   );
 }
 
+/** Which app, update and server you're on: "1.1.0 (build 4) · update 17 Dec 14:02 · server 3b6fdf2". */
+function VersionLine() {
+  const [server, setServer] = useState<string | null>(null);
+  useEffect(() => {
+    api.serverVersion().then((v) => setServer(v.commit)).catch(() => setServer(null));
+  }, []);
+  const app = Constants.expoConfig?.version ?? "?";
+  const build = Constants.expoConfig?.android?.versionCode;
+  const when = (d: Date) => d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const update = Updates.isEmbeddedLaunch || !Updates.createdAt ? "no update yet" : `update ${when(Updates.createdAt)}`;
+  return (
+    <T v="meta" style={styles.version} selectable>
+      Scroll Stack {app}{build ? ` (build ${build})` : ""} · {update}{server ? ` · server ${server}` : ""}
+    </T>
+  );
+}
+
 const styles = StyleSheet.create({
+  version: { textAlign: "center", paddingTop: 24, paddingBottom: 30, color: C.faint },
   screen: { flex: 1, backgroundColor: C.ink },
   section: { paddingHorizontal: 16, paddingTop: 18, paddingBottom: 6 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10 },

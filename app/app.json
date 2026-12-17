@@ -30,7 +30,14 @@
         {
           "photosPermission": "Attach a photo or screenshot to a question.",
           "cameraPermission": "Take a photo to ask a creator about it.",
-          "microphonePermission": false
+          "microphonePermission": "Record a voice note instead of typing."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Record a voice note instead of typing.",
+          "enableBackgroundPlayback": false
         }
       ],
       [

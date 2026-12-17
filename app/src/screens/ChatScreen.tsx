@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as ImagePicker from "expo-image-picker";
 import { Alert, FlatList, Image, KeyboardAvoidingView, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Avatar } from "../components/Avatar";
+import { MicButton, RecordingBar, SpeakButton, useVoiceNote } from "../components/Voice";
 import { TagSuggestions, TagText, VideoReply } from "../components/Tags";
 import { Loader } from "../components/Loader";
 import { T } from "../components/T";
@@ -96,6 +97,7 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
     ]);
 
   const canSend = !!text.trim() || !!attach;
+  const voice = useVoiceNote((t) => setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t)));
   const send = () => {
     const body = text.trim();
     if (!body && !attach) return;
@@ -170,6 +172,7 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
                     </T>
                   ) : null}
                   {m.answer_video ? <VideoReply video={m.answer_video} onPlay={onPlayVideo} /> : null}
+                  {!mine && m.body && !m.pending ? <View style={styles.speakRow}><SpeakButton kind="message" id={m.id} /></View> : null}
                   {mine && m.concept ? <T style={styles.tag}>about {m.concept}</T> : null}
                 </View>
               </View>
@@ -190,6 +193,7 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
         <Pressable onPress={chooseImage} hitSlop={8} style={styles.attach} accessibilityLabel="Attach an image">
           <Ionicons name="image-outline" size={24} color={C.muted} />
         </Pressable>
+        <View style={{ flex: 1 }}>
         <TextInput
           style={styles.input}
           value={text}
@@ -198,9 +202,16 @@ export function ChatScreen({ peer, top, bottom, onBack, onOpenProfile, onPlayVid
           placeholderTextColor={C.faint}
           multiline
         />
-        <Pressable onPress={send} disabled={!canSend} style={[styles.send, !canSend && { opacity: 0.35 }]} hitSlop={6}>
-          <Ionicons name="arrow-up" size={20} color={C.onAccent} />
-        </Pressable>
+        <RecordingBar voice={voice} />
+        </View>
+        {/* empty box: hold the mic to talk instead */}
+        {canSend ? (
+          <Pressable onPress={send} style={styles.send} hitSlop={6} accessibilityLabel="Send">
+            <Ionicons name="arrow-up" size={20} color={C.onAccent} />
+          </Pressable>
+        ) : (
+          <MicButton voice={voice} size={40} />
+        )}
       </View>
     </KeyboardAvoidingView>
   );
@@ -233,5 +244,6 @@ const styles = StyleSheet.create({
   attached: { paddingHorizontal: 12, paddingTop: 8, flexDirection: "row" },
   thumb: { width: 64, height: 64, borderRadius: R.md },
   unattach: { position: "absolute", left: 66, top: 4, width: 22, height: 22, borderRadius: 11, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" },
+  speakRow: { alignItems: "flex-end", marginTop: 4, marginBottom: -2 },
   send: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
 });

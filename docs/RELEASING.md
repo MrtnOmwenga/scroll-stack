@@ -42,15 +42,22 @@ The runtime version is a fingerprint of the app's native code. An update only go
 
 **To undo an update**, check out the older code and publish it again. The newest publish wins.
 
-**To see which version the phone runs**, look for `update check` in `media/server.log`.
+**To see which version the phone runs**, look at the bottom of the Creators tab: the app version, the update's date and the server's commit. The server log also records each `update check`.
 
 ## APKs
 
 ```bash
-scripts/release-apk.sh
+scripts/release-apk.sh feature   # 1.1.0 -> 1.2.0; or fix (1.1.0 -> 1.1.1), or major (2.0.0)
 ```
 
-This raises the version code, builds and signs the APK, checks the signature, and puts it in `media/releases/`. Commit the new version code in `app/app.json` afterwards. The script expects the Android SDK in `~/Android/Sdk` and a JDK; set `ANDROID_HOME` and `JAVA_HOME` if yours are elsewhere.
+Versions follow [semantic versioning](https://semver.org). Use `feature` for an APK that adds something, `fix` for one that only fixes things, and `major` only for a change older apps can't work with. Over-the-air updates keep the APK's version.
+
+Before releasing, list the changes under `## Unreleased` in [CHANGELOG.md](../CHANGELOG.md) and commit. The script then:
+1. raises the version name and the version code, and turns `## Unreleased` into this version's heading
+2. commits that as "Release X.Y.Z" and builds and signs the APK from it, checking the signature
+3. puts the APK in `media/releases/`, tags the commit `vX.Y.Z`, pushes it, and publishes the changelog entry as release notes on GitHub (without the APK)
+
+If the build fails, undo the release commit with `git reset --hard HEAD~1` and try again. The script expects the Android SDK in `~/Android/Sdk` and a JDK; set `ANDROID_HOME` and `JAVA_HOME` if yours are elsewhere.
 
 The server lists every release at `/apk`. Add that page to [Obtainium](https://github.com/ImranR98/Obtainium) as an HTML source, and it will offer new versions on the phone.
 

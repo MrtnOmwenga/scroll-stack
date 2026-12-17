@@ -28,6 +28,11 @@ async function send<T>(path: string, body: unknown): Promise<T | null> {
 export const mediaUrl = (path: string) => SERVER + path;
 
 export const api = {
+  /** a held-to-record voice note (base64 m4a) as text, for the input box */
+  transcribe: (audio: string) => call<{ text: string }>("/api/transcribe", { audio }),
+  /** a creator's reply read aloud: the mp3's path (made on first ask, then kept) */
+  speak: (kind: "comment" | "message", id: number) => call<{ url: string }>("/api/speak", { kind, id }),
+  serverVersion: () => call<{ commit: string; committedAt: string; startedAt: string }>("/api/version"),
   feed: () => call<{ items: FeedItem[]; freshCount: number }>("/api/feed"),
   video: (id: number) => call<VideoItem>(`/api/videos/${id}`),
   history: (before?: string) => call<HistoryItem[]>(`/api/history${before ? `?before=${encodeURIComponent(before)}` : ""}`),

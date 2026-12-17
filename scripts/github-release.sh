@@ -18,7 +18,11 @@ fi
 read -r code runtime commit < <(node -p 'const l=require("./media/releases/latest.json"); [l.versionCode, l.runtimeVersion, l.commit ?? "unknown"].join(" ")')
 version=$(node -p 'require("./app/app.json").expo.version')
 apk="media/releases/scroll-stack-$code.apk"
-gh release create "v$version-$code" "$apk" --repo "$repo" --title "Scroll Stack $version ($code)" \
-  --notes "Built from commit \`$commit\`. Runtime \`$runtime\`.
+# this version's notes from CHANGELOG.md, up to the next version heading
+notes=$(awk -v v="## $version " 'index($0, v) == 1 {on=1; next} /^## / {on=0} on' CHANGELOG.md)
+gh release create "v$version" "$apk" --repo "$repo" --title "Scroll Stack $version (build $code)" \
+  --notes "$notes
+
+Built from commit \`$commit\`. Runtime \`$runtime\`.
 
 SHA-256 \`$(sha256sum "$apk" | cut -d' ' -f1)\`"

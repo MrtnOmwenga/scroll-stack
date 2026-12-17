@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, Animated, Dimensions, Image, Keyboard, PanResponder, Pressable, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Avatar } from "../components/Avatar";
+import { MicButton, RecordingBar, SpeakButton, useVoiceNote } from "../components/Voice";
 import { TagSuggestions, TagText, VideoReply } from "../components/Tags";
 import { Picture, isDrawing } from "../components/Picture";
 import { T } from "../components/T";
@@ -141,6 +142,7 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
   const repliesOf = (id: number) => all.filter((c) => c.parent_id && rootOf(c) === id);
 
   const canSend = !!text.trim() || !!attach;
+  const voice = useVoiceNote((t) => setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t)));
   const submit = () => {
     const body = text.trim();
     if (!body && !attach) return;
@@ -201,6 +203,7 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
                 <T style={styles.replyBtn}>Reply</T>
               </Pressable>
             ) : null}
+            {c.persona && c.body && !c.pending ? <SpeakButton kind="comment" id={c.id} /> : null}
           </View>
         </View>
       </View>
@@ -270,6 +273,7 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
               <Ionicons name="image-outline" size={24} color={C.muted} />
             </Pressable>
             <View style={styles.inputPill}>
+              <RecordingBar voice={voice} right={44} />
               <TextInput
                 ref={input as never}
                 style={styles.input}
@@ -280,9 +284,14 @@ export function Comments({ video, highlight, onClose, onCount, onPlayVideo }: Pr
                 multiline
               />
               {/* Enter adds a new line; this button sends. Always shown, dimmed until there's text. */}
-              <Pressable onPress={submit} disabled={!canSend} style={[styles.send, !canSend && { opacity: 0.35 }]} hitSlop={8}>
-                <Ionicons name="arrow-up" size={18} color={C.onAccent} />
-              </Pressable>
+              {/* empty box: hold the mic to talk instead. Enter adds a new line; the arrow sends. */}
+              {canSend ? (
+                <Pressable onPress={submit} style={styles.send} hitSlop={8} accessibilityLabel="Send">
+                  <Ionicons name="arrow-up" size={18} color={C.onAccent} />
+                </Pressable>
+              ) : (
+                <MicButton voice={voice} />
+              )}
             </View>
           </View>
         </View>

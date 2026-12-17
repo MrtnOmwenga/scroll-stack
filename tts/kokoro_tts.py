@@ -1,5 +1,6 @@
 """Kokoro (local, free) narration with better pacing.
-Reads JSON on stdin: {"text", "out" (.wav), "voice" (name, or [[name, weight], ...] to blend), "speed"}
+Reads JSON on stdin: {"text", "out" (.wav), "voice" (name, or [[name, weight], ...] to blend), "speed", "align" (default true)}
+Also reads creators' replies aloud in the app (server/src/routes/voice.ts): fast enough on the CPU to wait for.
 Writes the wav and prints JSON: {"duration", "words": [{"text", "start", "end"}]}"""
 import json
 import os
@@ -35,10 +36,12 @@ def synth(text: str, out: str, voice, speed: float = 1.0, align_words: bool = Tr
     k = engine()
     style = voice_style(voice)
     spoken = normalize(text)
+    # British voices (bf_*, bm_*) need British pronunciation rules, or they sound off
+    lang = "en-gb" if isinstance(voice, str) and voice.startswith("b") else "en-us"
     chunks, sr = [], 24000
     for s in sentences(spoken):
         sp, pause = prosody(s, speed)
-        audio, sr = k.create(s, voice=style, speed=sp, lang="en-us")
+        audio, sr = k.create(s, voice=style, speed=sp, lang=lang)
         chunks += [audio, np.zeros(int(sr * pause), dtype=audio.dtype)]
     if chunks:
         chunks[-1] = chunks[-1][: int(sr * 0.15)]  # short tail; the video adds its own scene gaps
@@ -54,4 +57,4 @@ def synth(text: str, out: str, voice, speed: float = 1.0, align_words: bool = Tr
 
 if __name__ == "__main__":
     req = json.load(sys.stdin)
-    print(json.dumps(synth(req["text"], req["out"], req["voice"], req.get("speed", 1.0))))
+    print(json.dumps(synth(req["text"], req["out"], req["voice"], req.get("speed", 1.0), req.get("align", True))))

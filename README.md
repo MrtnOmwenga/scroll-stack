@@ -37,6 +37,8 @@ It runs on your own PC and your own phone. There are no accounts and no hosted v
 - Creators add a drawing to a reply when the answer has a shape to it (a tree, a flow, steps through an array or code, a comparison); `#draw` asks for one
 - Add `#video` to a comment or message and the answer comes back as a short video with its own diagrams, code or comparisons, made on your GPU in about two to three minutes; `@name` picks who answers
 - Questions that run ahead of the curriculum get a short answer now and are saved for that topic's own video, which opens with them; `#later` saves one on purpose, `#now` makes that topic next
+- Hold the mic to ask by voice: speech becomes text on the PC (whisper, primed with your topics) and lands in the box to check before sending
+- A speaker on each creator reply reads it aloud in a voice matched to that creator, generated locally on the CPU
 
 **Running it**
 - Monthly spending caps for each provider, checked before every call
