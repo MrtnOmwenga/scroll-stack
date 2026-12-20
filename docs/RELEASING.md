@@ -30,6 +30,15 @@ SCROLLSTACK_KEY_PASSWORD=...
 
 **Back up the key and its password.** If you lose either, you have to uninstall the app to install a new version.
 
+The key is backed up in Infisical: the `scroll-stack` project in a personal organization, environment `prod`. The file is stored as base64 (`SCROLLSTACK_KEYSTORE_BASE64`), next to `SCROLLSTACK_STORE_PASSWORD`, `SCROLLSTACK_KEY_ALIAS` and `SCROLLSTACK_KEY_PASSWORD`. To set up a new machine:
+
+```bash
+infisical login --save-as personal   # the account that owns the project
+scripts/restore-signing-key.sh       # writes the keystore and the gradle.properties lines, printing nothing
+```
+
+If you ever make a new key, save it there too.
+
 ## Over-the-air updates
 
 ```bash
