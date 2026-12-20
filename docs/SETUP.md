@@ -135,8 +135,21 @@ Git holds the code only. Back these up separately:
 |---|---|
 | Progress, comments and messages | `podman exec cstok-db pg_dump -U cstok cstok > backup.sql` |
 | Videos, music, pictures | `media/` |
-| API keys and settings | `.env`, `app/.env.local`, `learner.txt`, the two Firebase files |
-| Signing key and its password | See [Releasing](RELEASING.md#signing-key). If you lose it, you can't update the installed app |
+| API keys, settings and the signing key | Infisical, below |
+
+### Secrets
+
+The secret files are backed up in [Infisical](https://infisical.com), in a project called `scroll-stack`, environment `prod`: `.env`, `app/.env.local`, `learner.txt`, the two Firebase files (stored as base64), and the release signing key with its passwords. Without the signing key, a new APK can't install over the app on the phone.
+
+The server still reads the local files, not Infisical. It starts at boot and runs unattended, so fetching secrets at every start would make it depend on Infisical being reachable and on a login that expires. Infisical is the backup and the source of truth; the files are copied out of it when a machine is set up or a secret changes:
+
+```bash
+infisical login --save-as personal        # the account that owns the project
+scripts/restore-secrets.sh                # writes any of the files that are missing; prints no values
+scripts/restore-secrets.sh --overwrite    # after changing a secret in Infisical, then restart the server
+```
+
+Claude isn't in Infisical: the server signs in with `ant auth login`, which renews itself and is redone with that command on a new machine.
 
 ## Making it yours
 
