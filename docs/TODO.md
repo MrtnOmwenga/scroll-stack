@@ -9,6 +9,7 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 - [ ] Bite length: the first two came out at 17-18 s including the thinking countdown; the target is 15-30 s.
 
 ## After the MVP
+- [ ] **Around 2027-01-08: measure decision 002** (quick break, lost me, later): days with a session vs 17-25 Dec, sessions under 10 minutes, Study sessions still happening, taps used. See docs/decisions/002-quick-break.md
 - [ ] **Around 2026-12-29: assess how I actually use the app.** Time per video, comments and #video requests per video, videos finished per day. I spend a long time on each video (watch it fully, answer, ask follow-ups), so judge the feed by depth, not count.
 - [ ] **2026-12-29: review the conversation window (6 turns).** Rerun `scripts/experiments/context-window.ts` and `topic-memory.ts` on two weeks of comments, DMs and Ask anyone (update the comment ids), and check decision 001 still holds.
 
