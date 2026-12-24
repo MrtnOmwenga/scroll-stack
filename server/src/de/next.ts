@@ -15,7 +15,10 @@
 // With nothing due, "practice" rounds revisit recently learned concepts early, and when even that is empty the
 // round is new material (or "done" when the course content runs out).
 import { sql } from "../db/index.ts";
-import { type Card, content, type Round, type Unit } from "./content.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { type Card, content, DE_MEDIA, type Round, type Unit } from "./content.ts";
+import { dialogue, dialogueFile } from "./voice.ts";
 
 export const TZ = process.env.DE_TZ ?? "Africa/Nairobi";
 const ROUND_SIZE = 5;
@@ -129,7 +132,23 @@ async function practiceCards(n: number, exclude = new Set<string>()) {
   return out;
 }
 
+/** Generated dialogues: point the card at its mp3 when it exists; otherwise start making it and serve the text only. */
+function withAudio(cards: Served[]): Served[] {
+  return cards.map((c) => {
+    if (c.type !== "clip" || c.audio || !c.lines?.length) return c;
+    const file = dialogueFile(c.lines);
+    if (existsSync(join(DE_MEDIA, "tts", file))) return { ...c, audio: `tts/${file}` };
+    dialogue(c.lines).catch((e) => console.warn("de dialogue audio failed", c.id, String(e)));
+    return c;
+  });
+}
+
 export async function next(mode: "normal" | "review" | "more" = "normal"): Promise<NextRound> {
+  const r = await nextRaw(mode);
+  return { ...r, cards: withAudio(r.cards) };
+}
+
+async function nextRaw(mode: "normal" | "review" | "more"): Promise<NextRound> {
   await syncPool();
   const [s, t, pos, [{ due }]] = await Promise.all([settings(), today(), position(),
     sql`SELECT count(*)::int AS due FROM de_schedule WHERE due_at <= now()`]);

@@ -33,9 +33,11 @@ const base = {
 
 /** The component kit: each card type is one layout on the phone. */
 export const Card = z.discriminatedUnion("type", [
-  // a piece of audio with German captions (book track cut by start/end, or a generated clip), optionally a question
-  z.object({ ...base, type: z.literal("clip"), audio: z.string(), start: z.number().optional(), end: z.number().optional(),
-    text: z.string(), speakers: z.array(z.string()).optional(), ask: ask.optional() }),
+  // a piece of audio with German captions, optionally a question. Either a book track (`audio`, cut by start/end) or a
+  // generated dialogue (`lines`, made with ElevenLabs by voice.ts; speaker F or M)
+  z.object({ ...base, type: z.literal("clip"), audio: z.string().optional(), start: z.number().optional(), end: z.number().optional(),
+    lines: z.array(z.object({ speaker: z.string(), text: z.string() })).optional(),
+    text: z.string(), ask: ask.optional() }),
   // multiple choice
   z.object({ ...base, type: z.literal("mcq"), q: z.string(), options: z.array(z.string()).min(2), answer: z.number().int(),
     audio: z.string().optional() }),
@@ -118,6 +120,7 @@ export function content() {
       byRound.set(round.id, { unit, round });
       for (const c of round.cards) {
         if (ids.has(c.id)) throw new Error(`card id ${c.id} is used twice`);
+        if (c.type === "clip" && !c.audio && !c.lines?.length) throw new Error(`clip ${c.id} needs audio or lines`);
         ids.add(c.id);
       }
     }

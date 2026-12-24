@@ -6,6 +6,8 @@
 //   GET  /api/de/words                           the whole word list for offline look-ups; POST /api/de/lookup logs a tap
 //   GET  /api/de/map                             progress per unit and per concept
 //   GET/POST /api/de/settings                    review_only, new_share
+//   POST /api/de/frag                            ask the tutor (? Frag); GET /api/de/threads, /api/de/threads/:id
+//   POST /api/de/say                             a word or sentence read by a German voice (made once, then kept)
 //   GET  /api/de/health                          content loads and validates (shows the error if not)
 //   /de-media/*                                  audio from DE_DATA/media
 import { mkdirSync } from "node:fs";
@@ -18,6 +20,9 @@ import { next, settings } from "./next.ts";
 import { writeReport } from "./report.ts";
 import { mistake, mistakeReviewed, introduce, schedule } from "./srs.ts";
 import { words } from "./words.ts";
+import { ask, type Chip, thread, threads } from "./tutor.ts";
+import { DeBudgetExceeded, say } from "./voice.ts";
+import { BudgetExceeded } from "../llm.ts";
 
 type Answer = {
   cardId: string; roundId: string; kind: "new" | "review" | "mistake" | "practice" | "redo";
@@ -100,6 +105,33 @@ export async function deRoutes(app: FastifyInstance) {
       concepts: sched.map((s) => ({ concept: (s.key as string).slice(8), dueAt: s.due_at, step: s.step, reps: s.reps,
         lapses: s.lapses, openMistakes: openBy.get((s.key as string).slice(8)) ?? 0 })),
     };
+  });
+
+  app.post<{ Body: { threadId?: number; cardId?: string; body?: string; chip?: Chip; clientId?: string } }>("/api/de/frag", async (req, reply) => {
+    const b = req.body ?? {};
+    const chips = ["anders", "warum", "schwer", "mehr", "laptop"];
+    if (!b.body?.trim() && !(b.chip && chips.includes(b.chip))) return reply.code(400).send({ error: "ask something or pick a chip" });
+    try {
+      return await ask({ threadId: b.threadId, cardId: b.cardId ?? null, body: b.body?.slice(0, 2000), chip: b.chip, clientId: b.clientId });
+    } catch (e) {
+      app.log.error(e, "de frag failed");
+      if (e instanceof BudgetExceeded) return reply.code(503).send({ error: "The monthly AI budget is used up. Save the question for the laptop instead." });
+      return reply.code(503).send({ error: "The tutor couldn't answer right now. Try again in a moment." });
+    }
+  });
+  app.get("/api/de/threads", async () => threads());
+  app.get<{ Params: { id: string } }>("/api/de/threads/:id", async (req) => thread(Number(req.params.id)));
+
+  app.post<{ Body: { text: string; voice?: string } }>("/api/de/say", async (req, reply) => {
+    const t = req.body?.text?.trim();
+    if (!t || t.length > 300) return reply.code(400).send({ error: "text missing or too long" });
+    try {
+      return { url: `/de-media/${await say(t, req.body.voice === "M" ? "M" : "F")}` };
+    } catch (e) {
+      if (e instanceof DeBudgetExceeded || e instanceof BudgetExceeded) return reply.code(503).send({ error: "voice budget used up this month" });
+      app.log.error(e, "de say failed");
+      return reply.code(503).send({ error: "couldn't make the audio" });
+    }
   });
 
   app.get("/api/de/settings", async () => settings());

@@ -1,0 +1,160 @@
+// "? Frag": a private thread with the tutor, opened from any card (or from the Fragen tab without a card).
+// The phone waits for the reply (a few seconds), so there's no background job or push for it.
+//
+// What the tutor sees: the card (what was asked and the answer), the concept, your last answers on that concept,
+// your open mistakes on it, the thread so far (last 6 turns), and DE_DATA/tutor/learner.md: who you are, what's been
+// taught (scope) and your recurring mistakes, written and kept current by Claude on the laptop.
+//
+// Chips (quick actions) instead of typing:
+//   anders   explain it another way          warum   why is it like this
+//   schwer   break it into smaller steps     mehr    5 more practice cards on this concept, right now
+//   laptop   save the question for the next laptop session (no AI call; it goes into the daily report)
+// "mehr" writes new cards into the review pool too, so they come back in later reviews.
+//
+// Teaching rules (the same as the laptop sessions): short, examples first, English explanations with German
+// examples; stay in scope: for anything not taught yet, a simpler version with what's known plus at most a one-line
+// preview marked "preview, don't learn yet".
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { z } from "zod";
+import { sql } from "../db/index.ts";
+import { looseJson, MODEL, text } from "../llm.ts";
+import { Card, content, DE_DATA } from "./content.ts";
+
+export type Chip = "anders" | "warum" | "schwer" | "mehr" | "laptop";
+
+const learner = () => {
+  const f = join(DE_DATA, "tutor", "learner.md");
+  return existsSync(f) ? readFileSync(f, "utf8") : "An A2 German learner (Motive A2), first foreign language.";
+};
+
+const SYSTEM = () => `You are the tutor inside a personal German-learning app. You answer the learner's questions about
+the card they're looking at, like a patient private tutor in a chat.
+
+About the learner and what has been taught:
+${learner()}
+
+How to reply:
+- Answer the actual question in the first sentence. Then at most what makes it click: 2-3 short German examples.
+- Explain in English; German examples in *italics*. Use the learner's own words where possible.
+- Short: 30-100 words unless they ask for more. No headings. A short list is fine when comparing forms.
+- Stay in scope: if the answer needs grammar not taught yet, give a simpler correct version using only what's known,
+  then at most one line starting with "📌 Preview, don't learn yet:".
+- Nouns always with der/die/das and plural; new verbs flagged (regular, or the irregular forms with ⚠️).
+- Correct any German mistake in their question briefly at the end ("Small fix: …").
+- Warm and encouraging, never condescending. No guilt, no "you should have known".`;
+
+const CHIP_TEXT: Record<Exclude<Chip, "laptop" | "mehr">, string> = {
+  anders: "Explain this another way, with a different example or comparison.",
+  warum: "Why is it like this? Give the reason or the pattern behind it.",
+  schwer: "This is too hard for me. Break it into small steps, one at a time, starting from what I already know.",
+};
+
+async function cardContext(cardId: string | null) {
+  if (!cardId) return { card: null as Card | null, concept: null as string | null };
+  const c = content();
+  for (const { round } of c.byRound.values()) {
+    const card = round.cards.find((x) => x.id === cardId);
+    if (card) return { card, concept: card.concept ?? null };
+  }
+  const [p] = await sql`SELECT card, concept FROM de_review_pool WHERE id = ${cardId}`;
+  return p ? { card: p.card as Card, concept: p.concept as string } : { card: null, concept: null };
+}
+
+async function history(concept: string | null) {
+  if (!concept) return "";
+  const [answers, mistakes] = await Promise.all([
+    sql`SELECT correct, given FROM de_answers WHERE concept = ${concept} ORDER BY id DESC LIMIT 10`,
+    sql`SELECT prompt, given, correct FROM de_mistakes WHERE concept = ${concept} AND NOT resolved ORDER BY id DESC LIMIT 5`,
+  ]);
+  const a = answers.length ? `Last answers on this concept: ${answers.filter((x) => x.correct).length}/${answers.length} right.` : "";
+  const m = mistakes.length ? `Open mistakes on it:\n${mistakes.map((x) => `- "${x.prompt}": wrote "${x.given ?? ""}", correct "${x.correct}"`).join("\n")}` : "";
+  return [a, m].filter(Boolean).join("\n");
+}
+
+export async function thread(id: number) {
+  return sql`SELECT id, author, body, for_laptop, created_at FROM de_messages WHERE thread_id = ${id} ORDER BY id`;
+}
+
+export async function threads() {
+  return sql`SELECT t.id, t.card_id, t.concept, t.created_at,
+      (SELECT body FROM de_messages m WHERE m.thread_id = t.id ORDER BY id DESC LIMIT 1) AS last,
+      (SELECT max(created_at) FROM de_messages m WHERE m.thread_id = t.id) AS last_at
+    FROM de_threads t ORDER BY last_at DESC NULLS LAST LIMIT 100`;
+}
+
+/** Ask the tutor. Returns the thread id, the tutor's reply and, for "mehr", the new practice cards. */
+export async function ask(o: { threadId?: number; cardId?: string | null; body?: string; chip?: Chip; clientId?: string }) {
+  if (o.clientId) {
+    const [dup] = await sql`SELECT thread_id FROM de_messages WHERE client_id = ${o.clientId}`;
+    if (dup) {
+      const msgs = await thread(dup.thread_id);
+      return { threadId: dup.thread_id as number, reply: msgs.at(-1)?.body as string, cards: [] as Card[] };
+    }
+  }
+  const ctx = await cardContext(o.cardId ?? null);
+  let threadId = o.threadId;
+  if (!threadId) {
+    const [t] = await sql`INSERT INTO de_threads (card_id, concept) VALUES (${o.cardId ?? null}, ${ctx.concept}) RETURNING id`;
+    threadId = t.id as number;
+  }
+  // a "laptop" chip without a typed question keeps the card's id and concept, so the laptop session knows what it was about
+  const laptopNote = `Für den Laptop: card ${ctx.card?.id ?? "(none)"}${ctx.concept ? ` (${ctx.concept})` : ""}`;
+  const mine = o.body?.trim() || (o.chip === "laptop" ? laptopNote : o.chip ? CHIP_TEXT[o.chip as keyof typeof CHIP_TEXT] ?? "Mehr Übungen, bitte." : "");
+  if (!mine) throw new Error("empty question");
+  await sql`INSERT INTO de_messages (thread_id, author, body, for_laptop, client_id)
+    VALUES (${threadId}, 'me', ${mine}, ${o.chip === "laptop"}, ${o.clientId ?? null})`;
+
+  if (o.chip === "laptop") {
+    const reply = "Gespeichert ✓ Das besprechen wir in der nächsten Laptop-Session.";
+    await sql`INSERT INTO de_messages (thread_id, author, body) VALUES (${threadId}, 'tutor', ${reply})`;
+    return { threadId, reply, cards: [] as Card[] };
+  }
+
+  const turns = (await thread(threadId)).slice(-6).map((m) => `${m.author === "me" ? "Learner" : "Tutor"}: ${m.body}`).join("\n");
+  const context = [
+    ctx.card ? `The card: ${JSON.stringify(ctx.card)}` : "No card: a general question.",
+    ctx.concept ? `Concept: ${ctx.concept}` : "",
+    await history(ctx.concept),
+    `Conversation so far:\n${turns}`,
+  ].filter(Boolean).join("\n\n");
+
+  let cards: Card[] = [];
+  let reply: string;
+  if (o.chip === "mehr") {
+    // sentences already in the pool for this concept: the new cards must not repeat them
+    const taken = ctx.concept
+      ? (await sql`SELECT card FROM de_review_pool WHERE concept = ${ctx.concept} ORDER BY created_at DESC LIMIT 40`)
+          .map((r) => { const c = r.card as Record<string, unknown>; return String(c.text ?? c.q ?? c.prompt ?? ""); })
+          .filter(Boolean)
+      : [];
+    const out = await looseJson({
+      purpose: "de-tutor-more",
+      model: MODEL,
+      effort: "low",
+      maxTokens: 3000,
+      system: SYSTEM(),
+      schema: z.object({ intro: z.string(), cards: z.array(Card).min(3).max(6) }),
+      messages: [{ role: "user", content: `${context}\n\nWrite 5 new practice cards on this concept, easy to harder, all
+new sentences (never the card above), strictly in scope. Use card types gap, mcq, tiles or type.
+${taken.length ? `Don't reuse these existing sentences or their main nouns:\n${taken.map((t) => `- ${t}`).join("\n")}\n` : ""} Every card needs a
+unique id (prefix "more-${Date.now()}-"), "concept": "${ctx.concept ?? "general"}", and a one-line "explain".
+gap: {"id","type":"gap","text":"… ___ …","hint":"base word","answer":["…"],"concept","explain"}
+mcq: {"id","type":"mcq","q":"…","options":["…","…","…"],"answer":0,"concept","explain"}
+tiles: {"id","type":"tiles","prompt":"English sentence","tiles":["words","to","order"],"answer":[["the","right","order"]],"concept","explain"}
+type: {"id","type":"type","prompt":"Translate: …","answer":["model answer"],"concept","explain"}
+Reply as JSON: {"intro": "one short encouraging line in German", "cards": [...]}` }],
+    });
+    cards = out.cards;
+    reply = out.intro;
+    if (ctx.concept)
+      for (const c of cards)
+        await sql`INSERT INTO de_review_pool (id, concept, card, source) VALUES (${c.id}, ${ctx.concept}, ${sql.json(c as never)}, 'tutor')
+          ON CONFLICT (id) DO NOTHING`;
+  } else {
+    reply = await text({ purpose: "de-tutor", model: MODEL, effort: "low", maxTokens: 1200, system: SYSTEM(),
+      messages: [{ role: "user", content: context }] });
+  }
+  await sql`INSERT INTO de_messages (thread_id, author, body) VALUES (${threadId}, 'tutor', ${reply})`;
+  return { threadId, reply, cards };
+}
