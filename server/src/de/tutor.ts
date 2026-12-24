@@ -9,6 +9,8 @@
 //   anders   explain it another way          warum   why is it like this
 //   schwer   break it into smaller steps     mehr    5 more practice cards on this concept, right now
 //   laptop   save the question for the next laptop session (no AI call; it goes into the daily report)
+//   hae      "Hä?": one tap on a card that lost me. Counts as a mistake on the card (so its concept comes back in a
+//            new sentence) and gets a short re-explanation, without having to say what was unclear.
 // "mehr" writes new cards into the review pool too, so they come back in later reviews.
 //
 // Teaching rules (the same as the laptop sessions): short, examples first, English explanations with German
@@ -20,8 +22,9 @@ import { z } from "zod";
 import { sql } from "../db/index.ts";
 import { looseJson, MODEL, text } from "../llm.ts";
 import { Card, content, DE_DATA } from "./content.ts";
+import { mistake } from "./srs.ts";
 
-export type Chip = "anders" | "warum" | "schwer" | "mehr" | "laptop";
+export type Chip = "anders" | "warum" | "schwer" | "mehr" | "laptop" | "hae";
 
 const learner = () => {
   const f = join(DE_DATA, "tutor", "learner.md");
@@ -48,7 +51,23 @@ const CHIP_TEXT: Record<Exclude<Chip, "laptop" | "mehr">, string> = {
   anders: "Explain this another way, with a different example or comparison.",
   warum: "Why is it like this? Give the reason or the pattern behind it.",
   schwer: "This is too hard for me. Break it into small steps, one at a time, starting from what I already know.",
+  hae: "Hä? I didn't get this card. Re-explain it another, simpler way: at most 60 words, one short example.",
 };
+
+/** What a card asks and its answer, as one line each (for the mistake log). */
+function cardLines(c: Card): { prompt: string; correct: string } {
+  switch (c.type) {
+    case "mcq": return { prompt: c.q, correct: c.options[c.answer] ?? "" };
+    case "gap": return { prompt: c.text, correct: c.answer[0] };
+    case "tiles": return { prompt: c.prompt, correct: c.answer[0].join(" ") };
+    case "type": return { prompt: c.prompt, correct: c.answer[0] };
+    case "match": return { prompt: c.prompt, correct: c.pairs.map((p) => p.join(" = ")).join(", ") };
+    case "pattern": return { prompt: c.title, correct: c.rule };
+    case "clip": case "read": return { prompt: c.text.slice(0, 200), correct: c.ask ? c.ask.options[c.ask.answer] ?? "" : "" };
+    case "words": return { prompt: c.sentence, correct: c.words.map((w) => `${w.de} = ${w.en}`).join(", ") };
+    case "info": return { prompt: c.title, correct: c.body.slice(0, 200) };
+  }
+}
 
 async function cardContext(cardId: string | null) {
   if (!cardId) return { card: null as Card | null, concept: null as string | null };
@@ -104,6 +123,9 @@ export async function ask(o: { threadId?: number; cardId?: string | null; body?:
   if (!mine) throw new Error("empty question");
   await sql`INSERT INTO de_messages (thread_id, author, body, for_laptop, client_id)
     VALUES (${threadId}, 'me', ${mine}, ${o.chip === "laptop"}, ${o.clientId ?? null})`;
+
+  if (o.chip === "hae" && ctx.card)
+    await mistake({ cardId: ctx.card.id, concept: ctx.concept ?? undefined, ...cardLines(ctx.card), given: "(Hä? not understood)" });
 
   if (o.chip === "laptop") {
     const reply = "Gespeichert ✓ Das besprechen wir in der nächsten Laptop-Session.";

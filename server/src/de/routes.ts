@@ -109,7 +109,7 @@ export async function deRoutes(app: FastifyInstance) {
 
   app.post<{ Body: { threadId?: number; cardId?: string; body?: string; chip?: Chip; clientId?: string } }>("/api/de/frag", async (req, reply) => {
     const b = req.body ?? {};
-    const chips = ["anders", "warum", "schwer", "mehr", "laptop"];
+    const chips = ["anders", "warum", "schwer", "mehr", "laptop", "hae"];
     if (!b.body?.trim() && !(b.chip && chips.includes(b.chip))) return reply.code(400).send({ error: "ask something or pick a chip" });
     try {
       return await ask({ threadId: b.threadId, cardId: b.cardId ?? null, body: b.body?.slice(0, 2000), chip: b.chip, clientId: b.clientId });
