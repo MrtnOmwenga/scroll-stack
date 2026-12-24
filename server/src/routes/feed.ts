@@ -7,7 +7,7 @@ import { requestFromComment, tagsIn } from "../video/requests.ts";
 import { kick, refill } from "../worker.ts";
 import { park, parkNote, questionText, route } from "../parked.ts";
 import { recentTurns, turnsText } from "../memory.ts";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { MEDIA } from "../paths.ts";
 import { threadKey, viewing } from "../presence.ts";
@@ -29,6 +29,31 @@ const videoRow = sql`
 const videoJoins = sql`
   JOIN concepts c ON c.id = v.concept_id JOIN tracks t ON t.id = c.track_id JOIN personas p ON p.id = v.persona_id
   LEFT JOIN reactions r ON r.video_id = v.id`;
+
+// scene timing as the renderer lays it out (studio/src/Video.tsx sceneFrames): narration, then PAD_S of silence
+const FPS = 30;
+const PAD_S = 0.35;
+
+/** What the narration was saying at `pos` seconds: that scene's narration, with the words just heard marked. */
+export function narrationAt(file: string, pos: number): string {
+  try {
+    const props = JSON.parse(readFileSync(join(MEDIA, file.replace(/[^/]+$/, "props.json")), "utf8"));
+    const scenes: { narration: string }[] = props.script?.scenes ?? [];
+    const audio: { duration: number; think?: number; words?: { text: string; start: number }[] }[] = props.audio ?? [];
+    let start = 0;
+    for (const [i, a] of audio.entries()) {
+      const len = Math.ceil((a.duration + (a.think ?? 0) + PAD_S) * FPS) / FPS;
+      if (pos < start + len || i === audio.length - 1) {
+        const t = pos - start;
+        const heard = (a.words ?? []).filter((w) => w.start <= t).slice(-8).map((w) => w.text).join(" ");
+        const said = scenes[i]?.narration ?? "";
+        return heard ? `${said} [lost around: "…${heard}"]` : said;
+      }
+      start += len;
+    }
+  } catch {}
+  return "";
+}
 
 /** A video row as the app wants it: with its file and thumbnail URLs. */
 const asVideo = (v: Record<string, unknown>) => {
@@ -63,8 +88,13 @@ export async function answerComment(commentId: number, log: (m: string) => void)
 
 export async function feedRoutes(app: FastifyInstance) {
   // The feed: unwatched videos first, then videos whose concept is due for review, with quiz cards mixed in.
-  app.get<{ Querystring: { limit?: string } }>("/api/feed", async (req) => {
+  // Two moods (docs/decisions/002-quick-break.md):
+  // - quick (default): a break, not a study session. Light things first (bites, reviews of what's due), then the
+  //   shortest new videos; no quiz cards; videos I put aside for later stay out.
+  // - study: everything, with the videos I put aside for later ("later" = the bookmark) at the front.
+  app.get<{ Querystring: { limit?: string; mode?: string } }>("/api/feed", async (req) => {
     const limit = Math.min(Number(req.query.limit) || 30, 60);
+    const quick = req.query.mode !== "study";
     const fresh = await sql`
       SELECT ${videoRow}, false AS revisit FROM videos v ${videoJoins}
       WHERE v.status = 'ready' AND v.type NOT IN ('review', 'bite', 'answer')
@@ -100,15 +130,41 @@ export async function feedRoutes(app: FastifyInstance) {
         AND NOT EXISTS (SELECT 1 FROM feed_answers a WHERE a.question_id = q.id AND a.answered_at > now() - interval '7 days')
       ORDER BY random() LIMIT 5`;
 
+    // put aside for later: bookmarked and not watched to the end or commented on since
+    const later = await sql`
+      SELECT ${videoRow}, false AS revisit, true AS later FROM videos v ${videoJoins}
+      WHERE v.status = 'ready' AND r.saved
+        AND NOT EXISTS (SELECT 1 FROM watch_events w WHERE w.video_id = v.id AND w.completed AND w.at > r.updated_at + interval '1 minute')
+        AND NOT EXISTS (SELECT 1 FROM comments cm WHERE cm.video_id = v.id AND cm.author = 'me' AND cm.created_at > r.updated_at)
+      ORDER BY r.updated_at LIMIT 10`;
+    const laterIds = new Set(later.map((v) => v.id));
+
+    if (quick) {
+      const notLater = (xs: readonly Record<string, any>[]) => xs.filter((v) => !laterIds.has(v.id));
+      const light = notLater([...bites, ...due]).sort((a, b) => (a.duration_s ?? 99) - (b.duration_s ?? 99));
+      const short = notLater([...fresh]).sort((a, b) => (a.duration_s ?? 999) - (b.duration_s ?? 999));
+      // light, light, new, light, new, ... then whatever is left; videos I asked for come after the first one
+      const out: Record<string, any>[] = [];
+      let k = 0;
+      while (light.length || short.length) {
+        const pickLight = light.length && (!short.length || k < 2 || k % 2 === 0);
+        out.push((pickLight ? light : short).shift()!);
+        k++;
+      }
+      out.splice(Math.min(1, out.length), 0, ...notLater(answers));
+      if (fresh.length < 5) kick("low-water");
+      return { items: out.map(asVideo), freshCount: fresh.length };
+    }
+
     const items: unknown[] = [];
-    const main = [...fresh, ...due.filter((d) => !fresh.some((f) => f.id === d.id))];
+    const main = [...fresh, ...due.filter((d) => !fresh.some((f) => f.id === d.id))].filter((v) => !laterIds.has(v.id));
     const videos: (typeof main)[number][] = [];
     main.forEach((v, i) => {
       videos.push(v);
       if ((i + 1) % BITE_EVERY === 0 && bites.length) videos.push(bites.shift()!);
     });
     videos.push(...bites);
-    videos.unshift(...answers);
+    videos.unshift(...later, ...answers.filter((v) => !laterIds.has(v.id)));
     let sinceQuiz = 0;
     for (const v of videos) {
       items.push(asVideo(v));
@@ -151,6 +207,19 @@ export async function feedRoutes(app: FastifyInstance) {
       return { ok: true };
     },
   );
+
+  // "Lost me here": a tap, not a comment. Saved with what the narration was saying at that moment, so the
+  // understanding check and the next review know exactly which part didn't land (understanding.ts).
+  app.post<{ Params: { id: string }; Body: { positionS: number; clientId?: string } }>("/api/videos/:id/lost", async (req, reply) => {
+    const id = Number(req.params.id);
+    const pos = Number(req.body?.positionS);
+    if (!Number.isFinite(pos) || pos < 0) return reply.code(400).send({ error: "positionS must be a number" });
+    const [v] = await sql`SELECT concept_id, file FROM videos WHERE id = ${id} AND status = 'ready'`;
+    if (!v) return reply.code(404).send({ error: "not found" });
+    const excerpt = narrationAt(String(v.file), pos);
+    await sql`INSERT INTO lost_marks (video_id, concept_id, position_s, excerpt) VALUES (${id}, ${v.concept_id}, ${pos}, ${excerpt})`;
+    return { ok: true };
+  });
 
   app.post<{ Params: { id: string }; Body: { liked?: boolean; saved?: boolean } }>("/api/videos/:id/react", async (req, reply) => {
     const id = Number(req.params.id);

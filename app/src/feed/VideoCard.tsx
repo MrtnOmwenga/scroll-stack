@@ -122,6 +122,24 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
 
   const itemRef = useRef(item);
   itemRef.current = item;
+
+  // a short note over the video after a one-tap action
+  const [note, setNote] = useState<string | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const say = (text: string) => {
+    setNote(text);
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(() => setNote(null), 2600);
+  };
+  useEffect(() => () => { if (noteTimer.current) clearTimeout(noteTimer.current); }, []);
+
+  const [lostAt, setLostAt] = useState<number | null>(null);
+  const markLost = () => {
+    const t = player.currentTime;
+    setLostAt(t);
+    api.lost(item.id, t).catch(() => {});
+    say(`Noted at ${clock(t)}. A review will go over it again.`);
+  };
   const react = async (patch: { liked?: boolean; saved?: boolean }) => {
     const cur = itemRef.current;
     onChange({ ...cur, ...patch });
@@ -228,6 +246,7 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
       />
       {paused && scrub == null ? <Ionicons name="play" size={84} color={V.fgSoft} style={styles.pause} pointerEvents="none" /> : null}
       {isFast ? <T style={[styles.fast, { top: videoTop + 16 }]} pointerEvents="none">2× ▶▶</T> : null}
+      {note ? <T style={[styles.note, { top: videoTop + 16 }]} pointerEvents="none">{note}</T> : null}
       {burst ? <HeartBurst key={burst.key} x={burst.x} y={burst.y} onDone={() => setBurst(null)} /> : null}
 
       <View style={[styles.rail, { bottom: bottomInset + 96 }]}>
@@ -236,7 +255,9 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
         </Pressable>
         <RailButton icon="heart" label="got it" color={item.liked ? C.like : V.fg} onPress={() => react({ liked: !item.liked })} />
         <RailButton icon="chatbubble-ellipses" label={String(item.comments)} onPress={() => onOpenComments(item)} />
-        <RailButton icon="bookmark" label="revisit" color={item.saved ? C.save : V.fg} onPress={() => react({ saved: !item.saved })} />
+        {/* one tap instead of typing: where I stopped following, and "deal with this properly later" */}
+        <RailButton icon="help-circle" label="lost me" color={lostAt != null ? C.accent : V.fg} onPress={markLost} />
+        <RailButton icon="bookmark" label="later" color={item.saved ? C.save : V.fg} onPress={() => { const on = !item.saved; react({ saved: on }); say(on ? "Saved for Study mode" : "Removed from later"); }} />
       </View>
 
       {scrub != null ? (
@@ -253,7 +274,7 @@ export function VideoCard({ item, active, height, topInset, bottomInset, onOpenC
               {p.name}
               <T style={styles.handle}>
                 {"  "}{p.handle}
-                {item.reviewing ? ` · reviewing ${item.reviewing}` : item.revisit ? " · ↻ refresh" : ""}
+                {item.later ? " · saved for later" : item.reviewing ? ` · reviewing ${item.reviewing}` : item.revisit ? " · ↻ refresh" : ""}
               </T>
             </T>
           </Pressable>
@@ -307,6 +328,7 @@ function RailButton({ icon, label, onPress, color = V.fg }: { icon: keyof typeof
 const styles = StyleSheet.create({
   wrap: { width: "100%", backgroundColor: V.bg },
   pause: { position: "absolute", alignSelf: "center", top: "42%" },
+  note: { position: "absolute", alignSelf: "center", maxWidth: "80%", textAlign: "center", color: V.fg, fontFamily: F.medium, fontSize: 14, backgroundColor: V.scrim, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 16, overflow: "hidden" },
   fast: { position: "absolute", alignSelf: "center", color: V.fg, fontFamily: F.monoBold, fontSize: 13, backgroundColor: V.scrim, paddingHorizontal: 12, paddingVertical: 5, borderRadius: 14, overflow: "hidden" },
   rail: { position: "absolute", right: 8, alignItems: "center", gap: 16 },
   railBtn: { alignItems: "center" },

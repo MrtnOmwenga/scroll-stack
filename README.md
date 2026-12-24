@@ -10,6 +10,8 @@ It runs on your own PC and your own phone. There are no accounts and no hosted v
 
 **Feed**
 - Vertical video feed with double-tap to like, hold for 2x speed, scrubbing and bookmarks
+- Two moods: **Quick break** (the default; short, light things first, no quizzes) and **Study** (everything, with videos saved for later first), because a feed that asks for effort every time stops being opened ([decision](docs/decisions/002-quick-break.md))
+- "Lost me" marks where you stopped following with one tap, no typing; a later review re-explains that part
 - Works offline: upcoming videos download ahead, and likes and comments sync later
 - A video counts as watched only after about 90% has really played; unfinished ones come back
 - Watch history, grouped by day, to find a video again

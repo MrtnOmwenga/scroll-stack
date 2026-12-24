@@ -33,7 +33,10 @@ export const api = {
   /** a creator's reply read aloud: the mp3's path (made on first ask, then kept) */
   speak: (kind: "comment" | "message", id: number) => call<{ url: string }>("/api/speak", { kind, id }),
   serverVersion: () => call<{ commit: string; committedAt: string; startedAt: string }>("/api/version"),
-  feed: () => call<{ items: FeedItem[]; freshCount: number }>("/api/feed"),
+  /** quick: a break (light things first, no quizzes); study: everything, with videos saved for later first */
+  feed: (mode: "quick" | "study" = "quick") => call<{ items: FeedItem[]; freshCount: number }>(`/api/feed?mode=${mode}`),
+  /** "lost me here" at this point of the video; waits in the outbox when offline */
+  lost: (id: number, positionS: number) => send(`/api/videos/${id}/lost`, { positionS }),
   video: (id: number) => call<VideoItem>(`/api/videos/${id}`),
   history: (before?: string) => call<HistoryItem[]>(`/api/history${before ? `?before=${encodeURIComponent(before)}` : ""}`),
   watch: (id: number, watchedMs: number, durationMs: number, completed: boolean) =>

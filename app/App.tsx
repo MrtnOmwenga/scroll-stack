@@ -91,10 +91,15 @@ function Main() {
   const [loading, setLoading] = useState(true);
   const [unread, setUnread] = useState(0);
   const [comments, setComments] = useState<{ video: VideoItem; highlight?: number | null } | null>(null);
+  // Quick break (default) or Study: opening the app shouldn't mean signing up for a study session.
+  // Back to Quick break after half an hour away (docs/decisions/002-quick-break.md).
+  const [mode, setModeState] = useState<"quick" | "study">("quick");
+  const modeRef = useRef(mode);
+  const awaySince = useRef<number | null>(null);
 
   const loadFeed = useCallback(async (append = false) => {
     try {
-      const r = await api.feed();
+      const r = await api.feed(modeRef.current);
       setError(null);
       saveFeed(r.items);
       flush();
@@ -115,6 +120,14 @@ function Main() {
     }
   }, []);
 
+  const switchMode = useCallback((m: "quick" | "study") => {
+    modeRef.current = m;
+    setModeState(m);
+    setFeed([]);
+    setLoading(true);
+    loadFeed();
+  }, [loadFeed]);
+
   const loadUnread = useCallback(() => api.notifications().then((r) => setUnread(r.unread)).catch(() => {}), []);
   // opening comments or a chat reads its notifications on the server, so refresh the badge as they open and close
   useEffect(() => { loadUnread(); }, [comments, stack.length, loadUnread]);
@@ -124,7 +137,13 @@ function Main() {
     loadUnread();
     const t = setInterval(loadUnread, 30000);
     const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") { loadFeed(true); loadUnread(); }
+      if (s === "background") awaySince.current = Date.now();
+      if (s !== "active") return;
+      const long = awaySince.current != null && Date.now() - awaySince.current > 30 * 60 * 1000;
+      awaySince.current = null;
+      if (long && modeRef.current !== "quick") switchMode("quick");
+      else loadFeed(true);
+      loadUnread();
     });
     return () => { clearInterval(t); sub.remove(); };
   }, []);
@@ -205,6 +224,7 @@ function Main() {
       {/* main feed stays mounted so the scroll position survives navigation */}
       <View style={{ height: winH - navH, display: tab === "home" ? "flex" : "none" }}>
       <Feed
+        key={mode}
         items={feed}
         topInset={insets.top}
         bottomInset={0}
@@ -232,10 +252,21 @@ function Main() {
       />
       {screen.name === "feed" ? (
         <View style={[styles.topBar, { top: insets.top + 6 }]} pointerEvents="box-none">
-          <View style={{ alignItems: "center" }}>
-            <T style={styles.topTitle}>{error && feed.length ? "Offline · saved videos" : "For You"}</T>
-            <View style={styles.tabLine} />
-          </View>
+          {error && feed.length ? (
+            <View style={{ alignItems: "center" }}>
+              <T style={styles.topTitle}>Offline · saved videos</T>
+              <View style={styles.tabLine} />
+            </View>
+          ) : (
+            <View style={styles.modes}>
+              {(["quick", "study"] as const).map((m) => (
+                <Pressable key={m} onPress={() => m !== mode && switchMode(m)} hitSlop={10} style={{ alignItems: "center" }}>
+                  <T style={[styles.topTitle, m !== mode && styles.topTitleOff]}>{m === "quick" ? "Quick break" : "Study"}</T>
+                  <View style={[styles.tabLine, m !== mode && { opacity: 0 }]} />
+                </Pressable>
+              ))}
+            </View>
+          )}
           <Pressable style={styles.historyBtn} onPress={() => push({ name: "history" })} hitSlop={12}>
             <Ionicons name="time-outline" size={25} color={V.fg} style={shadow} />
           </Pressable>
@@ -362,6 +393,8 @@ const styles = StyleSheet.create({
   navLabel: { color: C.muted, fontFamily: F.semibold, fontSize: 10, marginTop: 2 },
   navOn: { color: C.text },
   topTitle: { color: V.fg, fontFamily: F.bold, fontSize: 17, ...shadow },
+  modes: { flexDirection: "row", gap: 22 },
+  topTitleOff: { color: V.fgSoft, fontFamily: F.semibold },
   tabLine: { width: 28, height: 3, borderRadius: 2, backgroundColor: C.accent, marginTop: 5 },
   badge: { position: "absolute", right: -8, top: -6, backgroundColor: C.like, borderRadius: 9, minWidth: 18, height: 18, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   badgeText: { color: C.text, fontFamily: F.monoBold, fontSize: 10 },

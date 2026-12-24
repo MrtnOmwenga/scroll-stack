@@ -41,6 +41,11 @@ async function pending() {
       SELECT m.concept_id, max(m.created_at) AS last FROM messages m
       LEFT JOIN concept_understanding u ON u.concept_id = m.concept_id
       WHERE m.author = 'me' AND m.concept_id IS NOT NULL AND m.id > coalesce(u.last_message_id, 0) GROUP BY m.concept_id
+      UNION ALL
+      -- "lost me here" taps on its videos
+      SELECT l.concept_id, max(l.created_at) AS last FROM lost_marks l
+      LEFT JOIN concept_understanding u ON u.concept_id = l.concept_id
+      WHERE l.id > coalesce(u.last_mark_id, 0) GROUP BY l.concept_id
     ) x
     -- a question about a concept I haven't reached waits for that concept's video (parked.ts)
     WHERE EXISTS (SELECT 1 FROM videos v WHERE v.concept_id = x.concept_id AND v.status = 'ready' AND v.type NOT IN ('review', 'bite', 'answer'))
@@ -69,7 +74,9 @@ export async function assess(conceptId: string): Promise<Assessment | null> {
       if (next && next.author !== "me") dmLines.push(`  ↳ ${next.name} (creator): ${next.body}`);
     }
   });
-  if (!mine.length && !dmLines.length) return null;
+  const lost = await sql`SELECT l.id, l.position_s, l.excerpt, v.title FROM lost_marks l JOIN videos v ON v.id = l.video_id
+    WHERE l.concept_id = ${conceptId} ORDER BY l.id`;
+  if (!mine.length && !dmLines.length && !lost.length) return null;
   const quiz = await sql`
     SELECT q.question, q.choices->>a.chosen AS chosen, a.correct, a.answered_at
     FROM feed_answers a JOIN quiz_questions q ON q.id = a.question_id
@@ -86,6 +93,7 @@ export async function assess(conceptId: string): Promise<Assessment | null> {
   const content = `Concept: ${c.title}
 Comment threads (oldest first):${lines.join("\n") || " (none)"}
 ${dmLines.length ? `\nDirect messages about it:\n${dmLines.join("\n")}` : ""}
+${lost.length ? `\n"Lost me here" taps (the learner tapped this at a moment they stopped following; no words of their own, so it says which part didn't land, not why):\n${lost.map((l) => `- "${l.title}" at ${Math.round(l.position_s)}s, while the video said: ${l.excerpt}`).join("\n")}` : ""}
 
 Quiz answers on this concept (newest first):
 ${quiz.map((q) => `- ${q.correct ? "right" : "wrong"}: "${q.question}" → ${q.chosen ?? "(no answer)"}`).join("\n") || "(none)"}
@@ -95,13 +103,15 @@ ${prev ? `\nPrevious assessment: ${prev.level}. ${prev.summary} Gaps then: ${(pr
   const days = Math.min(45, Math.max(0.5, a.revisit_in_days));
   const lastComment = Math.max(0, ...mine.map((m) => m.id));
   const lastMessage = Math.max(0, ...taggedIds);
+  const lastMark = Math.max(0, ...lost.map((l) => l.id));
 
-  await sql`INSERT INTO concept_understanding (concept_id, level, summary, gaps, revisit_days, reason, last_comment_id, last_message_id)
-    VALUES (${conceptId}, ${a.level}, ${a.summary}, ${sql.json(a.gaps)}, ${days}, ${a.reason}, ${lastComment}, ${lastMessage})
+  await sql`INSERT INTO concept_understanding (concept_id, level, summary, gaps, revisit_days, reason, last_comment_id, last_message_id, last_mark_id)
+    VALUES (${conceptId}, ${a.level}, ${a.summary}, ${sql.json(a.gaps)}, ${days}, ${a.reason}, ${lastComment}, ${lastMessage}, ${lastMark})
     ON CONFLICT (concept_id) DO UPDATE SET level = EXCLUDED.level, summary = EXCLUDED.summary, gaps = EXCLUDED.gaps,
       revisit_days = EXCLUDED.revisit_days, reason = EXCLUDED.reason, assessed_at = now(),
       last_comment_id = greatest(concept_understanding.last_comment_id, EXCLUDED.last_comment_id),
-      last_message_id = greatest(concept_understanding.last_message_id, EXCLUDED.last_message_id)`;
+      last_message_id = greatest(concept_understanding.last_message_id, EXCLUDED.last_message_id),
+      last_mark_id = greatest(concept_understanding.last_mark_id, EXCLUDED.last_mark_id)`;
   // the AI's timing replaces the schedule; a confused/partial verdict also marks the concept shaky on the map
   await sql`INSERT INTO review_schedule (concept_id, due_at, interval_d)
     VALUES (${conceptId}, now() + ${days + " days"}::interval, ${days})
@@ -132,8 +142,10 @@ export async function understandingBrief(conceptId: string): Promise<{ text: str
       UNION ALL
       SELECT m.body, m.created_at FROM messages m WHERE m.concept_id = ${conceptId} AND m.author = 'me'
     ) x ORDER BY created_at DESC LIMIT 6`;
-  if (!u && !mine.length) return { text: "", level: null };
-  const parts = ["\n\nWhat the viewer asked or said about this concept, in comments and direct messages (newest first):", ...mine.map((m) => `- "${m.body}"`)];
+  const lost = await sql`SELECT excerpt FROM lost_marks WHERE concept_id = ${conceptId} ORDER BY id DESC LIMIT 4`;
+  if (!u && !mine.length && !lost.length) return { text: "", level: null };
+  const parts = mine.length ? ["\n\nWhat the viewer asked or said about this concept, in comments and direct messages (newest first):", ...mine.map((m) => `- "${m.body}"`)] : ["\n"];
+  if (lost.length) parts.push(`Moments where they tapped "lost me here" (re-explain these parts another way; don't mention the tap):\n${lost.map((l) => `- ${l.excerpt}`).join("\n")}`);
   if (u) {
     parts.push(`Assessment of their understanding: ${u.level}. ${u.summary}`);
     if ((u.gaps as string[]).length) parts.push(`Gaps to address (pick the most important; answer it plainly, don't quote them back):\n${(u.gaps as string[]).map((g) => `- ${g}`).join("\n")}`);

@@ -8,6 +8,16 @@ Creators tab.
 
 ## Unreleased
 
+### App (over-the-air update)
+- Quick break and Study at the top of Home. Quick break, the default after half an hour away, puts bites and short
+  reviews first, then the shortest new videos, with no quiz cards. Study is the full feed. ([why](docs/decisions/002-quick-break.md))
+- "Lost me" on each video: one tap marks where you stopped following, and a later review goes over that part again.
+- The bookmark is now "later": saved videos stay out of Quick break and come first in Study.
+
+### Server
+- `/api/feed?mode=quick|study`, and `/api/videos/:id/lost`, which keeps what the narration was saying at the tap.
+- Understanding checks and reviews use the "lost me" taps alongside comments.
+
 ## 1.1.0 (2026-12-17)
 
 ### App (needs the new APK)
