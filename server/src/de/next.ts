@@ -1,0 +1,165 @@
+// Builds the next round for the German course. No daily limit: the phone asks for the next round whenever the
+// previous one is done, for as long as the break lasts. What this decides is the *mix*:
+//
+//   - New material is a share of the day's cards (de_settings.new_share, default 35%), not a fixed amount, so a long
+//     session also means more progress.
+//   - Accuracy brake: once 5+ new cards were answered today and fewer than 80% were right, new material pauses
+//     (review rounds until accuracy recovers). Tired or overloaded → more practice, automatically.
+//   - Overload: more than 40 reviews due (e.g. after a break) → reviews first, no new material.
+//   - "Nur Wiederholung" (review_only) and "Mehr Neues" (mode=more) override the mix.
+//   - Every new round opens with one due review if there is one: an easy, familiar first card.
+//
+// Review cards: open mistakes first (oldest first), then due concepts. A review is always a card from the review pool
+// for that concept (a new sentence), least recently used. Only when the pool has nothing for a concept does the
+// original card come back (marked redo), and the report flags that the pool needs more for it.
+// With nothing due, "practice" rounds revisit recently learned concepts early, and when even that is empty the
+// round is new material (or "done" when the course content runs out).
+import { sql } from "../db/index.ts";
+import { type Card, content, type Round, type Unit } from "./content.ts";
+
+export const TZ = process.env.DE_TZ ?? "Africa/Nairobi";
+const ROUND_SIZE = 5;
+const OVERLOAD = 40;
+const BRAKE = { minAnswers: 5, accuracy: 0.8 };
+
+export type Served = Card & { meta: { kind: "new" | "review" | "mistake" | "practice" | "redo"; mistakeId?: number; pool?: boolean } };
+export type NextRound = {
+  id: string;
+  kind: "new" | "review" | "practice" | "done";
+  title: string;
+  unit?: string;
+  cards: Served[];
+  status: { newToday: number; reviewToday: number; newAccuracy: number | null; due: number; reason: string;
+    position: { unit: string | null; title: string | null; done: number; total: number } };
+};
+
+let poolStamp = "";
+/** Review cards written on the laptop (content/reviews) go into de_review_pool, which also tracks their use. */
+async function syncPool() {
+  const c = content();
+  if (c.stamp === poolStamp) return;
+  for (const card of c.reviews)
+    await sql`INSERT INTO de_review_pool (id, concept, card, source) VALUES (${card.id}, ${card.concept!}, ${sql.json(card as never)}, 'claude')
+      ON CONFLICT (id) DO UPDATE SET concept = EXCLUDED.concept, card = EXCLUDED.card`;
+  poolStamp = c.stamp;
+}
+
+export async function settings() {
+  const rows = await sql`SELECT key, value FROM de_settings`;
+  const s = Object.fromEntries(rows.map((r) => [r.key, r.value]));
+  return { reviewOnly: s.review_only === true, newShare: typeof s.new_share === "number" ? s.new_share : 0.35 };
+}
+
+async function today() {
+  const [r] = await sql`
+    SELECT count(*) FILTER (WHERE kind = 'new')::int AS new_n,
+           count(*) FILTER (WHERE kind = 'new' AND correct)::int AS new_right,
+           count(*) FILTER (WHERE kind <> 'new')::int AS review_n
+    FROM de_answers WHERE answered_at >= date_trunc('day', now() AT TIME ZONE ${TZ}) AT TIME ZONE ${TZ}`;
+  return { newN: r.new_n as number, newRight: r.new_right as number, reviewN: r.review_n as number };
+}
+
+async function position(): Promise<{ next: { unit: Unit; round: Round } | null; done: number; total: number }> {
+  const c = content();
+  const done = new Set((await sql`SELECT round_id FROM de_progress`).map((r) => r.round_id as string));
+  const all = c.units.flatMap((u) => u.rounds.map((r) => ({ unit: u, round: r })));
+  const next = all.find((x) => !done.has(x.round.id)) ?? null;
+  return { next, done: all.filter((x) => done.has(x.round.id)).length, total: all.length };
+}
+
+/** One review card for a schedule key, or null when nothing fits. */
+async function reviewCard(key: string, excludeIds: Set<string>): Promise<Served | null> {
+  let concept: string | null = null;
+  let mistakeId: number | undefined;
+  let originalId: string | null = null;
+  if (key.startsWith("concept:")) concept = key.slice(8);
+  else {
+    mistakeId = Number(key.slice(8));
+    const [m] = await sql`SELECT concept, card_id FROM de_mistakes WHERE id = ${mistakeId} AND NOT resolved`;
+    if (!m) return null;
+    concept = m.concept;
+    originalId = m.card_id;
+  }
+  const kind = mistakeId ? "mistake" : "review";
+  if (concept) {
+    const rows = await sql`SELECT id, card FROM de_review_pool WHERE concept = ${concept}
+      ORDER BY last_used NULLS FIRST, uses, random() LIMIT 10`;
+    // never the very card that was answered wrong, and not twice in one round
+    const pick = rows.find((r) => r.id !== originalId && !excludeIds.has(r.id));
+    if (pick) return { ...(pick.card as Card), meta: { kind, mistakeId, pool: true } };
+  }
+  // nothing in the pool: bring the original card back (a unit card or a pool card)
+  const id = originalId;
+  if (!id || excludeIds.has(id)) return null;
+  const c = content();
+  for (const { round } of c.byRound.values()) {
+    const card = round.cards.find((x) => x.id === id);
+    if (card) return { ...card, meta: { kind: "redo", mistakeId } };
+  }
+  const [p] = await sql`SELECT card FROM de_review_pool WHERE id = ${id}`;
+  return p ? { ...(p.card as Card), meta: { kind: "redo", mistakeId, pool: true } } : null;
+}
+
+async function dueKeys(limit: number) {
+  // mistakes before concepts, then oldest first
+  return (await sql`SELECT key FROM de_schedule WHERE due_at <= now()
+    ORDER BY (key LIKE 'mistake:%') DESC, due_at LIMIT ${limit}`).map((r) => r.key as string);
+}
+
+async function reviewCards(n: number, exclude = new Set<string>()) {
+  const out: Served[] = [];
+  for (const key of await dueKeys(n * 3)) {
+    if (out.length >= n) break;
+    const card = await reviewCard(key, exclude);
+    if (card) { out.push(card); exclude.add(card.id); }
+  }
+  return out;
+}
+
+/** Early practice on recently learned concepts that aren't due yet (lowest step first). */
+async function practiceCards(n: number, exclude = new Set<string>()) {
+  const keys = (await sql`SELECT key FROM de_schedule WHERE key LIKE 'concept:%' AND due_at > now()
+    ORDER BY step, updated_at LIMIT ${n * 2}`).map((r) => r.key as string);
+  const out: Served[] = [];
+  for (const key of keys) {
+    if (out.length >= n) break;
+    const card = await reviewCard(key, exclude);
+    if (card) { out.push({ ...card, meta: { ...card.meta, kind: "practice" } }); exclude.add(card.id); }
+  }
+  return out;
+}
+
+export async function next(mode: "normal" | "review" | "more" = "normal"): Promise<NextRound> {
+  await syncPool();
+  const [s, t, pos, [{ due }]] = await Promise.all([settings(), today(), position(),
+    sql`SELECT count(*)::int AS due FROM de_schedule WHERE due_at <= now()`]);
+  const accuracy = t.newN ? t.newRight / t.newN : null;
+  const total = t.newN + t.reviewN;
+  const share = total ? t.newN / total : 0;
+  let reason: string;
+  let wantNew: boolean;
+  if (mode === "review" || s.reviewOnly) { wantNew = false; reason = "review only"; }
+  else if (!pos.next) { wantNew = false; reason = "no new content yet"; }
+  else if (mode === "more") { wantNew = true; reason = "more new (your choice)"; }
+  else if (due > OVERLOAD) { wantNew = false; reason = `catching up: ${due} reviews due`; }
+  else if (accuracy !== null && t.newN >= BRAKE.minAnswers && accuracy < BRAKE.accuracy) {
+    wantNew = false; reason = `accuracy brake: ${Math.round(accuracy * 100)}% on today's new cards`;
+  } else if (total > 0 && share > s.newShare && due > 0) { wantNew = false; reason = "mix: review turn"; }
+  else { wantNew = true; reason = "mix: new turn"; }
+
+  const status = (r: string) => ({ newToday: t.newN, reviewToday: t.reviewN, newAccuracy: accuracy, due, reason: r,
+    position: { unit: pos.next?.unit.unit ?? null, title: pos.next?.unit.title ?? null, done: pos.done, total: pos.total } });
+
+  if (!wantNew) {
+    const cards = await reviewCards(ROUND_SIZE);
+    if (cards.length) return { id: `rev-${Date.now()}`, kind: "review", title: "Wiederholung", cards, status: status(reason) };
+    const practice = await practiceCards(ROUND_SIZE - 1);
+    if (practice.length) return { id: `prac-${Date.now()}`, kind: "practice", title: "Übung", cards: practice, status: status(reason + "; nothing due, practice") };
+    if (!pos.next || mode === "review" || s.reviewOnly)
+      return { id: `done-${Date.now()}`, kind: "done", title: "Alles erledigt", cards: [], status: status(reason + "; nothing to review") };
+  }
+  const { unit, round } = pos.next!;
+  const warm = await reviewCards(1, new Set(round.cards.map((c) => c.id)));
+  const cards: Served[] = [...warm, ...round.cards.map((c) => ({ ...c, meta: { kind: "new" as const } }))];
+  return { id: round.id, kind: "new", title: round.title ?? unit.title, unit: unit.unit, cards, status: status(wantNew ? reason : reason + "; nothing to review, so new") };
+}

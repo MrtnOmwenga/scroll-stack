@@ -1,0 +1,40 @@
+// Checks a free-typed answer (type cards: translations, short answers) with Haiku. Closed cards never come here;
+// the phone checks those itself. Exact matches with a model answer (after normalising) are accepted without a call.
+// Rules given to the model: accept any correct German that answers the prompt, not just the model answer; ignore
+// capitalisation slips at the start, missing final punctuation and ae/oe/ue/ss for umlauts, but point them out;
+// mark wrong for grammar or meaning errors. Feedback is short, in English, with the corrected sentence in German.
+import { z } from "zod";
+import { HAIKU, json } from "../llm.ts";
+
+export const normalise = (s: string) =>
+  s.toLowerCase().replace(/ae/g, "ä").replace(/oe/g, "ö").replace(/ue/g, "ü").replace(/ss/g, "ß")
+    .replace(/[.,!?;:"'„“]/g, "").replace(/\s+/g, " ").trim();
+
+const Verdict = z.object({
+  correct: z.boolean(),
+  corrected: z.string().describe("the learner's answer with every error fixed (or unchanged if right)"),
+  feedback: z.string().describe("one or two short sentences in English: what was wrong and the rule; empty if perfect"),
+});
+export type Verdict = z.infer<typeof Verdict>;
+
+const SYSTEM = `You check one answer from an A2 German learner (first foreign language, Kenyan, learning with Motive A2).
+Accept any correct German that does what the prompt asks, not only the model answer.
+Ignore: a missing final full stop, ae/oe/ue/ss written for ä/ö/ü/ß (mention the correct spelling in "corrected").
+Count as wrong: wrong word order, wrong case or ending, wrong verb form, wrong or missing word, wrong meaning.
+A wrong capital letter on a noun or a capital after a comma: still correct, but mention it briefly.
+Feedback: at most two short sentences, plain English, the one-line rule. Never mention grammar the learner hasn't met
+if the scope says so; give a simpler correct version instead.`;
+
+export async function check(o: { prompt: string; answer: string[]; given: string; scope?: string }): Promise<Verdict> {
+  const g = normalise(o.given);
+  if (o.answer.some((a) => normalise(a) === g)) return { correct: true, corrected: o.given, feedback: "" };
+  return json({
+    purpose: "de-check",
+    model: HAIKU,
+    effort: "low",
+    maxTokens: 400,
+    system: SYSTEM,
+    schema: Verdict,
+    messages: [{ role: "user", content: `Prompt: ${o.prompt}\nModel answer(s): ${o.answer.join(" / ")}\n${o.scope ? `Scope: ${o.scope}\n` : ""}Learner wrote: ${o.given}` }],
+  });
+}

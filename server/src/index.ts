@@ -10,6 +10,7 @@ import { mapRoutes } from "./routes/map.ts";
 import { messageRoutes } from "./routes/messages.ts";
 import { voiceRoutes } from "./routes/voice.ts";
 import { updateRoutes } from "./routes/updates.ts";
+import { deRoutes } from "./de/routes.ts";
 import { startWorker } from "./worker.ts";
 
 mkdirSync(MEDIA, { recursive: true });
@@ -40,6 +41,7 @@ await app.register(mapRoutes);
 await app.register(messageRoutes);
 await app.register(updateRoutes);
 await app.register(voiceRoutes);
+await app.register(deRoutes);
 
 const port = Number(process.env.PORT ?? 8787);
 await app.listen({ port, host: process.env.HOST ?? "0.0.0.0" });

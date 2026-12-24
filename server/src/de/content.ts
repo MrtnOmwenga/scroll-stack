@@ -1,0 +1,131 @@
+// German course content: loaded from DE_DATA (default ~/deutsch-data), never from git, because most of it comes from
+// the Motive books. Layout:
+//   content/course.yaml        units in teaching order: { units: [L10-A1b, L10-A2, ...] }
+//   content/units/<unit>.yaml  one unit: concepts, words, rounds of cards (schema below)
+//   content/reviews/*.yaml     review cards per concept, used for spaced reviews and mistakes: { cards: [...] }
+//   tutor/wortschatz.md        copy of the laptop's word list (the source of truth for der/die/das, plurals, verb notes)
+//   media/                     audio: book tracks and generated clips, served at /de-media/
+// Every card carries its own answer and a one-line explanation, so the phone checks closed cards offline.
+// Content is re-read when a file changes (mtime check), so new units need no restart.
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { parse } from "yaml";
+import { z } from "zod";
+
+export const DE_DATA = process.env.DE_DATA ?? join(homedir(), "deutsch-data");
+export const DE_MEDIA = join(DE_DATA, "media");
+
+const ask = z.object({
+  q: z.string(),
+  options: z.array(z.string()).min(2),
+  answer: z.number().int(),
+});
+
+const base = {
+  id: z.string(),
+  concept: z.string().optional(),
+  /** one-line rule or reason shown after answering */
+  explain: z.string().optional(),
+  /** English gloss, shown on tap */
+  en: z.string().optional(),
+};
+
+/** The component kit: each card type is one layout on the phone. */
+export const Card = z.discriminatedUnion("type", [
+  // a piece of audio with German captions (book track cut by start/end, or a generated clip), optionally a question
+  z.object({ ...base, type: z.literal("clip"), audio: z.string(), start: z.number().optional(), end: z.number().optional(),
+    text: z.string(), speakers: z.array(z.string()).optional(), ask: ask.optional() }),
+  // multiple choice
+  z.object({ ...base, type: z.literal("mcq"), q: z.string(), options: z.array(z.string()).min(2), answer: z.number().int(),
+    audio: z.string().optional() }),
+  // fill the gap: ___ in text; any of `answer` counts (umlaut spellings are normalised on the phone)
+  z.object({ ...base, type: z.literal("gap"), text: z.string(), hint: z.string().optional(), answer: z.array(z.string()).min(1) }),
+  // put the words in order
+  z.object({ ...base, type: z.literal("tiles"), prompt: z.string(), tiles: z.array(z.string()).min(2),
+    answer: z.array(z.array(z.string())).min(1) }),
+  // match left to right; pairs are listed matched, the phone shuffles the right column
+  z.object({ ...base, type: z.literal("match"), prompt: z.string(), pairs: z.array(z.tuple([z.string(), z.string()])).min(2) }),
+  // free typing: translation or a short answer. `answer` = model answers; anything else is checked by Haiku
+  z.object({ ...base, type: z.literal("type"), prompt: z.string(), answer: z.array(z.string()).min(1),
+    scope: z.string().optional() }),
+  // grammar the "show, then name" way: examples first, the learner guesses, then the rule
+  z.object({ ...base, type: z.literal("pattern"), title: z.string(), examples: z.array(z.string()).min(2),
+    guess: ask.optional(), rule: z.string(), table: z.array(z.array(z.string())).optional() }),
+  // a short reading text (one paragraph), optionally with a question
+  z.object({ ...base, type: z.literal("read"), title: z.string().optional(), text: z.string(), ask: ask.optional() }),
+  // new words met in one sentence: the sentence, then the words with their details
+  z.object({ ...base, type: z.literal("words"), sentence: z.string(), audio: z.string().optional(),
+    words: z.array(z.object({ de: z.string(), en: z.string(), note: z.string().optional() })).min(1) }),
+  // plain information (a tip, a cultural note, "Runde fertig" texts are made by the phone, not here)
+  z.object({ ...base, type: z.literal("info"), title: z.string(), body: z.string() }),
+]);
+export type Card = z.infer<typeof Card>;
+
+const Round = z.object({ id: z.string(), title: z.string().optional(), cards: z.array(Card).min(1) });
+const Unit = z.object({
+  unit: z.string(),
+  title: z.string(),
+  lesson: z.number().int(),
+  concepts: z.array(z.string()).default([]),
+  words: z.array(z.string()).default([]),
+  rounds: z.array(Round).min(1),
+});
+export type Unit = z.infer<typeof Unit>;
+export type Round = z.infer<typeof Round>;
+const Course = z.object({ units: z.array(z.string()) });
+const Reviews = z.object({ cards: z.array(Card) });
+
+/** Cards answered right or wrong: everything except info and words cards (and pattern/clip/read without a question). */
+export function isGraded(c: Card) {
+  if (c.type === "info" || c.type === "words") return false;
+  if (c.type === "pattern" || c.type === "clip" || c.type === "read") return !!(c.type === "pattern" ? c.guess : c.ask);
+  return true;
+}
+
+let cache: { stamp: string; units: Unit[]; reviews: Card[]; byRound: Map<string, { unit: Unit; round: Round }> } | null = null;
+
+function stampOf(dir: string): string {
+  if (!existsSync(dir)) return "";
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile() && f.name.endsWith(".yaml"))
+    .map((f) => { const p = join(f.parentPath, f.name); return `${p}:${statSync(p).mtimeMs}`; })
+    .sort()
+    .join("|");
+}
+
+/** All content, validated. Throws with the file name and problem when something doesn't match the schema. */
+export function content() {
+  const dir = join(DE_DATA, "content");
+  const stamp = stampOf(dir);
+  if (cache && cache.stamp === stamp) return cache;
+  const read = <T extends z.ZodType>(file: string, schema: T): z.infer<T> => {
+    const r = schema.safeParse(parse(readFileSync(file, "utf8")));
+    if (!r.success) throw new Error(`${file}: ${r.error.issues.slice(0, 5).map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+    return r.data;
+  };
+  const course = existsSync(join(dir, "course.yaml")) ? read(join(dir, "course.yaml"), Course) : { units: [] };
+  const units = course.units.map((u) => read(join(dir, "units", `${u}.yaml`), Unit));
+  const revDir = join(dir, "reviews");
+  const reviews = existsSync(revDir)
+    ? readdirSync(revDir).filter((f) => f.endsWith(".yaml")).sort().flatMap((f) => read(join(revDir, f), Reviews).cards)
+    : [];
+  const byRound = new Map<string, { unit: Unit; round: Round }>();
+  const ids = new Set<string>();
+  for (const unit of units)
+    for (const round of unit.rounds) {
+      if (byRound.has(round.id)) throw new Error(`round id ${round.id} is used twice`);
+      byRound.set(round.id, { unit, round });
+      for (const c of round.cards) {
+        if (ids.has(c.id)) throw new Error(`card id ${c.id} is used twice`);
+        ids.add(c.id);
+      }
+    }
+  for (const c of reviews) {
+    if (ids.has(c.id)) throw new Error(`card id ${c.id} is used twice`);
+    if (!c.concept) throw new Error(`review card ${c.id} has no concept`);
+    ids.add(c.id);
+  }
+  cache = { stamp, units, reviews, byRound };
+  return cache;
+}

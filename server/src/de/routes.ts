@@ -1,0 +1,114 @@
+// HTTP routes for the German app (app-de/). Same server and same Tailscale-only access as Scroll Stack.
+//   GET  /api/de/next?mode=normal|review|more   the next round (see next.ts for the mix rules)
+//   POST /api/de/answer                          one answered card → answers, schedule, mistakes
+//   POST /api/de/round-done                      a finished round → course position, concepts introduced, report
+//   POST /api/de/check                           a free-typed answer checked by Haiku
+//   GET  /api/de/words                           the whole word list for offline look-ups; POST /api/de/lookup logs a tap
+//   GET  /api/de/map                             progress per unit and per concept
+//   GET/POST /api/de/settings                    review_only, new_share
+//   GET  /api/de/health                          content loads and validates (shows the error if not)
+//   /de-media/*                                  audio from DE_DATA/media
+import { mkdirSync } from "node:fs";
+import fastifyStatic from "@fastify/static";
+import type { FastifyInstance } from "fastify";
+import { sql } from "../db/index.ts";
+import { check } from "./check.ts";
+import { content, DE_MEDIA } from "./content.ts";
+import { next, settings } from "./next.ts";
+import { writeReport } from "./report.ts";
+import { mistake, mistakeReviewed, introduce, schedule } from "./srs.ts";
+import { words } from "./words.ts";
+
+type Answer = {
+  cardId: string; roundId: string; kind: "new" | "review" | "mistake" | "practice" | "redo";
+  concept?: string; correct: boolean; given?: string; prompt: string; correctAnswer: string; mistakeId?: number; pool?: boolean;
+};
+
+export async function deRoutes(app: FastifyInstance) {
+  mkdirSync(DE_MEDIA, { recursive: true });
+  await app.register(fastifyStatic, { root: DE_MEDIA, prefix: "/de-media/", decorateReply: false });
+
+  app.get("/api/de/health", async (_req, reply) => {
+    try {
+      const c = content();
+      return { ok: true, units: c.units.length, rounds: c.byRound.size, reviews: c.reviews.length, words: words().length };
+    } catch (e) {
+      return reply.code(500).send({ ok: false, error: String(e) });
+    }
+  });
+
+  app.get<{ Querystring: { mode?: string } }>("/api/de/next", async (req) => {
+    const m = req.query.mode;
+    return next(m === "review" || m === "more" ? m : "normal");
+  });
+
+  app.post<{ Body: Answer }>("/api/de/answer", async (req, reply) => {
+    const a = req.body;
+    if (!a?.cardId || !a.roundId || typeof a.correct !== "boolean") return reply.code(400).send({ error: "bad answer" });
+    const kind = a.kind === "redo" ? (a.mistakeId ? "mistake" : "review") : a.kind;
+    await sql`INSERT INTO de_answers (card_id, round_id, concept, kind, correct, given)
+      VALUES (${a.cardId}, ${a.roundId}, ${a.concept ?? null}, ${kind}, ${a.correct}, ${a.given ?? null})`;
+    if (a.pool) await sql`UPDATE de_review_pool SET last_used = now(), uses = uses + 1 WHERE id = ${a.cardId}`;
+    if (kind === "mistake" && a.mistakeId) await mistakeReviewed(a.mistakeId, a.correct);
+    else if (kind === "review" && a.concept) await schedule("concept:" + a.concept, a.correct);
+    // a miss anywhere except on a mistake's own review becomes a new mistake (that one just resets its streak)
+    if (!a.correct && kind !== "mistake")
+      await mistake({ cardId: a.cardId, concept: a.concept, prompt: a.prompt, given: a.given, correct: a.correctAnswer });
+    return { ok: true };
+  });
+
+  app.post<{ Body: { roundId: string; kind: string } }>("/api/de/round-done", async (req) => {
+    const { roundId, kind } = req.body ?? ({} as never);
+    if (kind === "new") {
+      const hit = content().byRound.get(roundId);
+      if (hit) {
+        await sql`INSERT INTO de_progress (round_id, unit) VALUES (${roundId}, ${hit.unit.unit}) ON CONFLICT DO NOTHING`;
+        const concepts = new Set([...hit.unit.concepts, ...hit.round.cards.flatMap((c) => (c.concept ? [c.concept] : []))]);
+        for (const c of concepts) await introduce(c);
+      }
+    }
+    await writeReport();
+    return { ok: true };
+  });
+
+  app.post<{ Body: { prompt: string; answer: string[]; given: string; scope?: string } }>("/api/de/check", async (req, reply) => {
+    const b = req.body;
+    if (!b?.prompt || !Array.isArray(b.answer) || typeof b.given !== "string") return reply.code(400).send({ error: "bad request" });
+    try {
+      return await check(b);
+    } catch (e) {
+      app.log.error(e, "de check failed");
+      return reply.code(503).send({ error: "couldn't check that right now" });
+    }
+  });
+
+  app.get("/api/de/words", async () => words());
+  app.post<{ Body: { word: string } }>("/api/de/lookup", async (req) => {
+    if (req.body?.word) await sql`INSERT INTO de_lookups (word) VALUES (${req.body.word.slice(0, 80)})`;
+    return { ok: true };
+  });
+
+  app.get("/api/de/map", async () => {
+    const c = content();
+    const done = new Set((await sql`SELECT round_id FROM de_progress`).map((r) => r.round_id as string));
+    const sched = await sql`SELECT key, due_at, step, reps, lapses FROM de_schedule WHERE key LIKE 'concept:%'`;
+    const open = await sql`SELECT concept, count(*)::int AS n FROM de_mistakes WHERE NOT resolved AND concept IS NOT NULL GROUP BY concept`;
+    const openBy = new Map(open.map((o) => [o.concept as string, o.n as number]));
+    return {
+      units: c.units.map((u) => ({ unit: u.unit, title: u.title, lesson: u.lesson, rounds: u.rounds.length,
+        done: u.rounds.filter((r) => done.has(r.id)).length })),
+      concepts: sched.map((s) => ({ concept: (s.key as string).slice(8), dueAt: s.due_at, step: s.step, reps: s.reps,
+        lapses: s.lapses, openMistakes: openBy.get((s.key as string).slice(8)) ?? 0 })),
+    };
+  });
+
+  app.get("/api/de/settings", async () => settings());
+  app.post<{ Body: { reviewOnly?: boolean; newShare?: number } }>("/api/de/settings", async (req) => {
+    const b = req.body ?? {};
+    if (typeof b.reviewOnly === "boolean")
+      await sql`INSERT INTO de_settings (key, value) VALUES ('review_only', ${sql.json(b.reviewOnly)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    if (typeof b.newShare === "number" && b.newShare >= 0.1 && b.newShare <= 0.7)
+      await sql`INSERT INTO de_settings (key, value) VALUES ('new_share', ${sql.json(b.newShare)}) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
+    return settings();
+  });
+}
