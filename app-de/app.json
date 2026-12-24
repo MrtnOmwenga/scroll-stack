@@ -2,7 +2,7 @@
   "expo": {
     "name": "Deutsch",
     "slug": "deutsch",
-    "version": "0.1.0",
+    "version": "0.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "dark",
@@ -14,7 +14,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.mrtnomwenga.deutsch",
-      "versionCode": 1
+      "versionCode": 0
     },
     "plugins": [
       [
