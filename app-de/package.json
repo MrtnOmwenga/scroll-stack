@@ -1,6 +1,6 @@
 {
   "name": "app-de",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "main": "index.ts",
   "dependencies": {
     "@expo-google-fonts/jetbrains-mono": "^0.4.1",
