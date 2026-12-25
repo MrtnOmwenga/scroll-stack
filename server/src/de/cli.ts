@@ -11,12 +11,15 @@ const [cmd, arg] = process.argv.slice(2);
 try {
   if (cmd === "check") {
     const c = content();
-    console.log(`ok: ${c.units.length} units, ${c.byRound.size} rounds, ${c.reviews.length} review cards`);
+    console.log(`ok: ${c.units.length} units, ${c.byRound.size} rounds, ${c.reviews.length} review cards, ${c.scenes.length} scenes`);
   } else if (cmd === "audio") {
     const c = content();
-    const clips = [...c.units.flatMap((u) => u.rounds.flatMap((r) => r.cards)), ...c.reviews]
+    const clips = [...c.units.flatMap((u) => u.rounds.flatMap((r) => r.cards)), ...c.reviews, ...c.scenes.flatMap((s) => s.cards)]
       .flatMap((card) => (card.type === "clip" && !card.audio && card.lines?.length ? [card] : []));
     for (const card of clips) console.log(card.id, "->", await dialogue(card.lines!));
+    const scenes = [...c.units.flatMap((u) => u.rounds.flatMap((r) => (r.scene ? [{ id: r.id, scene: r.scene }] : []))), ...c.scenes]
+      .filter((s) => !s.scene.audio && s.scene.lines?.length);
+    for (const s of scenes) console.log(s.id, "->", await dialogue(s.scene.lines!));
     console.log(`German voice spend this month: $${(await deSpent()).toFixed(2)} of $${DE_CAP_USD}`);
   } else if (cmd === "report") console.log("wrote", await writeReport(arg));
   else console.log("usage: cli.ts check | audio | report [YYYY-MM-DD]");

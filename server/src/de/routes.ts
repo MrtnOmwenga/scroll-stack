@@ -4,6 +4,7 @@
 //   POST /api/de/round-done                      a finished round → course position, concepts introduced, report
 //   POST /api/de/check                           a free-typed answer checked by Haiku
 //   GET  /api/de/words                           the whole word list for offline look-ups; POST /api/de/lookup logs a tap
+//   POST /api/de/gloss                           a word not in the list, explained in its sentence (Haiku, cached)
 //   GET  /api/de/map                             progress per unit and per concept
 //   GET/POST /api/de/settings                    review_only, new_share
 //   POST /api/de/frag                            ask the tutor (? Frag); GET /api/de/threads, /api/de/threads/:id
@@ -20,6 +21,7 @@ import { next, settings } from "./next.ts";
 import { writeReport } from "./report.ts";
 import { mistake, mistakeReviewed, introduce, schedule } from "./srs.ts";
 import { words } from "./words.ts";
+import { gloss } from "./gloss.ts";
 import { ask, type Chip, thread, threads } from "./tutor.ts";
 import { DeBudgetExceeded, say } from "./voice.ts";
 import { BudgetExceeded } from "../llm.ts";
@@ -72,6 +74,10 @@ export async function deRoutes(app: FastifyInstance) {
         for (const c of concepts) await introduce(c);
       }
     }
+    // a finished review scene: not again for a while (next.ts pickScene)
+    const scene = /^scene~(.+)~\d+$/.exec(roundId ?? "")?.[1];
+    if (scene) await sql`INSERT INTO de_scene_use (scene_id) VALUES (${scene})
+      ON CONFLICT (scene_id) DO UPDATE SET last_used = now(), uses = de_scene_use.uses + 1`;
     await writeReport();
     return { ok: true };
   });
@@ -91,6 +97,17 @@ export async function deRoutes(app: FastifyInstance) {
   app.post<{ Body: { word: string } }>("/api/de/lookup", async (req) => {
     if (req.body?.word) await sql`INSERT INTO de_lookups (word) VALUES (${req.body.word.slice(0, 80)})`;
     return { ok: true };
+  });
+  // a word that isn't in the word list: its meaning in this sentence (Haiku, kept after the first time)
+  app.post<{ Body: { word: string; sentence?: string } }>("/api/de/gloss", async (req, reply) => {
+    const w = req.body?.word?.trim();
+    if (!w || w.length > 60) return reply.code(400).send({ error: "word missing" });
+    try {
+      return await gloss(w, req.body.sentence?.slice(0, 400));
+    } catch (e) {
+      app.log.error(e, "de gloss failed");
+      return reply.code(503).send({ error: "couldn't look that up right now" });
+    }
   });
 
   app.get("/api/de/map", async () => {

@@ -29,18 +29,33 @@ export function loadWords() {
   api.words().then((w) => { if (w.length) { saveWords(w); build(w); } }).catch(() => {});
 }
 
-const ENDINGS = ["en", "er", "es", "em", "n", "e", "s", "t", "st"];
+const ENDINGS = ["est", "et", "en", "er", "es", "em", "st", "n", "e", "s", "t"];
+const SEPARABLE = ["zurück", "zusammen", "weiter", "wieder", "mit", "ein", "aus", "auf", "ab", "an", "vor", "zu", "nach", "weg", "fern", "her", "hin"];
+
+/** Possible dictionary forms of an inflected word: zeigt → zeigen, fährt → fahren, liest → lesen,
+ *  angerufen → anrufen, gemacht → machen, Röcke → rock. Tried in order; the first one in the list wins. */
+function candidates(t: string): string[] {
+  const out = [t];
+  const stems = [t, ...ENDINGS.filter((e) => t.length > e.length + 2 && t.endsWith(e)).map((e) => t.slice(0, -e.length))];
+  // participles: (prefix)ge…t / (prefix)ge…en → (prefix)…
+  const pre = SEPARABLE.find((p) => t.startsWith(p + "ge")) ?? "";
+  if (t.startsWith(pre + "ge") && t.length > pre.length + 4) {
+    const rest = t.slice(pre.length + 2);
+    stems.push(pre + rest.replace(/(en|t)$/, ""));
+  }
+  for (const st of stems) {
+    const unUmlaut = st.replace(/ä/g, "a").replace(/ö/g, "o").replace(/ü/g, "u").replace(/ie/g, "e");
+    for (const s of new Set([st, unUmlaut, st.replace(/i/g, "e")])) out.push(s, s + "en", s + "n", s + "e");
+  }
+  return out;
+}
 
 export function lookup(token: string): Word[] {
   const t = token.toLowerCase().replace(/[^a-zäöüß-]/g, "");
   if (!t) return [];
-  const hit = index.get(t);
-  if (hit) return hit;
-  for (const e of ENDINGS) {
-    if (t.length > e.length + 2 && t.endsWith(e)) {
-      const h = index.get(t.slice(0, -e.length));
-      if (h) return h;
-    }
+  for (const c of candidates(t)) {
+    const hit = index.get(c);
+    if (hit) return hit;
   }
   return [];
 }

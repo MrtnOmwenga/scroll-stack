@@ -47,7 +47,7 @@ export default function App() {
 function Main() {
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<Tab>("lernen");
-  const [word, setWord] = useState<string | null>(null);
+  const [word, setWord] = useState<{ word: string; sentence: string } | null>(null);
 
   useEffect(() => {
     loadWords();
@@ -57,7 +57,7 @@ function Main() {
   }, []);
 
   return (
-    <WordTap.Provider value={setWord}>
+    <WordTap.Provider value={(w, s) => setWord({ word: w, sentence: s })}>
       <View style={{ flex: 1, backgroundColor: C.ink, paddingTop: insets.top }}>
         <View style={{ flex: 1 }}>
           {TABS.map((t) => (
@@ -75,7 +75,7 @@ function Main() {
           ))}
         </View>
         <UpdateBanner bottom={56 + insets.bottom} />
-        <WordPopup word={word} onClose={() => setWord(null)} />
+        <WordPopup word={word?.word ?? null} sentence={word?.sentence ?? ""} onClose={() => setWord(null)} />
       </View>
     </WordTap.Provider>
   );

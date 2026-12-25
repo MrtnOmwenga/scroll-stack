@@ -4,6 +4,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sql } from "../db/index.ts";
+import { glosses } from "./gloss.ts";
 import { DE_DATA } from "./content.ts";
 import { TZ } from "./next.ts";
 
@@ -32,6 +33,12 @@ export async function writeReport(day?: string) {
     lines.push("");
   }
   if (lookups.length) lines.push("## Words looked up", lookups.map((l) => `${l.word}${l.n > 1 ? ` (${l.n}×)` : ""}`).join(", "), "");
+  // glosses are stamped in UTC; the day is Nairobi's (UTC+3)
+  const local = (iso: string) => new Date(new Date(iso).getTime() + 3 * 3600_000).toISOString().slice(0, 10);
+  const newGlosses = glosses().filter((g) => local(g.at) === d);
+  if (newGlosses.length)
+    lines.push("## Not in wortschatz yet (explained by the app; add them)", "| German | English | Note |", "|---|---|---|",
+      ...newGlosses.map((g) => `| ${g.de} | ${g.en} | ${g.note} |`), "");
   if (laptop.length) {
     lines.push("## Saved for the laptop");
     for (const q of laptop) lines.push(`- ${q.body}${q.concept ? ` *(concept ${q.concept})*` : ""}`);

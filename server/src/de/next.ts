@@ -9,15 +9,18 @@
 //   - "Nur Wiederholung" (review_only) and "Mehr Neues" (mode=more) override the mix.
 //   - Every new round opens with one due review if there is one: an easy, familiar first card.
 //
+// Review scenes first: a situation from content/scenes with cards on several due concepts (like a book section),
+// unless 3+ mistakes are waiting, which get a quick-fix round of single cards. A scene doesn't come back within 36 h.
 // Review cards: open mistakes first (oldest first), then due concepts. A review is always a card from the review pool
 // for that concept (a new sentence), least recently used. Only when the pool has nothing for a concept does the
 // original card come back (marked redo), and the report flags that the pool needs more for it.
+// Typing ladder: once a concept is past its first two reviews (step 2+), typed cards (gap, type) are picked first.
 // With nothing due, "practice" rounds revisit recently learned concepts early, and when even that is empty the
 // round is new material (or "done" when the course content runs out).
 import { sql } from "../db/index.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { type Card, content, DE_MEDIA, type Round, type Unit } from "./content.ts";
+import { type Card, content, DE_MEDIA, type ReviewScene, type Round, type Scene, type Unit } from "./content.ts";
 import { dialogue, dialogueFile } from "./voice.ts";
 
 export const TZ = process.env.DE_TZ ?? "Africa/Nairobi";
@@ -31,6 +34,7 @@ export type NextRound = {
   kind: "new" | "review" | "practice" | "done";
   title: string;
   unit?: string;
+  scene?: Scene;
   cards: Served[];
   status: { newToday: number; reviewToday: number; newAccuracy: number | null; due: number; reason: string;
     position: { unit: string | null; title: string | null; done: number; total: number } };
@@ -85,8 +89,10 @@ async function reviewCard(key: string, excludeIds: Set<string>): Promise<Served 
   }
   const kind = mistakeId ? "mistake" : "review";
   if (concept) {
+    const [st] = await sql`SELECT step FROM de_schedule WHERE key = ${"concept:" + concept}`;
+    const typedFirst = (st?.step ?? 0) >= 2;
     const rows = await sql`SELECT id, card FROM de_review_pool WHERE concept = ${concept}
-      ORDER BY last_used NULLS FIRST, uses, random() LIMIT 10`;
+      ORDER BY ${typedFirst ? sql`(card->>'type' IN ('gap', 'type')) DESC,` : sql``} last_used NULLS FIRST, uses, random() LIMIT 10`;
     // never the very card that was answered wrong, and not twice in one round
     const pick = rows.find((r) => r.id !== originalId && !excludeIds.has(r.id));
     if (pick) return { ...(pick.card as Card), meta: { kind, mistakeId, pool: true } };
@@ -132,6 +138,37 @@ async function practiceCards(n: number, exclude = new Set<string>()) {
   return out;
 }
 
+/** The best review scene: every concept already introduced, most of them due (or, for practice, not due), not used
+ *  in the last 36 h (72 h for practice), least used on ties. */
+async function pickScene(practice: boolean): Promise<ReviewScene | null> {
+  const scenes = content().scenes;
+  if (!scenes.length) return null;
+  const sched = await sql`SELECT substr(key, 9) AS concept, due_at <= now() AS due FROM de_schedule WHERE key LIKE 'concept:%'`;
+  const known = new Set(sched.map((r) => r.concept as string));
+  const want = new Set(sched.filter((r) => (practice ? !r.due : r.due)).map((r) => r.concept as string));
+  if (!practice)
+    for (const r of await sql`SELECT m.concept FROM de_schedule s JOIN de_mistakes m ON s.key = 'mistake:' || m.id
+        WHERE s.due_at <= now() AND NOT m.resolved AND m.concept IS NOT NULL`) want.add(r.concept as string);
+  const used = new Map((await sql`SELECT scene_id, last_used, uses FROM de_scene_use`).map((r) => [r.scene_id as string, r]));
+  const cutoff = Date.now() - (practice ? 72 : 36) * 3600_000;
+  let best: ReviewScene | null = null;
+  let bestScore = 0;
+  for (const sc of scenes) {
+    const u = used.get(sc.id);
+    if (u && new Date(u.last_used).getTime() > cutoff) continue;
+    if (!sc.concepts.every((c) => known.has(c))) continue;
+    const score = sc.concepts.filter((c) => want.has(c)).length;
+    const fewerUses = best && (u?.uses ?? 0) < (used.get(best.id)?.uses ?? 0);
+    if (score > bestScore || (score > 0 && score === bestScore && fewerUses)) { best = sc; bestScore = score; }
+  }
+  return best;
+}
+
+const sceneRound = (sc: ReviewScene, kind: "review" | "practice", status: NextRound["status"]): NextRound => ({
+  id: `scene~${sc.id}~${Date.now()}`, kind, title: sc.title, scene: sc.scene, status,
+  cards: sc.cards.map((c) => ({ ...c, meta: { kind } })),
+});
+
 /** Generated dialogues: point the card at its mp3 when it exists; otherwise start making it and serve the text only. */
 function withAudio(cards: Served[]): Served[] {
   return cards.map((c) => {
@@ -143,9 +180,18 @@ function withAudio(cards: Served[]): Served[] {
   });
 }
 
+/** A scene told as a dialogue gets its generated audio the same way as a clip card. */
+function sceneAudio(sc: Scene | undefined): Scene | undefined {
+  if (!sc || sc.audio || !sc.lines?.length) return sc;
+  const file = dialogueFile(sc.lines);
+  if (existsSync(join(DE_MEDIA, "tts", file))) return { ...sc, audio: `tts/${file}` };
+  dialogue(sc.lines).catch((e) => console.warn("de scene audio failed", sc.title, String(e)));
+  return sc;
+}
+
 export async function next(mode: "normal" | "review" | "more" = "normal"): Promise<NextRound> {
   const r = await nextRaw(mode);
-  return { ...r, cards: withAudio(r.cards) };
+  return { ...r, scene: sceneAudio(r.scene), cards: withAudio(r.cards) };
 }
 
 async function nextRaw(mode: "normal" | "review" | "more"): Promise<NextRound> {
@@ -170,8 +216,15 @@ async function nextRaw(mode: "normal" | "review" | "more"): Promise<NextRound> {
     position: { unit: pos.next?.unit.unit ?? null, title: pos.next?.unit.title ?? null, done: pos.done, total: pos.total } });
 
   if (!wantNew) {
+    const [{ m }] = await sql`SELECT count(*)::int AS m FROM de_schedule WHERE key LIKE 'mistake:%' AND due_at <= now()`;
+    if (m < 3) {
+      const sc = await pickScene(false);
+      if (sc) return sceneRound(sc, "review", status(reason + "; scene"));
+    }
     const cards = await reviewCards(ROUND_SIZE);
     if (cards.length) return { id: `rev-${Date.now()}`, kind: "review", title: "Wiederholung", cards, status: status(reason) };
+    const psc = await pickScene(true);
+    if (psc) return sceneRound(psc, "practice", status(reason + "; nothing due, practice scene"));
     const practice = await practiceCards(ROUND_SIZE - 1);
     if (practice.length) return { id: `prac-${Date.now()}`, kind: "practice", title: "Übung", cards: practice, status: status(reason + "; nothing due, practice") };
     if (!pos.next || mode === "review" || s.reviewOnly)
@@ -180,5 +233,5 @@ async function nextRaw(mode: "normal" | "review" | "more"): Promise<NextRound> {
   const { unit, round } = pos.next!;
   const warm = await reviewCards(1, new Set(round.cards.map((c) => c.id)));
   const cards: Served[] = [...warm, ...round.cards.map((c) => ({ ...c, meta: { kind: "new" as const } }))];
-  return { id: round.id, kind: "new", title: round.title ?? unit.title, unit: unit.unit, cards, status: status(wantNew ? reason : reason + "; nothing to review, so new") };
+  return { id: round.id, kind: "new", title: round.title ?? unit.title, unit: unit.unit, scene: round.scene, cards, status: status(wantNew ? reason : reason + "; nothing to review, so new") };
 }

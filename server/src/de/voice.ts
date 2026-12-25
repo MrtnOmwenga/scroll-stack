@@ -74,10 +74,10 @@ export function say(text: string, voice = "F") {
   return once(`${voice}-${hash(voice + "|" + t)}.mp3`, () => tts(t, voice, join(DE_MEDIA, "tts", `${voice}-${hash(voice + "|" + t)}.mp3`), "de-say"));
 }
 
-export type Line = { speaker: string; text: string };
-export const dialogueFile = (lines: Line[]) => `d-${hash(lines.map((l) => `${l.speaker}|${l.text}`).join("\n"))}.mp3`;
+export type Line = { speaker: string; text: string; voice?: "F" | "M" };
+export const dialogueFile = (lines: Line[]) => `d-${hash(lines.map((l) => `${l.voice ?? ""}${l.speaker}|${l.text}`).join("\n"))}.mp3`;
 
-/** A dialogue: each line in its speaker's voice, 0.5 s apart, one mp3. Speakers are F or M (anything else → F). */
+/** A dialogue: each line in its speaker's voice, 0.5 s apart, one mp3. Voice: `voice`, else speaker "M" → M, anything else → F. */
 export function dialogue(lines: Line[]) {
   mkdirSync(join(DE_MEDIA, "tts"), { recursive: true });
   const file = dialogueFile(lines);
@@ -88,7 +88,7 @@ export function dialogue(lines: Line[]) {
       const parts: string[] = [];
       for (const [i, l] of lines.entries()) {
         const p = join(dir, `${i}.mp3`);
-        await tts(l.text, l.speaker === "M" ? "M" : "F", p, "de-clip");
+        await tts(l.text, l.voice ?? (l.speaker === "M" ? "M" : "F"), p, "de-clip");
         parts.push(p);
       }
       await run("ffmpeg", ["-loglevel", "error", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "0.5", join(dir, "gap.wav")]);

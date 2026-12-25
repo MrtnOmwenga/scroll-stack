@@ -7,7 +7,13 @@ import { sql } from "../db/index.ts";
 export const LADDER = [1, 3, 7, 21, 60, 120];
 
 export async function schedule(key: string, right: boolean) {
-  const [cur] = await sql`SELECT step, reps, lapses FROM de_schedule WHERE key = ${key}`;
+  const [cur] = await sql`SELECT step, reps, lapses, updated_at > now() - interval '1 hour' AS recent FROM de_schedule WHERE key = ${key}`;
+  // a scene asks about one concept several times: only the first right answer within the hour moves it up a step
+  // (a wrong one always counts)
+  if (right && cur?.recent && cur.reps > 0) {
+    await sql`UPDATE de_schedule SET reps = reps + 1 WHERE key = ${key}`;
+    return;
+  }
   const step = right ? Math.min((cur ? cur.step + 1 : 0), LADDER.length - 1) : 0;
   const days = LADDER[step];
   await sql`INSERT INTO de_schedule (key, due_at, step, reps, lapses)

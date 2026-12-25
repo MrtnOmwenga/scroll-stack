@@ -2,7 +2,7 @@
 // one-line explanation, so the phone checks closed cards itself.
 type Base = { id: string; concept?: string; explain?: string; en?: string };
 export type Ask = { q: string; options: string[]; answer: number };
-export type Line = { speaker: string; text: string };
+export type Line = { speaker: string; text: string; voice?: "F" | "M" };
 
 export type Card = Base & (
   | { type: "clip"; audio?: string; start?: number; end?: number; lines?: Line[]; text: string; ask?: Ask }
@@ -17,6 +17,9 @@ export type Card = Base & (
   | { type: "info"; title: string; body: string }
 );
 
+export type Scene = { title: string; text?: string; en?: string; audio?: string; start?: number; end?: number; lines?: Line[] };
+export type Gloss = { de: string; en: string; note: string; form: string };
+
 export type Kind = "new" | "review" | "mistake" | "practice" | "redo";
 export type Served = Card & { meta: { kind: Kind; mistakeId?: number; pool?: boolean } };
 
@@ -25,6 +28,7 @@ export type Round = {
   kind: "new" | "review" | "practice" | "done";
   title: string;
   unit?: string;
+  scene?: Scene;
   cards: Served[];
   status: { newToday: number; reviewToday: number; newAccuracy: number | null; due: number; reason: string;
     position: { unit: string | null; title: string | null; done: number; total: number } };

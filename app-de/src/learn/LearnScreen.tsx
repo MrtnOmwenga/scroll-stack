@@ -17,6 +17,7 @@ import { cardLines, isGraded, type Card, type Chip, type Round, type Served } fr
 import { C, F, R } from "../theme";
 import { CardView } from "./cards";
 import { FragSheet } from "./FragSheet";
+import { SceneHeader } from "./SceneHeader";
 
 type Result = { correct: boolean; given?: string; note?: string };
 
@@ -137,6 +138,7 @@ export function LearnScreen({ active }: { active: boolean }) {
           {kindLabel ? <T v="meta" color={C.accent}>{kindLabel}</T> : null}
         </View>
       </View>
+      {round.scene ? <SceneHeader key={round.id} scene={round.scene} /> : null}
       <ScrollView ref={scroll} contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 20 }} keyboardShouldPersistTaps="handled">
         <CardView key={`${round.id}-${idx}-${card!.id}`} card={card!} done={!!result} onAnswer={answer} />
         {result ? (

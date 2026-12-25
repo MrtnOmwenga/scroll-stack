@@ -3,6 +3,8 @@
 //   content/course.yaml        units in teaching order: { units: [L10-A1b, L10-A2, ...] }
 //   content/units/<unit>.yaml  one unit: concepts, words, rounds of cards (schema below)
 //   content/reviews/*.yaml     review cards per concept, used for spaced reviews and mistakes: { cards: [...] }
+//   content/scenes/*.yaml      review scenes: one situation, several cards on several concepts (like a book section):
+//                              { scenes: [{ id, title, concepts, scene, cards }] }. Served when their concepts are due.
 //   tutor/wortschatz.md        copy of the laptop's word list (the source of truth for der/die/das, plurals, verb notes)
 //   media/                     audio: book tracks and generated clips, served at /de-media/
 // Every card carries its own answer and a one-line explanation, so the phone checks closed cards offline.
@@ -36,7 +38,7 @@ export const Card = z.discriminatedUnion("type", [
   // a piece of audio with German captions, optionally a question. Either a book track (`audio`, cut by start/end) or a
   // generated dialogue (`lines`, made with ElevenLabs by voice.ts; speaker F or M)
   z.object({ ...base, type: z.literal("clip"), audio: z.string().optional(), start: z.number().optional(), end: z.number().optional(),
-    lines: z.array(z.object({ speaker: z.string(), text: z.string() })).optional(),
+    lines: z.array(z.object({ speaker: z.string(), text: z.string(), voice: z.enum(["F", "M"]).optional() })).optional(),
     text: z.string(), ask: ask.optional() }),
   // multiple choice
   z.object({ ...base, type: z.literal("mcq"), q: z.string(), options: z.array(z.string()).min(2), answer: z.number().int(),
@@ -64,7 +66,19 @@ export const Card = z.discriminatedUnion("type", [
 ]);
 export type Card = z.infer<typeof Card>;
 
-const Round = z.object({ id: z.string(), title: z.string().optional(), cards: z.array(Card).min(1) });
+/** The situation a round is set in, shown pinned above its cards (a short text, optionally with audio). */
+export const Scene = z.object({
+  title: z.string(),
+  text: z.string().optional(),
+  en: z.string().optional(),
+  audio: z.string().optional(), start: z.number().optional(), end: z.number().optional(),
+  lines: z.array(z.object({ speaker: z.string(), text: z.string(), voice: z.enum(["F", "M"]).optional() })).optional(),
+});
+export type Scene = z.infer<typeof Scene>;
+
+const Round = z.object({ id: z.string(), title: z.string().optional(), scene: Scene.optional(), cards: z.array(Card).min(1) });
+const ReviewScene = z.object({ id: z.string(), title: z.string(), concepts: z.array(z.string()).min(1), scene: Scene, cards: z.array(Card).min(2) });
+export type ReviewScene = z.infer<typeof ReviewScene>;
 const Unit = z.object({
   unit: z.string(),
   title: z.string(),
@@ -77,6 +91,7 @@ export type Unit = z.infer<typeof Unit>;
 export type Round = z.infer<typeof Round>;
 const Course = z.object({ units: z.array(z.string()) });
 const Reviews = z.object({ cards: z.array(Card) });
+const Scenes = z.object({ scenes: z.array(ReviewScene) });
 
 /** Cards answered right or wrong: everything except info and words cards (and pattern/clip/read without a question). */
 export function isGraded(c: Card) {
@@ -85,7 +100,7 @@ export function isGraded(c: Card) {
   return true;
 }
 
-let cache: { stamp: string; units: Unit[]; reviews: Card[]; byRound: Map<string, { unit: Unit; round: Round }> } | null = null;
+let cache: { stamp: string; units: Unit[]; reviews: Card[]; scenes: ReviewScene[]; byRound: Map<string, { unit: Unit; round: Round }> } | null = null;
 
 function stampOf(dir: string): string {
   if (!existsSync(dir)) return "";
@@ -112,6 +127,10 @@ export function content() {
   const reviews = existsSync(revDir)
     ? readdirSync(revDir).filter((f) => f.endsWith(".yaml")).sort().flatMap((f) => read(join(revDir, f), Reviews).cards)
     : [];
+  const sceneDir = join(dir, "scenes");
+  const scenes = existsSync(sceneDir)
+    ? readdirSync(sceneDir).filter((f) => f.endsWith(".yaml")).sort().flatMap((f) => read(join(sceneDir, f), Scenes).scenes)
+    : [];
   const byRound = new Map<string, { unit: Unit; round: Round }>();
   const ids = new Set<string>();
   for (const unit of units)
@@ -129,6 +148,16 @@ export function content() {
     if (!c.concept) throw new Error(`review card ${c.id} has no concept`);
     ids.add(c.id);
   }
-  cache = { stamp, units, reviews, byRound };
+  const sceneIds = new Set<string>();
+  for (const sc of scenes) {
+    if (sceneIds.has(sc.id)) throw new Error(`scene id ${sc.id} is used twice`);
+    sceneIds.add(sc.id);
+    for (const c of sc.cards) {
+      if (ids.has(c.id)) throw new Error(`card id ${c.id} is used twice`);
+      if (!c.concept && c.type !== "info" && c.type !== "words") throw new Error(`scene card ${c.id} has no concept`);
+      ids.add(c.id);
+    }
+  }
+  cache = { stamp, units, reviews, scenes, byRound };
   return cache;
 }
