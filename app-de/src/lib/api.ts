@@ -45,6 +45,7 @@ export const api = {
   lookup: (word: string) => send("/api/de/lookup", { word }),
   /** a word not in the list: its meaning in this sentence (the tutor, kept on the PC after the first time) */
   gloss: (word: string, sentence: string) => call<Gloss>("/api/de/gloss", { word, sentence }),
+  translate: (text: string) => call<{ en: string }>("/api/de/translate", { text }),
   say: (text: string, voice: "F" | "M" = "F") => call<{ url: string }>("/api/de/say", { text, voice }),
   frag: (b: { threadId?: number; cardId?: string; body?: string; chip?: Chip; clientId: string }) => call<FragReply>("/api/de/frag", b),
   threads: () => call<Thread[]>("/api/de/threads"),

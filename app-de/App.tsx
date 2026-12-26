@@ -12,7 +12,8 @@ import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "./src/components/T";
 import { UpdateBanner } from "./src/components/UpdateBanner";
-import { WordTap } from "./src/learn/DeText";
+import { HoldTranslate, WordTap } from "./src/learn/DeText";
+import { TranslateSheet } from "./src/learn/TranslateSheet";
 import { LearnScreen } from "./src/learn/LearnScreen";
 import type { Mode } from "./src/lib/types";
 import { HomeScreen } from "./src/screens/HomeScreen";
@@ -26,10 +27,10 @@ import { C, F } from "./src/theme";
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 type Tab = "start" | "fragen" | "karte";
-const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: "start", label: "Start", icon: "home-outline" },
-  { id: "fragen", label: "Fragen", icon: "chatbubbles-outline" },
-  { id: "karte", label: "Karte", icon: "map-outline" },
+const TABS: { id: Tab; label: string; en: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: "start", label: "Start", en: "home", icon: "home-outline" },
+  { id: "fragen", label: "Fragen", en: "ask the tutor", icon: "chatbubbles-outline" },
+  { id: "karte", label: "Karte", en: "map & settings", icon: "map-outline" },
 ];
 
 export default function App() {
@@ -54,6 +55,7 @@ function Main() {
   const [session, setSession] = useState<{ mode: Mode | "resume"; n: number } | null>(null);
   const inLesson = tab === "start" && !!session;
   const [word, setWord] = useState<{ word: string; sentence: string } | null>(null);
+  const [held, setHeld] = useState<string | null>(null);
 
   useEffect(() => {
     loadWords();
@@ -64,6 +66,7 @@ function Main() {
 
   return (
     <WordTap.Provider value={(w, s) => setWord({ word: w, sentence: s })}>
+    <HoldTranslate.Provider value={setHeld}>
       <View style={{ flex: 1, backgroundColor: C.ink, paddingTop: insets.top }}>
         <View style={{ flex: 1, paddingBottom: inLesson ? insets.bottom : 0 }}>
           {TABS.map((t) => (
@@ -80,12 +83,15 @@ function Main() {
             <Pressable key={t.id} onPress={() => setTab(t.id)} style={styles.tab}>
               <Ionicons name={t.icon} size={22} color={tab === t.id ? C.accent : C.faint} />
               <T style={{ fontFamily: F.medium, fontSize: 11, color: tab === t.id ? C.accent : C.faint }}>{t.label}</T>
+              <T style={{ fontFamily: F.regular, fontSize: 9, lineHeight: 11, color: C.faint }}>{t.en}</T>
             </Pressable>
           ))}
         </View>
-        <UpdateBanner bottom={(inLesson ? 0 : 56) + insets.bottom} />
+        <UpdateBanner bottom={(inLesson ? 0 : 66) + insets.bottom} />
         <WordPopup word={word?.word ?? null} sentence={word?.sentence ?? ""} onClose={() => setWord(null)} />
+        <TranslateSheet text={held} onClose={() => setHeld(null)} />
       </View>
+    </HoldTranslate.Provider>
     </WordTap.Provider>
   );
 }

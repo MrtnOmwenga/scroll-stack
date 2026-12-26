@@ -9,7 +9,7 @@ import { T } from "../components/T";
 import { api } from "../lib/api";
 import { savedRound } from "../lib/offline";
 import type { Home, Mode } from "../lib/types";
-import { C, F, R } from "../theme";
+import { A, C, F, R } from "../theme";
 import { SectionPills } from "./RouteMap";
 
 const greeting = () => {
@@ -45,7 +45,7 @@ export function HomeScreen({ active, onStart, onMap }: { active: boolean; onStar
       {error && !home ? (
         <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: C.surface, gap: 10 }}>
           <T>Keine Verbindung zum PC. Is Tailscale on?</T>
-          <Button label="Nochmal" kind="secondary" onPress={load} />
+          <Button label="Nochmal" en="try again" kind="secondary" onPress={load} />
         </View>
       ) : null}
       {!home && !error ? <ActivityIndicator color={C.accent} style={{ marginTop: 40 }} /> : null}
@@ -55,7 +55,7 @@ export function HomeScreen({ active, onStart, onMap }: { active: boolean; onStar
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <Ionicons name="play-circle" size={34} color={C.accent} />
             <View style={{ flex: 1 }}>
-              <T v="heading">Weitermachen</T>
+              <T v="heading">Weitermachen <T v="small">· continue</T></T>
               <T v="small">{saved.round.title} · Karte {saved.idx + 1} von {saved.round.cards.length}</T>
             </View>
           </View>
@@ -63,7 +63,8 @@ export function HomeScreen({ active, onStart, onMap }: { active: boolean; onStar
       ) : null}
 
       {next ? (
-        <View style={{ borderRadius: 22, backgroundColor: C.accent, padding: 18, gap: 10 }}>
+        <View style={{ borderRadius: 22, backgroundColor: A.next.bg, padding: 18, gap: 10 }}>
+          <T style={{ fontFamily: F.semibold, fontSize: 12, color: A.next.fg, opacity: 0.75 }}>Dein nächster Schritt · your next step</T>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
             <T style={{ fontSize: 22 }}>{lesson?.emoji ?? "📘"}</T>
             <T style={{ fontFamily: F.semibold, fontSize: 13, color: C.onAccent, flex: 1 }} numberOfLines={1}>
@@ -88,6 +89,7 @@ export function HomeScreen({ active, onStart, onMap }: { active: boolean; onStar
           <Pressable onPress={() => onStart("new")} style={({ pressed }) => [{ height: 52, borderRadius: 14, backgroundColor: C.onAccent,
             alignItems: "center", justifyContent: "center", marginTop: 4 }, pressed && { opacity: 0.85 }]}>
             <T style={{ fontFamily: F.bold, fontSize: 17, color: C.accent }}>Los geht&apos;s</T>
+            <T style={{ fontSize: 11, lineHeight: 13, color: C.accent, opacity: 0.7 }}>let&apos;s go</T>
           </Pressable>
           {home?.after ? (
             <T style={{ fontSize: 12, color: C.onAccent, opacity: 0.7 }}>Danach: {home.after.title} ({home.after.label}, ca. {home.after.minutes} Min.)</T>
@@ -101,47 +103,47 @@ export function HomeScreen({ active, onStart, onMap }: { active: boolean; onStar
       ) : null}
 
       {home && home.reviews.due > 0 ? (
-        <Pressable onPress={() => onStart("review")} style={({ pressed }) => [card(C.surface), { flexDirection: "row", alignItems: "center", gap: 12 },
-          home.recommend === "review" && { borderWidth: 1, borderColor: C.accent }, pressed && { opacity: 0.8 }]}>
-          <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: C.raised, alignItems: "center", justifyContent: "center" }}>
-            <Ionicons name="refresh" size={22} color={C.accent} />
+        <Pressable onPress={() => onStart("review")} style={({ pressed }) => [card(A.review.bg), { flexDirection: "row", alignItems: "center", gap: 12 },
+          home.recommend === "review" && { borderWidth: 1, borderColor: A.review.fg }, pressed && { opacity: 0.8 }]}>
+          <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: A.review.fg, alignItems: "center", justifyContent: "center" }}>
+            <Ionicons name="refresh" size={22} color={A.review.bg} />
           </View>
           <View style={{ flex: 1 }}>
-            <T v="heading">Wiederholen</T>
-            <T v="small">{home.reviews.due} fällig · eine Runde ca. {home.reviews.minutes} Min.{home.recommend === "review" ? " · empfohlen" : ""}</T>
+            <T v="heading">Wiederholen <T v="small" color={A.review.fg}>· review</T></T>
+            <T v="small">{home.reviews.due} fällig (due) · eine Runde ca. {home.reviews.minutes} Min.{home.recommend === "review" ? " · empfohlen (recommended)" : ""}</T>
           </View>
-          <Ionicons name="chevron-forward" size={20} color={C.muted} />
+          <Ionicons name="chevron-forward" size={20} color={A.review.fg} />
         </Pressable>
       ) : null}
 
       {home?.syllabus ? (
-        <Pressable onPress={onMap} style={({ pressed }) => [card(C.surface), { gap: 10 }, pressed && { opacity: 0.85 }]}>
+        <Pressable onPress={onMap} style={({ pressed }) => [card(A.map.bg), { gap: 10 }, pressed && { opacity: 0.85 }]}>
           <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
-            <T v="heading">Dein Weg zu {home.syllabus.level}</T>
-            <T style={{ fontFamily: F.bold, fontSize: 20, color: C.accent }}>{home.syllabus.percent} %</T>
+            <T v="heading">Dein Weg zu {home.syllabus.level} <T v="small" color={A.map.fg}>· your way to {home.syllabus.level}</T></T>
+            <T style={{ fontFamily: F.bold, fontSize: 20, color: A.map.fg }}>{home.syllabus.percent} %</T>
           </View>
-          <View style={{ height: 8, borderRadius: 4, backgroundColor: C.line }}>
-            <View style={{ height: 8, borderRadius: 4, width: `${Math.max(2, home.syllabus.percent)}%`, backgroundColor: C.accent }} />
+          <View style={{ height: 8, borderRadius: 4, backgroundColor: "rgba(251,146,60,.2)" }}>
+            <View style={{ height: 8, borderRadius: 4, width: `${Math.max(2, home.syllabus.percent)}%`, backgroundColor: A.map.fg }} />
           </View>
           <View style={{ flexDirection: "row", gap: 4 }}>
             {home.syllabus.lessons.map((l) => (
               <View key={l.lesson} style={{ flex: 1, alignItems: "center", gap: 2, opacity: l.state === "todo" ? 0.35 : 1 }}>
                 <T style={{ fontSize: 16 }}>{l.emoji}</T>
-                <T v="meta" style={{ fontSize: 10 }} color={l.state === "now" ? C.accent : l.state === "done" ? C.good : C.faint}>{l.lesson}</T>
+                <T v="meta" style={{ fontSize: 10 }} color={l.state === "now" ? A.map.fg : l.state === "done" ? C.good : C.faint}>{l.lesson}</T>
               </View>
             ))}
           </View>
           {lesson ? <SectionPills sections={lesson.sections} /> : null}
-          <T v="meta" color={C.faint}>Tippen für die ganze Karte</T>
+          <T v="meta" color={C.faint}>Tippen für die ganze Karte · tap for the full map</T>
         </Pressable>
       ) : null}
 
       {home && home.mistakes.length ? (
-        <View style={[card(C.surface), { gap: 10 }]}>
-          <T v="heading">Deine letzten Fehler</T>
+        <View style={[card(A.mistakes.bg), { gap: 10 }]}>
+          <T v="heading">Deine letzten Fehler <T v="small" color={A.mistakes.fg}>· your last mistakes</T></T>
           {home.mistakes.map((m, i) => (
             <View key={i} style={{ gap: 2 }}>
-              {m.given ? <T v="small" style={{ textDecorationLine: "line-through" }} color={C.bad}>{m.given}</T> : null}
+              {m.given ? <T v="small" style={{ textDecorationLine: "line-through" }} color={A.mistakes.fg}>{m.given}</T> : null}
               <T style={{ fontFamily: F.semibold }}>{m.correct}</T>
             </View>
           ))}
@@ -151,7 +153,7 @@ export function HomeScreen({ active, onStart, onMap }: { active: boolean; onStar
 
       {home && home.week.answers > 0 ? (
         <T v="meta" style={{ textAlign: "center" }}>
-          Diese Woche: {home.week.days} {home.week.days === 1 ? "Tag" : "Tage"} geübt · {home.week.answers} Antworten
+          Diese Woche (this week): {home.week.days} {home.week.days === 1 ? "Tag" : "Tage"} geübt · {home.week.answers} Antworten
           {home.week.accuracy !== null ? ` · ${home.week.accuracy} % richtig` : ""}
         </T>
       ) : null}

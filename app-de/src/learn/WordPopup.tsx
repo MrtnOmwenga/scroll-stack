@@ -49,7 +49,7 @@ export function WordPopup({ word, sentence, onClose }: { word: string | null; se
               ) : (
                 <>
                   <T v="title">{word}</T>
-                  <T v="small">{gloss === "loading" ? "Moment, ich schaue nach …" : "Couldn't reach the PC to explain this word."}</T>
+                  <T v="small">{gloss === "loading" ? "Moment, ich schaue nach … (looking it up)" : "Couldn't reach the PC to explain this word."}</T>
                 </>
               )}
             </View>
@@ -68,6 +68,7 @@ export function WordPopup({ word, sentence, onClose }: { word: string | null; se
               );
             })
           )}
+          <T v="meta" color={C.faint} style={{ marginTop: 14 }}>Tipp: hold the sentence to see it all in English.</T>
         </Pressable>
       </Pressable>
     </Modal>

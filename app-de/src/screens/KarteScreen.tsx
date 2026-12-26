@@ -5,7 +5,7 @@ import { T } from "../components/T";
 import { api } from "../lib/api";
 import { getPref, setPref } from "../lib/prefs";
 import type { MapData, Settings } from "../lib/types";
-import { C, F, R } from "../theme";
+import { A, C, F, R } from "../theme";
 import { RouteMap } from "./RouteMap";
 
 // concept ids → readable names (L10.komparativ → "Komparativ"); unknown ones show the id's last part
@@ -19,10 +19,10 @@ const NAMES: Record<string, string> = {
 const nameOf = (c: string) => NAMES[c] ?? c.split(".").pop()!;
 
 function status(c: MapData["concepts"][number]) {
-  if (c.openMistakes > 0) return { label: "üben", color: C.bad };
-  if (new Date(c.dueAt).getTime() <= Date.now()) return { label: "fällig", color: C.accent };
-  if (c.step >= 3) return { label: "sitzt", color: C.good };
-  return { label: "lernen", color: C.muted };
+  if (c.openMistakes > 0) return { label: "üben · practise", color: C.bad };
+  if (new Date(c.dueAt).getTime() <= Date.now()) return { label: "fällig · due", color: C.accent };
+  if (c.step >= 3) return { label: "sitzt · solid", color: C.good };
+  return { label: "lernen · learning", color: C.muted };
 }
 
 export function KarteScreen({ active }: { active: boolean }) {
@@ -47,18 +47,18 @@ export function KarteScreen({ active }: { active: boolean }) {
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 22 }}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.accent} />}>
-      <T v="display">Karte</T>
+      <View><T v="display">Karte</T><T v="small">Map, grammar and settings</T></View>
       {error ? <T v="small" color={C.bad}>No connection to the PC.</T> : null}
 
       {map?.syllabus ? (
         <View style={{ gap: 14 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-          <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: C.surface, gap: 8 }}>
+          <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: A.map.bg, gap: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
-              <T v="heading">Auf dem Weg zu {map.syllabus.level}</T>
-              <T style={{ fontFamily: F.bold, fontSize: 28, color: C.accent }}>{map.syllabus.percent} %</T>
+              <T v="heading">Auf dem Weg zu {map.syllabus.level} <T v="small" color={A.map.fg}>· on the way to {map.syllabus.level}</T></T>
+              <T style={{ fontFamily: F.bold, fontSize: 28, color: A.map.fg }}>{map.syllabus.percent} %</T>
             </View>
-            <View style={{ height: 10, borderRadius: 5, backgroundColor: C.line }}>
-              <View style={{ height: 10, borderRadius: 5, width: `${Math.max(2, map.syllabus.percent)}%`, backgroundColor: C.accent }} />
+            <View style={{ height: 10, borderRadius: 5, backgroundColor: "rgba(251,146,60,.2)" }}>
+              <View style={{ height: 10, borderRadius: 5, width: `${Math.max(2, map.syllabus.percent)}%`, backgroundColor: A.map.fg }} />
             </View>
             <T v="small">{map.syllabus.sectionsDone} von {map.syllabus.sections} Teilen geschafft (A, B, C und Test in jeder Lektion)</T>
           </View>
@@ -69,7 +69,7 @@ export function KarteScreen({ active }: { active: boolean }) {
 
       {map && map.concepts.length ? (
         <View style={{ gap: 8 }}>
-          <T v="label">Grammatik</T>
+          <T v="label">Grammatik · grammar</T>
           {map.concepts.map((c) => {
             const s = status(c);
             return (
@@ -85,7 +85,7 @@ export function KarteScreen({ active }: { active: boolean }) {
 
       {settings ? (
         <View style={{ gap: 14 }}>
-          <T v="label">Einstellungen</T>
+          <T v="label">Einstellungen · settings</T>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <View style={{ flex: 1 }}>
               <T>Nur Wiederholung</T>

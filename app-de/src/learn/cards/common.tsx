@@ -58,7 +58,7 @@ export function AnswerInput({ done, onSubmit, placeholder, multiline, tall }: { 
       />
       {!done ? (
         <Pressable onPress={go} disabled={!v.trim()} style={[styles.check, !v.trim() && { opacity: 0.4 }]}>
-          <T style={{ fontFamily: F.bold, color: C.onAccent }}>Prüfen</T>
+          <T style={{ fontFamily: F.bold, color: C.onAccent }}>Prüfen <T style={{ fontSize: 12, color: C.onAccent }}>· check</T></T>
         </Pressable>
       ) : null}
     </View>
@@ -77,7 +77,7 @@ export function PlayButton({ audio, start, end, label = "Anhören" }: { audio: s
       {state === "loading" ? <ActivityIndicator size="small" color={C.onAccent} style={{ width: 22 }} />
         : <Ionicons name={state === "playing" ? "stop" : "play"} size={22} color={C.onAccent} />}
       <View>
-        <T style={{ fontFamily: F.bold, color: C.onAccent }}>{state === "loading" ? "Lädt …" : state === "playing" ? "Stopp" : label}</T>
+        <T style={{ fontFamily: F.bold, color: C.onAccent }}>{state === "loading" ? "Lädt … (loading)" : state === "playing" ? "Stopp" : label}</T>
         <T style={{ fontFamily: F.mono, fontSize: 10, color: C.onAccent, opacity: 0.7 }}>lang drücken = langsamer</T>
       </View>
     </Pressable>
@@ -104,7 +104,7 @@ export function EnToggle({ en }: { en?: string }) {
   return open ? (
     <Pressable onPress={() => setOpen(false)}><T v="small" style={{ fontStyle: "italic" }}>{en}</T></Pressable>
   ) : (
-    <Pressable onPress={() => setOpen(true)} hitSlop={8}><T v="meta" color={C.faint}>EN anzeigen</T></Pressable>
+    <Pressable onPress={() => setOpen(true)} hitSlop={8}><T v="meta" color={C.faint}>EN anzeigen · show English</T></Pressable>
   );
 }
 

@@ -17,7 +17,7 @@ import { clearRound, flush, saveRound, savedRound } from "../lib/offline";
 import { sfx } from "../lib/sfx";
 import { stop } from "../lib/sound";
 import { cardLines, isGraded, type Card, type Chip, type Home, type Mode, type Round, type Served } from "../lib/types";
-import { C, F, R } from "../theme";
+import { A, C, F, R } from "../theme";
 import { CardView } from "./cards";
 import { FragSheet } from "./FragSheet";
 import { SceneHeader } from "./SceneHeader";
@@ -139,7 +139,7 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
           {error ? (
             <>
               <T v="body" style={{ textAlign: "center" }}>{error}</T>
-              <Button label="Nochmal" onPress={() => load(start === "resume" ? "normal" : start)} style={{ marginTop: 16 }} />
+              <Button label="Nochmal" en="try again" onPress={() => load(start === "resume" ? "normal" : start)} style={{ marginTop: 16 }} />
             </>
           ) : <ActivityIndicator color={C.accent} size="large" />}
         </View>
@@ -156,7 +156,7 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
           <T style={{ fontSize: 54 }}>🌴</T>
           <T v="display" style={{ textAlign: "center", marginTop: 8 }}>Alles erledigt</T>
           <T v="body" color={C.muted} style={{ marginTop: 8, textAlign: "center" }}>Nothing due and no new steps yet. Gut gemacht!</T>
-          <Button label="Zur Startseite" onPress={close} style={{ alignSelf: "stretch", marginTop: 28 }} />
+          <Button label="Zur Startseite" en="back home" onPress={close} style={{ alignSelf: "stretch", marginTop: 28 }} />
         </View>
       </View>
     );
@@ -179,6 +179,7 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
           {st.goals.length ? (
             <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: C.surface, gap: 8 }}>
               <T v="heading">In Teil {st.section} lernst du</T>
+              <T v="meta" color={C.faint}>In part {st.section} you&apos;ll learn to</T>
               {st.goals.map((g, i) => <T key={i}>• {g}</T>)}
             </View>
           ) : null}
@@ -189,9 +190,13 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
               <T v="small">It stays pinned at the top of every card, so you can always read it again.</T>
             </View>
           ) : null}
+          <View style={{ padding: 14, borderRadius: R.lg, backgroundColor: A.word.bg, gap: 4 }}>
+            <T v="heading" color={A.word.fg}>Tipp</T>
+            <T>Tap a German word for its meaning. Hold a German sentence to see it in English.</T>
+          </View>
         </ScrollView>
         <View style={styles.actions}>
-          <Button label="Los geht's" onPress={() => setIntro(false)} style={{ flex: 1 }} />
+          <Button label="Los geht's" en="let's go" onPress={() => setIntro(false)} style={{ flex: 1 }} />
         </View>
       </View>
     );
@@ -213,6 +218,7 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
           {missed.length ? (
             <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: C.surface, gap: 8 }}>
               <T v="heading">Zum Wiederholen</T>
+              <T v="meta" color={C.faint}>to review</T>
               {missed.slice(0, 4).map((m, i) => <T key={i} style={{ fontFamily: F.semibold }}>{m.correct}</T>)}
               <T v="meta" color={C.faint}>Comes back in your reviews.</T>
             </View>
@@ -220,17 +226,17 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
           {after === "loading" ? <ActivityIndicator color={C.accent} /> : null}
           {h?.next ? (
             <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: C.surface, gap: 4 }}>
-              <T v="meta">Als Nächstes</T>
+              <T v="meta">Als Nächstes · next up</T>
               <T v="heading">{h.next.title}</T>
               <T v="small">Teil {h.next.section} · {h.next.label} · ca. {h.next.minutes} Min. · {h.next.cards} Karten</T>
             </View>
           ) : null}
         </ScrollView>
         <View style={[styles.actions, { flexDirection: "column", alignItems: "stretch" }]}>
-          {h?.next ? <Button label={`Weiter: ${h.next.title}`} onPress={() => load("new")} disabled={loading} /> : null}
+          {h?.next ? <Button label={`Weiter: ${h.next.title}`} en={`next step · about ${h.next.minutes} min`} onPress={() => load("new")} disabled={loading} /> : null}
           <View style={{ flexDirection: "row", gap: 10 }}>
-            {h && h.reviews.due > 0 ? <Button label={`Wiederholen (${h.reviews.due})`} kind="secondary" onPress={() => load("review")} disabled={loading} style={{ flex: 1 }} /> : null}
-            <Button label="Startseite" kind="secondary" onPress={close} style={{ flex: 1 }} />
+            {h && h.reviews.due > 0 ? <Button label={`Wiederholen (${h.reviews.due})`} en="review" kind="secondary" onPress={() => load("review")} disabled={loading} style={{ flex: 1 }} /> : null}
+            <Button label="Startseite" en="home" kind="secondary" onPress={close} style={{ flex: 1 }} />
           </View>
           {error ? <T v="small" color={C.bad}>{error}</T> : null}
         </View>
@@ -283,20 +289,25 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
           <>
             <Pressable onPress={() => setFrag({ chip: result && !result.correct ? "warum" : undefined })} style={styles.small} hitSlop={6}>
               <T v="meta">{result && !result.correct ? "Warum?" : "? Frag"}</T>
+              <T style={styles.en}>{result && !result.correct ? "why?" : "ask"}</T>
             </Pressable>
-            <Button label="Weiter" onPress={advance} style={{ flex: 1 }} />
+            <Button label="Weiter" en="next" onPress={advance} style={{ flex: 1 }} />
           </>
         ) : (
           <>
             <Pressable onPress={() => { setHaeCards(new Set(haeCards).add(card!.id)); setFrag({ chip: "hae" }); }}
               disabled={haeCards.has(card!.id)} style={[styles.small, haeCards.has(card!.id) && { opacity: 0.4 }]}>
               <T v="meta">Hä?</T>
+              <T style={styles.en}>explain again</T>
             </Pressable>
-            <Pressable onPress={advance} style={styles.small}><T v="meta">Später</T></Pressable>
+            <Pressable onPress={advance} style={styles.small}><T v="meta">Später</T><T style={styles.en}>skip</T></Pressable>
             <View style={{ flex: 1 }} />
-            <Pressable onPress={() => setFrag({})} style={[styles.small, { flexDirection: "row", gap: 6 }]}>
-              <Ionicons name="chatbubble-ellipses-outline" size={15} color={C.muted} />
-              <T v="meta">Frag</T>
+            <Pressable onPress={() => setFrag({})} style={styles.small}>
+              <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+                <Ionicons name="chatbubble-ellipses-outline" size={15} color={A.ask.fg} />
+                <T v="meta" color={A.ask.fg}>Frag</T>
+              </View>
+              <T style={styles.en}>ask the tutor</T>
             </Pressable>
           </>
         )}
@@ -321,5 +332,6 @@ const styles = StyleSheet.create({
   seg: { flex: 1, height: 4, borderRadius: 2 },
   feedback: { borderWidth: 1, borderRadius: R.md, padding: 14, gap: 6 },
   actions: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 10, borderTopWidth: 1, borderColor: C.line },
-  small: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: R.md, backgroundColor: C.raised, alignItems: "center" },
+  small: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: R.md, backgroundColor: C.raised, alignItems: "center" },
+  en: { fontSize: 10, lineHeight: 12, color: C.faint },
 });

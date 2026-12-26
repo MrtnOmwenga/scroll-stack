@@ -76,7 +76,7 @@ export function TilesCard({ card, done, onAnswer }: CardProps<"tiles">) {
       {done ? <T v="small">Richtig: <T v="small" color={C.good}>{card.answer[0].join(" ")}</T></T> : (
         <Pressable onPress={check} disabled={picked.length < card.tiles.length}
           style={[styles.check, picked.length < card.tiles.length && { opacity: 0.4 }]}>
-          <T style={{ fontFamily: F.bold, color: C.onAccent }}>Prüfen</T>
+          <T style={{ fontFamily: F.bold, color: C.onAccent }}>Prüfen <T style={{ fontSize: 12, color: C.onAccent }}>· check</T></T>
         </Pressable>
       )}
     </View>
@@ -171,7 +171,7 @@ export function TypeCard({ card, done, onAnswer }: CardProps<"type">) {
       {busy ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <ActivityIndicator size="small" color={C.accent} />
-          <T v="small">Wird geprüft …</T>
+          <T v="small">Wird geprüft … (checking)</T>
         </View>
       ) : null}
       {corrected && given ? (

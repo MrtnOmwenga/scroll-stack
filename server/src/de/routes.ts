@@ -6,6 +6,7 @@
 //   POST /api/de/check                           a free-typed answer checked by Haiku
 //   GET  /api/de/words                           the whole word list for offline look-ups; POST /api/de/lookup logs a tap
 //   POST /api/de/gloss                           a word not in the list, explained in its sentence (Haiku, cached)
+//   POST /api/de/translate                       hold to translate: a German text in English (Haiku, cached)
 //   GET  /api/de/map                             progress per unit and per concept
 //   GET/POST /api/de/settings                    review_only, new_share
 //   POST /api/de/frag                            ask the tutor (? Frag); GET /api/de/threads, /api/de/threads/:id
@@ -24,6 +25,7 @@ import { writeReport } from "./report.ts";
 import { mistake, mistakeReviewed, introduce, schedule } from "./srs.ts";
 import { words } from "./words.ts";
 import { gloss } from "./gloss.ts";
+import { translate } from "./translate.ts";
 import { ask, type Chip, thread, threads } from "./tutor.ts";
 import { DeBudgetExceeded, say } from "./voice.ts";
 import { BudgetExceeded } from "../llm.ts";
@@ -111,6 +113,17 @@ export async function deRoutes(app: FastifyInstance) {
     } catch (e) {
       app.log.error(e, "de gloss failed");
       return reply.code(503).send({ error: "couldn't look that up right now" });
+    }
+  });
+
+  app.post<{ Body: { text: string } }>("/api/de/translate", async (req, reply) => {
+    const t = req.body?.text?.trim();
+    if (!t || t.length > 1200) return reply.code(400).send({ error: "text missing or too long" });
+    try {
+      return await translate(t);
+    } catch (e) {
+      app.log.error(e, "de translate failed");
+      return reply.code(503).send({ error: "couldn't translate that right now" });
     }
   });
 

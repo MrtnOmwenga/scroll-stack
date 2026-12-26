@@ -32,7 +32,7 @@ export function FragenScreen({ active }: { active: boolean }) {
     <View style={{ flex: 1 }}>
       <View style={{ padding: 20, paddingBottom: 8, gap: 12 }}>
         <T v="display">Fragen</T>
-        <Button label="Neue Frage" icon="add" onPress={() => setOpen({})} />
+        <Button label="Neue Frage" en="new question" icon="add" onPress={() => setOpen({})} />
         {error ? <T v="small" color={C.bad}>No connection to the PC.</T> : null}
       </View>
       <FlatList
