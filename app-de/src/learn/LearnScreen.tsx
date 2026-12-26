@@ -1,5 +1,5 @@
-// A round of cards, opened from the home screen (Start). A new step of the book starts with a short intro (what it is,
-// how long, the section's goals on its first step); then one card at a time; at the end a summary with what comes next
+// A round of cards, opened from the home screen (Start). The first step of a book section starts with a short intro
+// (the section's goals, how long); then one card at a time; at the end a summary with what comes next
 // and how long it takes, so you can decide to go on or stop. × goes back home at any time: the round is saved after
 // every card, so nothing is lost.
 //   - Under each card: "Hä?" (didn't get it: the tutor re-explains and the card comes back later), "Später" (skip, no
@@ -49,7 +49,9 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
 
   const begin = useCallback((r: Round, i = 0, s = { right: 0, graded: 0 }) => {
     setRound(r); setIdx(i); setScore(s); setResult(null); setMissed([]); setInARow(0); setAfter(null);
-    setIntro(i === 0 && r.kind === "new" && !!r.step);
+    // the intro page only where it adds something: the first step of a section, with its goals (his feedback 26 Dec:
+    // otherwise Home already shows the step, its length and its cards)
+    setIntro(i === 0 && r.kind === "new" && !!r.step?.goals.length);
   }, []);
 
   const load = useCallback(async (mode: Mode) => {
