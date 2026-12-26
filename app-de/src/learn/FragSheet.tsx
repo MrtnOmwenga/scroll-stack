@@ -12,12 +12,12 @@ import { DeText } from "./DeText";
 
 type Turn = { author: "me" | "tutor"; body: string };
 
-const CHIPS: { chip: Chip; label: string }[] = [
-  { chip: "anders", label: "Anders erklären" },
-  { chip: "warum", label: "Warum?" },
-  { chip: "schwer", label: "Zu schwer" },
-  { chip: "mehr", label: "Mehr üben" },
-  { chip: "laptop", label: "Für den Laptop" },
+const CHIPS: { chip: Chip; label: string; en: string }[] = [
+  { chip: "anders", label: "Anders erklären", en: "explain differently" },
+  { chip: "warum", label: "Warum?", en: "why?" },
+  { chip: "schwer", label: "Zu schwer", en: "too hard" },
+  { chip: "mehr", label: "Mehr üben", en: "more practice" },
+  { chip: "laptop", label: "Für den Laptop", en: "save for the laptop" },
 ];
 const CHIP_SAID: Record<Chip, string> = {
   anders: "Anders erklären, bitte.", warum: "Warum ist das so?", schwer: "Das ist zu schwer für mich.",
@@ -80,7 +80,7 @@ export function FragSheet({ open, cardId, threadId: startThread, firstChip, onCl
             <Pressable onPress={onClose} hitSlop={12}><Ionicons name="close" size={26} color={C.muted} /></Pressable>
           </View>
           <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ gap: 10, paddingVertical: 8 }}>
-            {turns.length === 0 && !busy ? <T v="small">Ask anything about this card, in English or German, or tap a chip.</T> : null}
+            {turns.length === 0 && !busy ? <T v="small">Ask anything about this card, in English or German, or tap a button below.</T> : null}
             {turns.map((t, i) => (
               <View key={i} style={[styles.bubble, t.author === "me" ? styles.me : styles.tutor]}>
                 {t.author === "tutor" ? <Rich text={t.body} /> : <T>{t.body}</T>}
@@ -89,10 +89,13 @@ export function FragSheet({ open, cardId, threadId: startThread, firstChip, onCl
             {busy ? <ActivityIndicator color={C.accent} style={{ alignSelf: "flex-start", margin: 8 }} /> : null}
             {error ? <T v="small" color={C.bad}>{error}</T> : null}
           </ScrollView>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 8 }} keyboardShouldPersistTaps="handled">
+          {/* flexGrow 0: a horizontal ScrollView in a column otherwise takes all free height (tall pill chips, bug 26 Dec) */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }}
+            contentContainerStyle={{ gap: 8, paddingVertical: 8, alignItems: "center" }} keyboardShouldPersistTaps="handled">
             {CHIPS.filter((c) => cardId || c.chip === "laptop").map((c) => (
               <Pressable key={c.chip} onPress={() => ask({ chip: c.chip })} disabled={busy} style={styles.chip}>
                 <T v="small" color={C.text}>{c.label}</T>
+                <T style={{ fontSize: 10, lineHeight: 12, color: C.faint }}>{c.en}</T>
               </Pressable>
             ))}
           </ScrollView>
@@ -128,7 +131,7 @@ const styles = StyleSheet.create({
   bubble: { borderRadius: R.md, padding: 12, maxWidth: "88%" },
   me: { alignSelf: "flex-end", backgroundColor: C.raised },
   tutor: { alignSelf: "flex-start", backgroundColor: C.surface, borderWidth: 1, borderColor: C.line },
-  chip: { borderWidth: 1, borderColor: C.line, borderRadius: R.pill, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: C.surface },
+  chip: { borderWidth: 1, borderColor: C.line, borderRadius: R.pill, paddingHorizontal: 14, paddingVertical: 6, backgroundColor: C.surface, alignItems: "center", alignSelf: "center" },
   input: { flex: 1, maxHeight: 120, minHeight: 46, borderRadius: R.md, backgroundColor: C.raised, color: C.text, fontFamily: F.regular, fontSize: 16,
     paddingHorizontal: 14, paddingVertical: 11 },
   send: { width: 46, height: 46, borderRadius: R.md, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
