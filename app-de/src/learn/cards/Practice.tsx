@@ -1,8 +1,9 @@
 // Cards you answer: multiple choice, gap, word tiles, matching pairs, free typing.
 import { useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { ActivityIndicator, Pressable, View } from "react-native";
 import { T } from "../../components/T";
 import { api } from "../../lib/api";
+import { changedWords } from "../../lib/diff";
 import { normalise } from "../../lib/types";
 import { C, F, G, R } from "../../theme";
 import { DeText } from "../DeText";
@@ -136,13 +137,17 @@ export function TypeCard({ card, done, onAnswer }: CardProps<"type">) {
   const [busy, setBusy] = useState(false);
   const [given, setGiven] = useState<string | null>(null);
   const [offline, setOffline] = useState(false);
+  const [corrected, setCorrected] = useState<string | null>(null);
   const submit = async (s: string) => {
     setGiven(s);
     if (card.answer.some((a) => normalise(a) === normalise(s))) return onAnswer(true, s);
     setBusy(true);
     try {
-      const v = await api.check(card.prompt, card.answer, s, card.scope);
-      onAnswer(v.correct, s, [v.feedback, v.corrected && normalise(v.corrected) !== normalise(s) ? `→ ${v.corrected}` : ""].filter(Boolean).join("\n"));
+      const prompt = card.questions?.length ? `${card.prompt}\n${card.questions.map((q, i) => `${i + 1}. ${q}`).join("\n")}` : card.prompt;
+      const v = await api.check(prompt, card.answer, s, card.scope);
+      const fixed = v.corrected && normalise(v.corrected) !== normalise(s) ? v.corrected : null;
+      setCorrected(fixed);
+      onAnswer(v.correct, s, v.feedback || undefined);
     } catch {
       setOffline(true); // no PC: compare with the model answer yourself
     } finally {
@@ -152,8 +157,35 @@ export function TypeCard({ card, done, onAnswer }: CardProps<"type">) {
   return (
     <View style={{ gap: 18 }}>
       <T style={styles.q}>{card.prompt}</T>
-      <AnswerInput done={done || busy || offline} onSubmit={submit} placeholder="Auf Deutsch …" multiline />
-      {busy ? <T v="small">Wird geprüft …</T> : null}
+      {card.questions?.length ? (
+        <View style={{ gap: 8 }}>
+          {card.questions.map((q, i) => (
+            <View key={i} style={{ flexDirection: "row", gap: 10 }}>
+              <T v="heading" color={C.accent} style={{ width: 18 }}>{i + 1}</T>
+              <DeText style={{ flex: 1 }}>{q}</DeText>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      <AnswerInput done={done || busy || offline} onSubmit={submit} placeholder="Auf Deutsch …" multiline tall={card.long} />
+      {busy ? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <ActivityIndicator size="small" color={C.accent} />
+          <T v="small">Wird geprüft …</T>
+        </View>
+      ) : null}
+      {corrected && given ? (
+        <View style={{ padding: 12, borderRadius: R.md, backgroundColor: C.raised, gap: 4 }}>
+          <T v="meta">Korrigiert</T>
+          <T style={{ fontSize: 17, lineHeight: 25 }}>
+            {changedWords(given, corrected).map((x, i) => (
+              <T key={i} style={{ fontSize: 17, lineHeight: 25, fontFamily: x.changed ? F.bold : F.regular, color: x.changed ? C.accent : C.text }}>
+                {x.w}{" "}
+              </T>
+            ))}
+          </T>
+        </View>
+      ) : null}
       {offline && !done ? (
         <View style={{ gap: 10 }}>
           <T v="small">Couldn&apos;t reach the PC to check. Model answer:</T>

@@ -20,7 +20,7 @@
 import { sql } from "../db/index.ts";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { type Card, content, DE_MEDIA, type ReviewScene, type Round, type Scene, type Unit } from "./content.ts";
+import { type Card, content, DE_MEDIA, minutes, type ReviewScene, type Round, type Scene, type Unit } from "./content.ts";
 import { dialogue, dialogueFile } from "./voice.ts";
 
 export const TZ = process.env.DE_TZ ?? "Africa/Nairobi";
@@ -36,9 +36,26 @@ export type NextRound = {
   unit?: string;
   scene?: Scene;
   cards: Served[];
+  /** where a new round sits in its book section: step n of m, minutes, the section's goals (on its first step) */
+  step?: StepInfo;
+  /** rough minutes for the whole round */
+  minutes: number;
   status: { newToday: number; reviewToday: number; newAccuracy: number | null; due: number; reason: string;
     position: { unit: string | null; title: string | null; done: number; total: number } };
 };
+
+export type StepInfo = { label: string; title: string; no: number; of: number; lesson: number; section: string;
+  sectionTitle: string; minutes: number; cards: number; goals: string[]; roundId: string };
+
+/** The steps of a book section: every round of the units with the same lesson + section, in course order. */
+export function stepInfo(unit: Unit, round: Round): StepInfo {
+  const steps = content().units.filter((u) => u.lesson === unit.lesson && u.section === unit.section).flatMap((u) => u.rounds);
+  const no = steps.findIndex((r) => r.id === round.id) + 1;
+  const first = content().units.find((u) => u.lesson === unit.lesson && u.section === unit.section)!;
+  return { label: round.step ?? "Schritt", title: round.title ?? unit.title, no, of: steps.length, lesson: unit.lesson,
+    section: unit.section, sectionTitle: first.title, minutes: minutes(round.cards), cards: round.cards.length,
+    goals: no === 1 ? first.goals : [], roundId: round.id };
+}
 
 let poolStamp = "";
 /** Review cards written on the laptop (content/reviews) go into de_review_pool, which also tracks their use. */
@@ -66,7 +83,7 @@ async function today() {
   return { newN: r.new_n as number, newRight: r.new_right as number, reviewN: r.review_n as number };
 }
 
-async function position(): Promise<{ next: { unit: Unit; round: Round } | null; done: number; total: number }> {
+export async function position(): Promise<{ next: { unit: Unit; round: Round } | null; done: number; total: number }> {
   const c = content();
   const done = new Set((await sql`SELECT round_id FROM de_progress`).map((r) => r.round_id as string));
   const all = c.units.flatMap((u) => u.rounds.map((r) => ({ unit: u, round: r })));
@@ -165,7 +182,7 @@ async function pickScene(practice: boolean): Promise<ReviewScene | null> {
 }
 
 const sceneRound = (sc: ReviewScene, kind: "review" | "practice", status: NextRound["status"]): NextRound => ({
-  id: `scene~${sc.id}~${Date.now()}`, kind, title: sc.title, scene: sc.scene, status,
+  id: `scene~${sc.id}~${Date.now()}`, kind, title: sc.title, scene: sc.scene, status, minutes: minutes(sc.cards),
   cards: sc.cards.map((c) => ({ ...c, meta: { kind } })),
 });
 
@@ -189,12 +206,15 @@ function sceneAudio(sc: Scene | undefined): Scene | undefined {
   return sc;
 }
 
-export async function next(mode: "normal" | "review" | "more" = "normal"): Promise<NextRound> {
+export type Mode = "normal" | "review" | "more" | "new";
+
+export async function next(mode: Mode = "normal"): Promise<NextRound> {
   const r = await nextRaw(mode);
-  return { ...r, scene: sceneAudio(r.scene), cards: withAudio(r.cards) };
+  return { ...r, minutes: r.minutes ?? minutes(r.cards), scene: sceneAudio(r.scene), cards: withAudio(r.cards) };
 }
 
-async function nextRaw(mode: "normal" | "review" | "more"): Promise<NextRound> {
+/** What the mix suggests now: new material or reviews, and why (also used by the home screen). */
+export async function plan(mode: Mode = "normal") {
   await syncPool();
   const [s, t, pos, [{ due }]] = await Promise.all([settings(), today(), position(),
     sql`SELECT count(*)::int AS due FROM de_schedule WHERE due_at <= now()`]);
@@ -205,13 +225,18 @@ async function nextRaw(mode: "normal" | "review" | "more"): Promise<NextRound> {
   let wantNew: boolean;
   if (mode === "review" || s.reviewOnly) { wantNew = false; reason = "review only"; }
   else if (!pos.next) { wantNew = false; reason = "no new content yet"; }
-  else if (mode === "more") { wantNew = true; reason = "more new (your choice)"; }
+  else if (mode === "more" || mode === "new") { wantNew = true; reason = mode === "new" ? "new step (your choice)" : "more new (your choice)"; }
   else if (due > OVERLOAD) { wantNew = false; reason = `catching up: ${due} reviews due`; }
   else if (accuracy !== null && t.newN >= BRAKE.minAnswers && accuracy < BRAKE.accuracy) {
     wantNew = false; reason = `accuracy brake: ${Math.round(accuracy * 100)}% on today's new cards`;
   } else if (total > 0 && share > s.newShare && due > 0) { wantNew = false; reason = "mix: review turn"; }
   else { wantNew = true; reason = "mix: new turn"; }
 
+  return { s, t, pos, due: due as number, accuracy, wantNew, reason };
+}
+
+async function nextRaw(mode: Mode): Promise<Omit<NextRound, "minutes"> & { minutes?: number }> {
+  const { s, t, pos, due, accuracy, wantNew, reason } = await plan(mode);
   const status = (r: string) => ({ newToday: t.newN, reviewToday: t.reviewN, newAccuracy: accuracy, due, reason: r,
     position: { unit: pos.next?.unit.unit ?? null, title: pos.next?.unit.title ?? null, done: pos.done, total: pos.total } });
 
@@ -231,7 +256,9 @@ async function nextRaw(mode: "normal" | "review" | "more"): Promise<NextRound> {
       return { id: `done-${Date.now()}`, kind: "done", title: "Alles erledigt", cards: [], status: status(reason + "; nothing to review") };
   }
   const { unit, round } = pos.next!;
-  const warm = await reviewCards(1, new Set(round.cards.map((c) => c.id)));
+  // a warm-up review only on ordinary rounds; a step chosen on the home screen starts straight with its content
+  const warm = mode === "new" ? [] : await reviewCards(1, new Set(round.cards.map((c) => c.id)));
   const cards: Served[] = [...warm, ...round.cards.map((c) => ({ ...c, meta: { kind: "new" as const } }))];
-  return { id: round.id, kind: "new", title: round.title ?? unit.title, unit: unit.unit, scene: round.scene, cards, status: status(wantNew ? reason : reason + "; nothing to review, so new") };
+  return { id: round.id, kind: "new", title: round.title ?? unit.title, unit: unit.unit, scene: round.scene, cards,
+    step: stepInfo(unit, round), minutes: minutes(cards), status: status(wantNew ? reason : reason + "; nothing to review, so new") };
 }

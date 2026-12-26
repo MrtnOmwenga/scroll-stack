@@ -1,13 +1,12 @@
 // Cards that show something: a listening clip, a reading text, a grammar pattern, new words, a short note.
 // Clip, read and pattern can carry a question; then they're answered like the others.
-import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, View } from "react-native";
 import { T } from "../../components/T";
-import { say } from "../../lib/sound";
+import { prefetch } from "../../lib/sound";
 import { C, F, G, R } from "../../theme";
 import { DeText } from "../DeText";
-import { Choices, EnToggle, PlayButton, styles, type CardProps } from "./common";
+import { Choices, EnToggle, PlayButton, SpeakIcon, styles, useSay, type CardProps } from "./common";
 
 export function ClipCard({ card, done, onAnswer }: CardProps<"clip">) {
   // with a question, listen first: the text shows after answering (or on tap)
@@ -101,17 +100,18 @@ export function WordsCard({ card }: CardProps<"words">) {
 }
 
 function WordRow({ de, en, note }: { de: string; en: string; note?: string }) {
-  const [playing, setPlaying] = useState(false);
+  const { state, speak } = useSay();
+  useEffect(() => { prefetch(de); }, [de]); // made while you read, so the tap plays at once
   const m = /^(der|die|das)\s+(.*)$/.exec(de);
   return (
-    <Pressable onPress={() => say(de, setPlaying).catch(() => setPlaying(false))}
+    <Pressable onPress={() => speak(de)}
       style={{ padding: 14, borderRadius: R.md, backgroundColor: C.surface, gap: 3, borderLeftWidth: 3, borderColor: m ? G[m[1] as keyof typeof G] : C.line }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <T v="heading" style={{ flexShrink: 1, fontSize: 18 }}>
           {m ? <T v="heading" style={{ fontSize: 18 }} color={G[m[1] as keyof typeof G]}>{m[1]} </T> : null}
           {m ? m[2] : de}
         </T>
-        <Ionicons name={playing ? "volume-high" : "volume-medium-outline"} size={18} color={C.muted} />
+        <SpeakIcon state={state} size={18} color={C.muted} />
       </View>
       <T color={C.muted}>{en}</T>
       {note ? <T v="small">{note}</T> : null}

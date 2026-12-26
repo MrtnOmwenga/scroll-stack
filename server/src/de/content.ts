@@ -3,6 +3,8 @@
 //   content/course.yaml        units in teaching order: { units: [L10-A1b, L10-A2, ...] }
 //   content/units/<unit>.yaml  one unit: concepts, words, rounds of cards (schema below)
 //   content/reviews/*.yaml     review cards per concept, used for spaced reviews and mistakes: { cards: [...] }
+//   content/syllabus.yaml      the whole level (A2: L9–L18) with every lesson and section, for the progress map; lessons
+//                              done before the app are marked done. Units point into it with lesson + section.
 //   content/scenes/*.yaml      review scenes: one situation, several cards on several concepts (like a book section):
 //                              { scenes: [{ id, title, concepts, scene, cards }] }. Served when their concepts are due.
 //   tutor/wortschatz.md        copy of the laptop's word list (the source of truth for der/die/das, plurals, verb notes)
@@ -51,8 +53,9 @@ export const Card = z.discriminatedUnion("type", [
   // match left to right; pairs are listed matched, the phone shuffles the right column
   z.object({ ...base, type: z.literal("match"), prompt: z.string(), pairs: z.array(z.tuple([z.string(), z.string()])).min(2) }),
   // free typing: translation or a short answer. `answer` = model answers; anything else is checked by Haiku
+  // `long`: a writing task (a few sentences, a big box), with `questions` to answer one by one, like the laptop sessions
   z.object({ ...base, type: z.literal("type"), prompt: z.string(), answer: z.array(z.string()).min(1),
-    scope: z.string().optional() }),
+    scope: z.string().optional(), long: z.boolean().optional(), questions: z.array(z.string()).optional() }),
   // grammar the "show, then name" way: examples first, the learner guesses, then the rule
   z.object({ ...base, type: z.literal("pattern"), title: z.string(), examples: z.array(z.string()).min(2),
     guess: ask.optional(), rule: z.string(), table: z.array(z.array(z.string())).optional() }),
@@ -76,13 +79,20 @@ export const Scene = z.object({
 });
 export type Scene = z.infer<typeof Scene>;
 
-const Round = z.object({ id: z.string(), title: z.string().optional(), scene: Scene.optional(), cards: z.array(Card).min(1) });
+/** A step of a book section. `step` names what kind (Einstieg, Lesen, Regel, Hören, Anwenden, Schreiben, Test); its
+ *  length follows the content, as many cards as the book part needs. */
+const Round = z.object({ id: z.string(), title: z.string().optional(), step: z.string().optional(), scene: Scene.optional(),
+  cards: z.array(Card).min(1) });
 const ReviewScene = z.object({ id: z.string(), title: z.string(), concepts: z.array(z.string()).min(1), scene: Scene, cards: z.array(Card).min(2) });
 export type ReviewScene = z.infer<typeof ReviewScene>;
 const Unit = z.object({
   unit: z.string(),
   title: z.string(),
   lesson: z.number().int(),
+  /** which part of the lesson in the syllabus: A, B, C, Test (counts towards the level), or R (re-entry/review only) */
+  section: z.string().default("R"),
+  /** "Du lernst …": one line each, shown when the section starts */
+  goals: z.array(z.string()).default([]),
   concepts: z.array(z.string()).default([]),
   words: z.array(z.string()).default([]),
   rounds: z.array(Round).min(1),
@@ -90,6 +100,21 @@ const Unit = z.object({
 export type Unit = z.infer<typeof Unit>;
 export type Round = z.infer<typeof Round>;
 const Course = z.object({ units: z.array(z.string()) });
+const Syllabus = z.object({
+  level: z.string(),
+  lessons: z.array(z.object({
+    lesson: z.number().int(), title: z.string(), emoji: z.string().default("📘"), page: z.number().int().optional(),
+    done: z.boolean().default(false),
+    sections: z.array(z.object({ id: z.string(), title: z.string() })).min(1),
+  })),
+});
+export type Syllabus = z.infer<typeof Syllabus>;
+
+/** Rough minutes a set of cards takes (to show what the next step asks of you before you start). */
+const SECONDS: Record<string, number> = { clip: 75, mcq: 15, gap: 25, tiles: 30, match: 40, type: 50, pattern: 45, read: 60, words: 30, info: 15 };
+export const minutes = (cards: Card[]) =>
+  Math.max(1, Math.round(cards.reduce((s, c) => s + (c.type === "type" && c.long ? 240 : c.type === "clip" && c.end !== undefined
+    ? (c.end - (c.start ?? 0)) * 3 + 20 : SECONDS[c.type] ?? 30), 0) / 60));
 const Reviews = z.object({ cards: z.array(Card) });
 const Scenes = z.object({ scenes: z.array(ReviewScene) });
 
@@ -100,7 +125,7 @@ export function isGraded(c: Card) {
   return true;
 }
 
-let cache: { stamp: string; units: Unit[]; reviews: Card[]; scenes: ReviewScene[]; byRound: Map<string, { unit: Unit; round: Round }> } | null = null;
+let cache: { stamp: string; syllabus: Syllabus | null; units: Unit[]; reviews: Card[]; scenes: ReviewScene[]; byRound: Map<string, { unit: Unit; round: Round }> } | null = null;
 
 function stampOf(dir: string): string {
   if (!existsSync(dir)) return "";
@@ -123,6 +148,7 @@ export function content() {
   };
   const course = existsSync(join(dir, "course.yaml")) ? read(join(dir, "course.yaml"), Course) : { units: [] };
   const units = course.units.map((u) => read(join(dir, "units", `${u}.yaml`), Unit));
+  const syllabus = existsSync(join(dir, "syllabus.yaml")) ? read(join(dir, "syllabus.yaml"), Syllabus) : null;
   const revDir = join(dir, "reviews");
   const reviews = existsSync(revDir)
     ? readdirSync(revDir).filter((f) => f.endsWith(".yaml")).sort().flatMap((f) => read(join(revDir, f), Reviews).cards)
@@ -158,6 +184,10 @@ export function content() {
       ids.add(c.id);
     }
   }
-  cache = { stamp, units, reviews, scenes, byRound };
+  if (syllabus)
+    for (const u of units)
+      if (u.section !== "R" && !syllabus.lessons.some((l) => l.lesson === u.lesson && l.sections.some((x) => x.id === u.section)))
+        throw new Error(`unit ${u.unit}: lesson ${u.lesson} section ${u.section} isn't in syllabus.yaml`);
+  cache = { stamp, syllabus, units, reviews, scenes, byRound };
   return cache;
 }

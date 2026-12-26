@@ -1,5 +1,6 @@
 // HTTP routes for the German app (app-de/). Same server and same Tailscale-only access as Scroll Stack.
-//   GET  /api/de/next?mode=normal|review|more   the next round (see next.ts for the mix rules)
+//   GET  /api/de/home                            the home screen: next step and its length, reviews due, last mistakes, A2 map
+//   GET  /api/de/next?mode=normal|review|more|new   the next round (see next.ts for the mix rules; new = the next step)
 //   POST /api/de/answer                          one answered card → answers, schedule, mistakes
 //   POST /api/de/round-done                      a finished round → course position, concepts introduced, report
 //   POST /api/de/check                           a free-typed answer checked by Haiku
@@ -18,6 +19,7 @@ import { sql } from "../db/index.ts";
 import { check } from "./check.ts";
 import { content, DE_MEDIA } from "./content.ts";
 import { next, settings } from "./next.ts";
+import { home, syllabusView } from "./home.ts";
 import { writeReport } from "./report.ts";
 import { mistake, mistakeReviewed, introduce, schedule } from "./srs.ts";
 import { words } from "./words.ts";
@@ -46,8 +48,10 @@ export async function deRoutes(app: FastifyInstance) {
 
   app.get<{ Querystring: { mode?: string } }>("/api/de/next", async (req) => {
     const m = req.query.mode;
-    return next(m === "review" || m === "more" ? m : "normal");
+    return next(m === "review" || m === "more" || m === "new" ? m : "normal");
   });
+
+  app.get("/api/de/home", async () => home());
 
   app.post<{ Body: Answer }>("/api/de/answer", async (req, reply) => {
     const a = req.body;
@@ -119,6 +123,7 @@ export async function deRoutes(app: FastifyInstance) {
     return {
       units: c.units.map((u) => ({ unit: u.unit, title: u.title, lesson: u.lesson, rounds: u.rounds.length,
         done: u.rounds.filter((r) => done.has(r.id)).length })),
+      syllabus: await syllabusView(),
       concepts: sched.map((s) => ({ concept: (s.key as string).slice(8), dueAt: s.due_at, step: s.step, reps: s.reps,
         lapses: s.lapses, openMistakes: openBy.get((s.key as string).slice(8)) ?? 0 })),
     };

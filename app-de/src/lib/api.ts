@@ -2,7 +2,7 @@
 // lost when the phone is offline; everything else needs the PC and throws when it can't be reached.
 import { SERVER } from "./config";
 import { queue } from "./offline";
-import type { Chip, FragReply, Gloss, MapData, Msg, Round, Settings, Thread, Verdict, Word } from "./types";
+import type { Chip, FragReply, Gloss, Home, MapData, Mode, Msg, Round, Settings, Thread, Verdict, Word } from "./types";
 
 async function call<T>(path: string, body?: unknown): Promise<T> {
   const r = await fetch(SERVER + path, {
@@ -36,7 +36,8 @@ export type AnswerBody = {
 };
 
 export const api = {
-  next: (mode: "normal" | "review" | "more" = "normal") => call<Round>(`/api/de/next?mode=${mode}`),
+  home: () => call<Home>("/api/de/home"),
+  next: (mode: Mode = "normal") => call<Round>(`/api/de/next?mode=${mode}`),
   answer: (a: AnswerBody) => send("/api/de/answer", a),
   roundDone: (roundId: string, kind: string) => send("/api/de/round-done", { roundId, kind }),
   check: (prompt: string, answer: string[], given: string, scope?: string) => call<Verdict>("/api/de/check", { prompt, answer, given, scope }),

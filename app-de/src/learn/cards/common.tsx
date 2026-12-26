@@ -1,8 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
-import { Pressable, StyleSheet, TextInput, View } from "react-native";
+import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { T } from "../../components/T";
-import { play, stop } from "../../lib/sound";
+import { play, say, stop, type PlayState } from "../../lib/sound";
 import type { Served } from "../../lib/types";
 import { C, F, R } from "../../theme";
 import { DeText } from "../DeText";
@@ -37,7 +37,7 @@ export function Choices({ options, answer, done, onAnswer }: { options: string[]
 }
 
 /** A one-line answer box with a check button (Enter also checks). */
-export function AnswerInput({ done, onSubmit, placeholder, multiline }: { done: boolean; onSubmit: (s: string) => void; placeholder?: string; multiline?: boolean }) {
+export function AnswerInput({ done, onSubmit, placeholder, multiline, tall }: { done: boolean; onSubmit: (s: string) => void; placeholder?: string; multiline?: boolean; tall?: boolean }) {
   const [v, setV] = useState("");
   const go = () => { if (v.trim() && !done) onSubmit(v.trim()); };
   return (
@@ -51,10 +51,10 @@ export function AnswerInput({ done, onSubmit, placeholder, multiline }: { done: 
         autoCapitalize="none"
         autoCorrect={false}
         multiline={multiline}
-        submitBehavior={multiline ? "submit" : "blurAndSubmit"}
+        submitBehavior={tall ? "newline" : multiline ? "submit" : "blurAndSubmit"}
         onSubmitEditing={go}
         returnKeyType="done"
-        style={[styles.input, multiline && { minHeight: 70, textAlignVertical: "top" }]}
+        style={[styles.input, multiline && { minHeight: tall ? 180 : 70, textAlignVertical: "top" }]}
       />
       {!done ? (
         <Pressable onPress={go} disabled={!v.trim()} style={[styles.check, !v.trim() && { opacity: 0.4 }]}>
@@ -67,20 +67,34 @@ export function AnswerInput({ done, onSubmit, placeholder, multiline }: { done: 
 
 /** Play button for audio: a whole file or a stretch of one; long-press plays it slower (0.8×). */
 export function PlayButton({ audio, start, end, label = "Anhören" }: { audio: string; start?: number; end?: number; label?: string }) {
-  const [playing, setPlaying] = useState(false);
+  const [state, setState] = useState<PlayState>("idle");
   const go = (rate: number) => {
-    if (playing) { stop(); return; }
-    play(audio, { start, end, rate, onChange: setPlaying }).catch(() => setPlaying(false));
+    if (state !== "idle") { stop(); return; }
+    play(audio, { start, end, rate, onChange: setState }).catch(() => setState("idle"));
   };
   return (
     <Pressable onPress={() => go(1)} onLongPress={() => go(0.8)} style={({ pressed }) => [styles.play, pressed && { opacity: 0.7 }]}>
-      <Ionicons name={playing ? "stop" : "play"} size={22} color={C.onAccent} />
+      {state === "loading" ? <ActivityIndicator size="small" color={C.onAccent} style={{ width: 22 }} />
+        : <Ionicons name={state === "playing" ? "stop" : "play"} size={22} color={C.onAccent} />}
       <View>
-        <T style={{ fontFamily: F.bold, color: C.onAccent }}>{playing ? "Stopp" : label}</T>
+        <T style={{ fontFamily: F.bold, color: C.onAccent }}>{state === "loading" ? "Lädt …" : state === "playing" ? "Stopp" : label}</T>
         <T style={{ fontFamily: F.mono, fontSize: 10, color: C.onAccent, opacity: 0.7 }}>lang drücken = langsamer</T>
       </View>
     </Pressable>
   );
+}
+
+/** A speaker icon for a word or sentence: a spinner while the PC makes or sends the audio, then the sound waves. */
+export function SpeakIcon({ state, size = 20, color = C.accent }: { state: PlayState; size?: number; color?: string }) {
+  if (state === "loading") return <ActivityIndicator size="small" color={color} style={{ width: size, height: size }} />;
+  return <Ionicons name={state === "playing" ? "volume-high" : "volume-medium-outline"} size={size} color={color} />;
+}
+
+/** Tap to hear a German word or sentence. */
+export function useSay() {
+  const [state, setState] = useState<PlayState>("idle");
+  const speak = (text: string) => { if (state === "idle") say(text, setState).catch(() => setState("idle")); else stop(); };
+  return { state, speak };
 }
 
 /** "Show the English" under a German text. */

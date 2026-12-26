@@ -1,10 +1,12 @@
-// Karte: where you are in the course (rounds done per unit), how each grammar point is doing, and the two settings.
+// Karte: the way to A2 as a route map (lessons, sections, percent), how each grammar point is doing, and the settings.
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Switch, View } from "react-native";
 import { T } from "../components/T";
 import { api } from "../lib/api";
+import { getPref, setPref } from "../lib/prefs";
 import type { MapData, Settings } from "../lib/types";
-import { C, R } from "../theme";
+import { C, F, R } from "../theme";
+import { RouteMap } from "./RouteMap";
 
 // concept ids → readable names (L10.komparativ → "Komparativ"); unknown ones show the id's last part
 const NAMES: Record<string, string> = {
@@ -28,6 +30,8 @@ export function KarteScreen({ active }: { active: boolean }) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [width, setWidth] = useState(0);
+  const [sounds, setSounds] = useState(getPref("sounds"));
 
   const load = useCallback(() => {
     setLoading(true);
@@ -46,21 +50,20 @@ export function KarteScreen({ active }: { active: boolean }) {
       <T v="display">Karte</T>
       {error ? <T v="small" color={C.bad}>No connection to the PC.</T> : null}
 
-      {map ? (
-        <View style={{ gap: 10 }}>
-          <T v="label">Kurs</T>
-          {map.units.map((u) => (
-            <View key={u.unit} style={{ padding: 14, borderRadius: R.md, backgroundColor: C.surface, gap: 8 }}>
-              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <T v="heading" style={{ flex: 1 }}>{u.title}</T>
-                <T v="meta">{u.done}/{u.rounds}</T>
-              </View>
-              <View style={{ height: 4, borderRadius: 2, backgroundColor: C.line }}>
-                <View style={{ height: 4, borderRadius: 2, width: `${(u.done / Math.max(1, u.rounds)) * 100}%`, backgroundColor: u.done === u.rounds ? C.good : C.accent }} />
-              </View>
-              <T v="meta" color={C.faint}>Lektion {u.lesson}</T>
+      {map?.syllabus ? (
+        <View style={{ gap: 14 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: C.surface, gap: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
+              <T v="heading">Auf dem Weg zu {map.syllabus.level}</T>
+              <T style={{ fontFamily: F.bold, fontSize: 28, color: C.accent }}>{map.syllabus.percent} %</T>
             </View>
-          ))}
+            <View style={{ height: 10, borderRadius: 5, backgroundColor: C.line }}>
+              <View style={{ height: 10, borderRadius: 5, width: `${Math.max(2, map.syllabus.percent)}%`, backgroundColor: C.accent }} />
+            </View>
+            <T v="small">{map.syllabus.sectionsDone} von {map.syllabus.sections} Teilen geschafft (A, B, C und Test in jeder Lektion)</T>
+          </View>
+          {width ? <RouteMap syllabus={map.syllabus} width={width} /> : null}
+          <T v="meta" color={C.faint} style={{ textAlign: "center" }}>Danach: B1 🚀</T>
         </View>
       ) : null}
 
@@ -89,6 +92,14 @@ export function KarteScreen({ active }: { active: boolean }) {
               <T v="small">No new material until you switch this off.</T>
             </View>
             <Switch value={settings.reviewOnly} onValueChange={(v) => save({ reviewOnly: v })}
+              trackColor={{ true: C.accent, false: C.line }} thumbColor={C.text} />
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <T>Töne</T>
+              <T v="small">A little sound for right, wrong and done.</T>
+            </View>
+            <Switch value={sounds} onValueChange={(v) => { setSounds(v); setPref("sounds", v); }}
               trackColor={{ true: C.accent, false: C.line }} thumbColor={C.text} />
           </View>
           <View style={{ gap: 8 }}>

@@ -1,73 +1,109 @@
-// Lernen: one card at a time, in rounds of a few cards. Opening the app goes straight to a card: no menu, no choice
-// to make (Scroll Stack decision 002: an app that asks for effort on every open stops being opened).
-//   - Under each card: "Hä?" (didn't get it: one tap, the tutor re-explains and the card comes back later),
-//     "Später" (skip it, no penalty) and "? Frag" (ask the tutor).
-//   - After an answer: right/wrong, the right answer and a one-line reason, then Weiter.
-//   - A round in progress is saved after every card, so closing the app mid-round costs nothing.
-//   - After a round: "Runde fertig ✓", then another round with one tap. No streaks, no daily goal.
+// A round of cards, opened from the home screen (Start). A new step of the book starts with a short intro (what it is,
+// how long, the section's goals on its first step); then one card at a time; at the end a summary with what comes next
+// and how long it takes, so you can decide to go on or stop. × goes back home at any time: the round is saved after
+// every card, so nothing is lost.
+//   - Under each card: "Hä?" (didn't get it: the tutor re-explains and the card comes back later), "Später" (skip, no
+//     penalty) and "Frag" (ask the tutor).
+//   - After an answer: right/wrong with a small sound and animation, the right answer and a one-line reason, then Weiter.
+//   - No streaks, no daily goal. "In a row" only counts inside one round.
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
+import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { Button } from "../components/Button";
+import { Confetti } from "../components/Confetti";
 import { T } from "../components/T";
 import { api } from "../lib/api";
 import { clearRound, flush, saveRound, savedRound } from "../lib/offline";
+import { sfx } from "../lib/sfx";
 import { stop } from "../lib/sound";
-import { cardLines, isGraded, type Card, type Chip, type Round, type Served } from "../lib/types";
+import { cardLines, isGraded, type Card, type Chip, type Home, type Mode, type Round, type Served } from "../lib/types";
 import { C, F, R } from "../theme";
 import { CardView } from "./cards";
 import { FragSheet } from "./FragSheet";
 import { SceneHeader } from "./SceneHeader";
 
 type Result = { correct: boolean; given?: string; note?: string };
+const RIGHT = ["Richtig!", "Genau!", "Super!", "Stark!", "Perfekt!", "Klasse!", "Sehr gut!"];
+const WRONG = ["Nicht ganz", "Fast!", "Knapp daneben", "Noch nicht ganz"];
+const pick = (xs: string[]) => xs[Math.floor(Math.random() * xs.length)];
 
-export function LearnScreen({ active }: { active: boolean }) {
+export function LearnScreen({ active, start, onExit }: { active: boolean; start: Mode | "resume"; onExit: () => void }) {
   const [round, setRound] = useState<Round | null>(null);
   const [idx, setIdx] = useState(0);
   const [score, setScore] = useState({ right: 0, graded: 0 });
   const [result, setResult] = useState<Result | null>(null);
+  const [praise, setPraise] = useState("");
+  const [inARow, setInARow] = useState(0);
+  const [missed, setMissed] = useState<{ prompt: string; correct: string }[]>([]);
+  const [intro, setIntro] = useState(false);
+  const [after, setAfter] = useState<Home | null | "loading">(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [frag, setFrag] = useState<{ chip?: Chip } | null>(null);
   const [haeCards, setHaeCards] = useState<Set<string>>(new Set());
   const scroll = useRef<ScrollViewInstance>(null);
+  const pop = useRef(new Animated.Value(0)).current;
+  const shake = useRef(new Animated.Value(0)).current;
 
-  const load = useCallback(async (mode: "normal" | "review" | "more" = "normal") => {
+  const begin = useCallback((r: Round, i = 0, s = { right: 0, graded: 0 }) => {
+    setRound(r); setIdx(i); setScore(s); setResult(null); setMissed([]); setInARow(0); setAfter(null);
+    setIntro(i === 0 && r.kind === "new" && !!r.step);
+  }, []);
+
+  const load = useCallback(async (mode: Mode) => {
     setLoading(true);
     setError(null);
     await flush(); // send waiting answers first, so the server's mix knows about them
     try {
       const r = await api.next(mode);
-      setRound(r); setIdx(0); setScore({ right: 0, graded: 0 }); setResult(null);
+      begin(r);
       if (r.cards.length) saveRound({ round: r, idx: 0, right: 0, graded: 0 });
     } catch {
       setError("Keine Verbindung zum PC. Is Tailscale on?");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [begin]);
 
-  // open on the saved round if there is one, else fetch
   useEffect(() => {
-    const s = savedRound();
-    if (s) { setRound(s.round); setIdx(s.idx); setScore({ right: s.right, graded: s.graded }); }
-    else load();
-  }, [load]);
+    const s = start === "resume" ? savedRound() : null;
+    if (s) begin(s.round, s.idx, { right: s.right, graded: s.graded });
+    else load(start === "resume" ? "normal" : start);
+  }, [start, load, begin]);
 
   useEffect(() => { if (!active) stop(); }, [active]);
 
   const card: Served | undefined = round?.cards[idx];
   const finished = !!round && round.kind !== "done" && idx >= round.cards.length;
 
+  // the end of a round: tell the PC, then ask what's next (and how long it takes)
+  useEffect(() => {
+    if (!finished || !round || after) return;
+    setAfter("loading");
+    sfx("done");
+    clearRound();
+    api.roundDone(round.id, round.kind).then(() => api.home()).then(setAfter).catch(() => setAfter(null));
+  }, [finished, round, after]);
+
   const answer = (correct: boolean, given?: string, note?: string) => {
     if (!round || !card || result) return;
     setResult({ correct, given, note });
+    setPraise(pick(correct ? RIGHT : WRONG));
+    setInARow(correct ? inARow + 1 : 0);
     const s = { right: score.right + (correct ? 1 : 0), graded: score.graded + 1 };
     setScore(s);
     const { prompt, correct: correctAnswer } = cardLines(card);
+    if (!correct) setMissed([...missed, { prompt, correct: correctAnswer }]);
     api.answer({ cardId: card.id, roundId: round.id, kind: card.meta.kind, concept: card.concept, correct, given, prompt,
       correctAnswer, mistakeId: card.meta.mistakeId, pool: card.meta.pool });
-    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 80);
+    sfx(correct ? "right" : "wrong");
+    pop.setValue(0);
+    Animated.spring(pop, { toValue: 1, friction: 5, tension: 120, useNativeDriver: true }).start();
+    if (!correct) {
+      shake.setValue(0);
+      Animated.timing(shake, { toValue: 1, duration: 380, easing: Easing.linear, useNativeDriver: true }).start();
+    }
+    setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 120);
   };
 
   const advance = () => {
@@ -76,10 +112,7 @@ export function LearnScreen({ active }: { active: boolean }) {
     const n = idx + 1;
     setIdx(n); setResult(null);
     scroll.current?.scrollTo({ y: 0, animated: false });
-    if (n >= round.cards.length) {
-      clearRound();
-      api.roundDone(round.id, round.kind);
-    } else saveRound({ round, idx: n, right: score.right, graded: score.graded });
+    if (n < round.cards.length) saveRound({ round, idx: n, right: score.right, graded: score.graded });
   };
 
   /** practice cards from "Mehr üben" join the round right after the current card */
@@ -91,64 +124,158 @@ export function LearnScreen({ active }: { active: boolean }) {
     saveRound({ round: r, idx, right: score.right, graded: score.graded });
   };
 
+  const close = () => { stop(); onExit(); };
+  const xButton = (
+    <Pressable onPress={close} hitSlop={10} accessibilityLabel="Zur Startseite" style={{ width: 40, height: 40, justifyContent: "center" }}>
+      <Ionicons name="close" size={26} color={C.muted} />
+    </Pressable>
+  );
+
   if (!round) {
     return (
-      <View style={styles.center}>
-        {error ? (
-          <>
-            <T v="body" style={{ textAlign: "center" }}>{error}</T>
-            <Button label="Nochmal" onPress={() => load()} style={{ marginTop: 16 }} />
-          </>
-        ) : <T v="label">Lädt …</T>}
+      <View style={{ flex: 1 }}>
+        <View style={styles.head}>{xButton}</View>
+        <View style={styles.center}>
+          {error ? (
+            <>
+              <T v="body" style={{ textAlign: "center" }}>{error}</T>
+              <Button label="Nochmal" onPress={() => load(start === "resume" ? "normal" : start)} style={{ marginTop: 16 }} />
+            </>
+          ) : <ActivityIndicator color={C.accent} size="large" />}
+        </View>
       </View>
     );
   }
 
-  if (round.kind === "done" || finished) {
-    const done = round.kind === "done";
+  // nothing to do at all
+  if (round.kind === "done") {
     return (
-      <View style={styles.center}>
-        <T v="display" style={{ textAlign: "center" }}>{done ? "Alles erledigt 🎉" : "Runde fertig ✓"}</T>
-        {!done && score.graded > 0 ? <T v="body" color={C.muted} style={{ marginTop: 8 }}>{score.right} von {score.graded} richtig</T> : null}
-        {done ? <T v="body" color={C.muted} style={{ marginTop: 8, textAlign: "center" }}>Nothing due and no new rounds yet. Gut gemacht!</T> : null}
-        <View style={{ height: 28 }} />
-        <Button label={loading ? "…" : done ? "Nochmal schauen" : "Weiter"} onPress={() => load()} disabled={loading} style={{ alignSelf: "stretch" }} />
-        {error ? <T v="small" color={C.bad} style={{ marginTop: 10 }}>{error}</T> : null}
-        <View style={{ flexDirection: "row", gap: 20, marginTop: 22 }}>
-          <Pressable onPress={() => load("review")} disabled={loading}><T v="meta">Nur Wiederholung</T></Pressable>
-          <Pressable onPress={() => load("more")} disabled={loading}><T v="meta">Mehr Neues</T></Pressable>
+      <View style={{ flex: 1 }}>
+        <View style={styles.head}>{xButton}</View>
+        <View style={styles.center}>
+          <T style={{ fontSize: 54 }}>🌴</T>
+          <T v="display" style={{ textAlign: "center", marginTop: 8 }}>Alles erledigt</T>
+          <T v="body" color={C.muted} style={{ marginTop: 8, textAlign: "center" }}>Nothing due and no new steps yet. Gut gemacht!</T>
+          <Button label="Zur Startseite" onPress={close} style={{ alignSelf: "stretch", marginTop: 28 }} />
         </View>
-        <T v="meta" color={C.faint} style={{ marginTop: 26 }}>Or just close the app. That&apos;s fine too.</T>
+      </View>
+    );
+  }
+
+  // the intro of a new step: what it is and what it asks of you
+  if (intro && round.step) {
+    const st = round.step;
+    return (
+      <View style={{ flex: 1 }}>
+        <View style={styles.head}>{xButton}<T v="meta" style={{ flex: 1 }}>Lektion {st.lesson} · Teil {st.section}</T></View>
+        <ScrollView contentContainerStyle={{ padding: 24, gap: 18 }}>
+          <T v="meta" color={C.accent}>{st.sectionTitle} · Schritt {st.no} von {st.of}</T>
+          <T v="display" style={{ fontSize: 34, lineHeight: 39 }}>{st.title}</T>
+          <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+            <Pill text={st.label} accent />
+            <Pill text={`ca. ${round.minutes ?? st.minutes} Min.`} />
+            <Pill text={`${round.cards.length} Karten`} />
+          </View>
+          {st.goals.length ? (
+            <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: C.surface, gap: 8 }}>
+              <T v="heading">In Teil {st.section} lernst du</T>
+              {st.goals.map((g, i) => <T key={i}>• {g}</T>)}
+            </View>
+          ) : null}
+          {round.scene ? (
+            <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: C.surface, gap: 4 }}>
+              <T v="meta">Die Situation</T>
+              <T v="heading">{round.scene.title}</T>
+              <T v="small">It stays pinned at the top of every card, so you can always read it again.</T>
+            </View>
+          ) : null}
+        </ScrollView>
+        <View style={styles.actions}>
+          <Button label="Los geht's" onPress={() => setIntro(false)} style={{ flex: 1 }} />
+        </View>
+      </View>
+    );
+  }
+
+  if (finished) {
+    const isStep = round.kind === "new" && !!round.step;
+    const h = after && after !== "loading" ? after : null;
+    const lastOfSection = isStep && round.step!.no === round.step!.of;
+    return (
+      <View style={{ flex: 1 }}>
+        <View style={styles.head}>{xButton}</View>
+        <ScrollView contentContainerStyle={{ padding: 24, gap: 18 }}>
+          <T style={{ fontSize: 54, textAlign: "center" }}>{score.graded && score.right === score.graded ? "🏆" : lastOfSection ? "🎉" : "✨"}</T>
+          <T v="display" style={{ textAlign: "center" }}>
+            {lastOfSection ? `Teil ${round.step!.section} geschafft!` : isStep ? "Schritt geschafft!" : "Runde fertig!"}
+          </T>
+          {score.graded > 0 ? <T v="body" color={C.muted} style={{ textAlign: "center" }}>{score.right} von {score.graded} richtig</T> : null}
+          {missed.length ? (
+            <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: C.surface, gap: 8 }}>
+              <T v="heading">Zum Wiederholen</T>
+              {missed.slice(0, 4).map((m, i) => <T key={i} style={{ fontFamily: F.semibold }}>{m.correct}</T>)}
+              <T v="meta" color={C.faint}>Comes back in your reviews.</T>
+            </View>
+          ) : null}
+          {after === "loading" ? <ActivityIndicator color={C.accent} /> : null}
+          {h?.next ? (
+            <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: C.surface, gap: 4 }}>
+              <T v="meta">Als Nächstes</T>
+              <T v="heading">{h.next.title}</T>
+              <T v="small">Teil {h.next.section} · {h.next.label} · ca. {h.next.minutes} Min. · {h.next.cards} Karten</T>
+            </View>
+          ) : null}
+        </ScrollView>
+        <View style={[styles.actions, { flexDirection: "column", alignItems: "stretch" }]}>
+          {h?.next ? <Button label={`Weiter: ${h.next.title}`} onPress={() => load("new")} disabled={loading} /> : null}
+          <View style={{ flexDirection: "row", gap: 10 }}>
+            {h && h.reviews.due > 0 ? <Button label={`Wiederholen (${h.reviews.due})`} kind="secondary" onPress={() => load("review")} disabled={loading} style={{ flex: 1 }} /> : null}
+            <Button label="Startseite" kind="secondary" onPress={close} style={{ flex: 1 }} />
+          </View>
+          {error ? <T v="small" color={C.bad}>{error}</T> : null}
+        </View>
+        <Confetti />
       </View>
     );
   }
 
   const graded = isGraded(card!);
   const kindLabel = card!.meta.kind === "new" ? null : card!.meta.kind === "mistake" || card!.meta.kind === "redo" ? "Nochmal" : "Wiederholung";
+  const showModel = result && !result.correct && !["mcq", "clip", "read", "pattern", "match", "gap", "tiles"].includes(card!.type)
+    && !(card!.type === "type" && card!.long);
   return (
     <View style={{ flex: 1 }}>
-      <View style={styles.top}>
-        <View style={styles.bar}>
-          {round.cards.map((_, i) => (
-            <View key={i} style={[styles.seg, { backgroundColor: i < idx ? C.accent : i === idx ? C.muted : C.line }]} />
-          ))}
-        </View>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", marginTop: 8 }}>
-          <T v="meta" numberOfLines={1} style={{ flex: 1 }}>{round.title}</T>
-          {kindLabel ? <T v="meta" color={C.accent}>{kindLabel}</T> : null}
+      <View style={styles.head}>
+        {xButton}
+        <View style={{ flex: 1, gap: 6 }}>
+          <View style={styles.bar}>
+            {round.cards.map((_, i) => (
+              <View key={i} style={[styles.seg, { backgroundColor: i < idx ? C.accent : i === idx ? C.muted : C.line }]} />
+            ))}
+          </View>
+          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+            <T v="meta" numberOfLines={1} style={{ flex: 1 }}>{round.step ? `${round.step.label} · ` : ""}{round.title}</T>
+            {kindLabel ? <T v="meta" color={C.accent}>{kindLabel}</T> : null}
+          </View>
         </View>
       </View>
       {round.scene ? <SceneHeader key={round.id} scene={round.scene} /> : null}
       <ScrollView ref={scroll} contentContainerStyle={{ padding: 20, paddingBottom: 40, gap: 20 }} keyboardShouldPersistTaps="handled">
-        <CardView key={`${round.id}-${idx}-${card!.id}`} card={card!} done={!!result} onAnswer={answer} />
+        <Animated.View style={{ transform: [{ translateX: shake.interpolate({ inputRange: [0, 0.2, 0.4, 0.6, 0.8, 1], outputRange: [0, -10, 8, -6, 3, 0] }) }] }}>
+          <CardView key={`${round.id}-${idx}-${card!.id}`} card={card!} done={!!result} onAnswer={answer} />
+        </Animated.View>
         {result ? (
-          <View style={[styles.feedback, { backgroundColor: result.correct ? C.goodSoft : C.badSoft, borderColor: result.correct ? C.good : C.bad }]}>
-            <T v="heading" color={result.correct ? C.good : C.bad}>{result.correct ? "Richtig!" : "Nicht ganz"}</T>
-            {!result.correct && !["mcq", "clip", "read", "pattern", "match", "gap", "tiles"].includes(card!.type)
-              ? <T>Richtig: <T style={{ fontFamily: F.semibold }}>{cardLines(card!).correct}</T></T> : null}
+          <Animated.View style={[styles.feedback, { backgroundColor: result.correct ? C.goodSoft : C.badSoft, borderColor: result.correct ? C.good : C.bad,
+            opacity: pop, transform: [{ scale: pop.interpolate({ inputRange: [0, 1], outputRange: [0.85, 1] }) }] }]}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+              <Ionicons name={result.correct ? "checkmark-circle" : "close-circle"} size={24} color={result.correct ? C.good : C.bad} />
+              <T v="title" color={result.correct ? C.good : C.bad} style={{ flex: 1 }}>{praise}</T>
+              {result.correct && inARow >= 3 ? <T v="meta" color={C.good}>{inARow} in Folge 🔥</T> : null}
+            </View>
+            {showModel ? <T>Richtig: <T style={{ fontFamily: F.semibold }}>{cardLines(card!).correct}</T></T> : null}
             {result.note ? <T>{result.note}</T> : null}
             {card!.explain ? <T color={C.muted}>{card!.explain}</T> : null}
-          </View>
+          </Animated.View>
         ) : null}
       </ScrollView>
       <View style={styles.actions}>
@@ -179,9 +306,17 @@ export function LearnScreen({ active }: { active: boolean }) {
   );
 }
 
+function Pill({ text, accent }: { text: string; accent?: boolean }) {
+  return (
+    <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: R.pill, backgroundColor: accent ? C.accent : C.raised }}>
+      <T style={{ fontFamily: F.semibold, fontSize: 14, color: accent ? C.onAccent : C.text }}>{text}</T>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 28 },
-  top: { paddingHorizontal: 20, paddingTop: 10 },
+  head: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingTop: 6, minHeight: 48 },
   bar: { flexDirection: "row", gap: 4 },
   seg: { flex: 1, height: 4, borderRadius: 2 },
   feedback: { borderWidth: 1, borderRadius: R.md, padding: 14, gap: 6 },

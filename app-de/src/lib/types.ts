@@ -10,7 +10,7 @@ export type Card = Base & (
   | { type: "gap"; text: string; hint?: string; answer: string[] }
   | { type: "tiles"; prompt: string; tiles: string[]; answer: string[][] }
   | { type: "match"; prompt: string; pairs: [string, string][] }
-  | { type: "type"; prompt: string; answer: string[]; scope?: string }
+  | { type: "type"; prompt: string; answer: string[]; scope?: string; long?: boolean; questions?: string[] }
   | { type: "pattern"; title: string; examples: string[]; guess?: Ask; rule: string; table?: string[][] }
   | { type: "read"; title?: string; text: string; ask?: Ask }
   | { type: "words"; sentence: string; audio?: string; words: { de: string; en: string; note?: string }[] }
@@ -23,6 +23,10 @@ export type Gloss = { de: string; en: string; note: string; form: string };
 export type Kind = "new" | "review" | "mistake" | "practice" | "redo";
 export type Served = Card & { meta: { kind: Kind; mistakeId?: number; pool?: boolean } };
 
+/** Where a new round sits in its book section (step n of m) and what it asks of you. */
+export type StepInfo = { label: string; title: string; no: number; of: number; lesson: number; section: string;
+  sectionTitle: string; minutes: number; cards: number; goals: string[]; roundId: string };
+
 export type Round = {
   id: string;
   kind: "new" | "review" | "practice" | "done";
@@ -30,6 +34,8 @@ export type Round = {
   unit?: string;
   scene?: Scene;
   cards: Served[];
+  step?: StepInfo;
+  minutes?: number;
   status: { newToday: number; reviewToday: number; newAccuracy: number | null; due: number; reason: string;
     position: { unit: string | null; title: string | null; done: number; total: number } };
 };
@@ -43,7 +49,25 @@ export type Thread = { id: number; card_id: string | null; concept: string | nul
 export type FragReply = { threadId: number; reply: string; cards: Card[] };
 export type Chip = "anders" | "warum" | "schwer" | "mehr" | "laptop" | "hae";
 
+export type SectionState = { id: string; title: string; done: number; total: number; state: "done" | "now" | "open" | "todo" };
+export type Syllabus = {
+  level: string; percent: number; sectionsDone: number; sections: number;
+  here: { lesson: number; section: string } | null;
+  lessons: { lesson: number; title: string; emoji: string; page?: number; state: "done" | "now" | "todo"; sections: SectionState[] }[];
+};
+export type Home = {
+  recommend: "new" | "review"; reason: string;
+  next: StepInfo | null; after: StepInfo | null;
+  reviews: { due: number; minutes: number };
+  mistakes: { prompt: string; given: string; correct: string }[];
+  week: { days: number; answers: number; accuracy: number | null };
+  syllabus: Syllabus | null;
+  sectionMinutes: number;
+};
+export type Mode = "normal" | "review" | "more" | "new";
+
 export type MapData = {
+  syllabus: Syllabus | null;
   units: { unit: string; title: string; lesson: number; rounds: number; done: number }[];
   concepts: { concept: string; dueAt: string; step: number; reps: number; lapses: number; openMistakes: number }[];
 };

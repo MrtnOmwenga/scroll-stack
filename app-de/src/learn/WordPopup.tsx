@@ -1,33 +1,34 @@
 // The popup for a tapped word: German with der/die/das in its colour, English, the note (plural, verb forms),
 // a speaker button, and the lesson it came from. A word that isn't in the list (yet) is explained by the tutor in the
 // sentence it was tapped in; it's listed in the daily report so it gets added to wortschatz.md on the laptop.
-import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "../components/T";
 import { api } from "../lib/api";
 import type { Gloss } from "../lib/types";
-import { say } from "../lib/sound";
+import { prefetch } from "../lib/sound";
 import { lookup } from "../lib/words";
 import { C, F, G, R } from "../theme";
+import { SpeakIcon, useSay } from "./cards/common";
 
 export function WordPopup({ word, sentence, onClose }: { word: string | null; sentence: string; onClose: () => void }) {
   const insets = useSafeAreaInsets();
-  const [playing, setPlaying] = useState(false);
+  const { state, speak } = useSay();
   const [gloss, setGloss] = useState<Gloss | "loading" | "failed" | null>(null);
   const hits = word ? lookup(word) : [];
   useEffect(() => {
     if (!word) return;
     api.lookup(word);
     setGloss(null);
-    if (lookup(word).length === 0) {
+    const found = lookup(word);
+    if (found.length) prefetch(found[0].de); // make the audio now, so the speaker plays at once
+    if (found.length === 0) {
       setGloss("loading");
       api.gloss(word, sentence).then(setGloss).catch(() => setGloss("failed"));
     }
   }, [word, sentence]);
   if (!word) return null;
-  const speak = (text: string) => say(text, setPlaying).catch(() => setPlaying(false));
   return (
     <Modal transparent animationType="fade" visible onRequestClose={onClose}>
       <Pressable style={styles.scrim} onPress={onClose}>
@@ -38,9 +39,7 @@ export function WordPopup({ word, sentence, onClose }: { word: string | null; se
                 <>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <Headword de={gloss.de} />
-                    <Pressable onPress={() => speak(gloss.de)} hitSlop={10}>
-                      <Ionicons name={playing ? "volume-high" : "volume-medium-outline"} size={22} color={C.accent} />
-                    </Pressable>
+                    <Pressable onPress={() => speak(gloss.de)} hitSlop={10}><SpeakIcon state={state} size={22} /></Pressable>
                   </View>
                   <T v="body" color={C.muted}>{gloss.en}</T>
                   {gloss.form ? <T v="small">{word}: {gloss.form}</T> : null}
@@ -60,9 +59,7 @@ export function WordPopup({ word, sentence, onClose }: { word: string | null; se
                 <View key={i} style={{ gap: 4, paddingTop: i ? 14 : 0 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <Headword de={w.de} />
-                    <Pressable onPress={() => speak(w.de)} hitSlop={10}>
-                      <Ionicons name={playing ? "volume-high" : "volume-medium-outline"} size={22} color={C.accent} />
-                    </Pressable>
+                    <Pressable onPress={() => speak(w.de)} hitSlop={10}><SpeakIcon state={state} size={22} /></Pressable>
                   </View>
                   <T v="body" color={C.muted}>{w.en}</T>
                   {w.note ? <T v="small" style={{ fontFamily: F.regular }}>{w.note}</T> : null}

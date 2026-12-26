@@ -1,6 +1,7 @@
 // Deutsch: Martin's German course as an app (Motive A2, continued from the laptop sessions).
-// Three tabs: Lernen (rounds of cards, the default and where the app opens), Fragen (talks with the tutor),
-// Karte (progress and settings). Tabs stay mounted, so switching never loses a half-answered card.
+// Three tabs: Start (the home screen, where the app opens; a step or review round opens from there, full screen),
+// Fragen (talks with the tutor), Karte (the way to A2 and settings). Tabs stay mounted, so switching never loses a
+// half-answered card.
 import { Ionicons } from "@expo/vector-icons";
 import { JetBrainsMono_400Regular, JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono";
 import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_600SemiBold, SpaceGrotesk_700Bold, useFonts } from "@expo-google-fonts/space-grotesk";
@@ -13,6 +14,8 @@ import { T } from "./src/components/T";
 import { UpdateBanner } from "./src/components/UpdateBanner";
 import { WordTap } from "./src/learn/DeText";
 import { LearnScreen } from "./src/learn/LearnScreen";
+import type { Mode } from "./src/lib/types";
+import { HomeScreen } from "./src/screens/HomeScreen";
 import { WordPopup } from "./src/learn/WordPopup";
 import { flush } from "./src/lib/offline";
 import { loadWords } from "./src/lib/words";
@@ -22,9 +25,9 @@ import { C, F } from "./src/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-type Tab = "lernen" | "fragen" | "karte";
+type Tab = "start" | "fragen" | "karte";
 const TABS: { id: Tab; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: "lernen", label: "Lernen", icon: "layers-outline" },
+  { id: "start", label: "Start", icon: "home-outline" },
   { id: "fragen", label: "Fragen", icon: "chatbubbles-outline" },
   { id: "karte", label: "Karte", icon: "map-outline" },
 ];
@@ -46,7 +49,10 @@ export default function App() {
 
 function Main() {
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<Tab>("lernen");
+  const [tab, setTab] = useState<Tab>("start");
+  // a round in progress (opened from Start): its mode, and a counter so the same mode twice still starts fresh
+  const [session, setSession] = useState<{ mode: Mode | "resume"; n: number } | null>(null);
+  const inLesson = tab === "start" && !!session;
   const [word, setWord] = useState<{ word: string; sentence: string } | null>(null);
 
   useEffect(() => {
@@ -59,14 +65,17 @@ function Main() {
   return (
     <WordTap.Provider value={(w, s) => setWord({ word: w, sentence: s })}>
       <View style={{ flex: 1, backgroundColor: C.ink, paddingTop: insets.top }}>
-        <View style={{ flex: 1 }}>
+        <View style={{ flex: 1, paddingBottom: inLesson ? insets.bottom : 0 }}>
           {TABS.map((t) => (
             <View key={t.id} style={[StyleSheet.absoluteFill, { display: tab === t.id ? "flex" : "none" }]}>
-              {t.id === "lernen" ? <LearnScreen active={tab === "lernen"} /> : t.id === "fragen" ? <FragenScreen active={tab === "fragen"} /> : <KarteScreen active={tab === "karte"} />}
+              {t.id === "start" ? (
+                session ? <LearnScreen key={session.n} active={tab === "start"} start={session.mode} onExit={() => setSession(null)} />
+                  : <HomeScreen active={tab === "start"} onStart={(mode) => setSession({ mode, n: Date.now() })} onMap={() => setTab("karte")} />
+              ) : t.id === "fragen" ? <FragenScreen active={tab === "fragen"} /> : <KarteScreen active={tab === "karte"} />}
             </View>
           ))}
         </View>
-        <View style={[styles.nav, { paddingBottom: insets.bottom }]}>
+        <View style={[styles.nav, { paddingBottom: insets.bottom }, inLesson && { display: "none" }]}>
           {TABS.map((t) => (
             <Pressable key={t.id} onPress={() => setTab(t.id)} style={styles.tab}>
               <Ionicons name={t.icon} size={22} color={tab === t.id ? C.accent : C.faint} />
@@ -74,7 +83,7 @@ function Main() {
             </Pressable>
           ))}
         </View>
-        <UpdateBanner bottom={56 + insets.bottom} />
+        <UpdateBanner bottom={(inLesson ? 0 : 56) + insets.bottom} />
         <WordPopup word={word?.word ?? null} sentence={word?.sentence ?? ""} onClose={() => setWord(null)} />
       </View>
     </WordTap.Provider>
