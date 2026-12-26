@@ -67,10 +67,18 @@ export function KarteScreen({ active }: { active: boolean }) {
         </View>
       ) : null}
 
+      {map && map.concepts.some((c) => /^[WQ]\./.test(c.concept)) ? (
+        <View style={{ padding: 14, borderRadius: R.lg, backgroundColor: A.word.bg, gap: 4 }}>
+          <T v="heading" color={A.word.fg}>Aus deinen Fragen · from your questions</T>
+          <T v="small">{map.concepts.filter((c) => /^W\./.test(c.concept)).length} words you looked up and {map.concepts.filter((c) => /^Q\./.test(c.concept)).length} topics
+            you asked about are in your reviews.</T>
+        </View>
+      ) : null}
+
       {map && map.concepts.length ? (
         <View style={{ gap: 8 }}>
           <T v="label">Grammatik · grammar</T>
-          {map.concepts.map((c) => {
+          {map.concepts.filter((c) => !/^[WQ]\./.test(c.concept)).map((c) => {
             const s = status(c);
             return (
               <View key={c.concept} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6 }}>

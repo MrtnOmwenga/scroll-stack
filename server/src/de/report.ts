@@ -44,6 +44,10 @@ export async function writeReport(day?: string) {
     for (const q of laptop) lines.push(`- ${q.body}${q.concept ? ` *(concept ${q.concept})*` : ""}`);
     lines.push("");
   }
+  const harvested = await sql`SELECT concept, card->>'type' AS type, coalesce(card->>'text', card->>'prompt', card->>'q', card->>'sentence') AS what
+    FROM de_review_pool WHERE source = 'harvest' AND created_at >= ${from} AND created_at < ${to} ORDER BY created_at`;
+  if (harvested.length)
+    lines.push("## Review cards made from his look-ups and questions", ...harvested.map((h) => `- ${h.concept} (${h.type}): ${h.what}`), "");
   if (redo.length) lines.push("## Review pool needs more cards for", redo.map((r) => r.concept).join(", "), "");
   mkdirSync(join(DE_DATA, "reports"), { recursive: true });
   writeFileSync(join(DE_DATA, "reports", `${d}.md`), lines.join("\n"));

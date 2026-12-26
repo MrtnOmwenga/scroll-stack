@@ -188,11 +188,18 @@ export function TypeCard({ card, done, onAnswer }: CardProps<"type">) {
       ) : null}
       {offline && !done ? (
         <View style={{ gap: 10 }}>
-          <T v="small">Couldn&apos;t reach the PC to check. Model answer:</T>
+          <T v="small">The tutor couldn&apos;t check this just now. Try again, or compare with this model answer and mark it yourself:</T>
           <DeText color={C.accent}>{card.answer[0]}</DeText>
+          <Pressable style={[styles.choice, { alignItems: "center" }]} onPress={() => { setOffline(false); if (given) submit(given); }}>
+            <T>Nochmal prüfen <T v="small">· check again</T></T>
+          </Pressable>
           <View style={{ flexDirection: "row", gap: 10 }}>
-            <Pressable style={[styles.choice, { flex: 1 }]} onPress={() => onAnswer(true, given ?? "")}><T>Hatte ich ✓</T></Pressable>
-            <Pressable style={[styles.choice, { flex: 1 }]} onPress={() => onAnswer(false, given ?? "")}><T>Nicht ganz</T></Pressable>
+            <Pressable style={[styles.choice, { flex: 1, alignItems: "center" }]} onPress={() => onAnswer(true, given ?? "")}>
+              <T>Hatte ich ✓</T><T v="small">I got it right</T>
+            </Pressable>
+            <Pressable style={[styles.choice, { flex: 1, alignItems: "center" }]} onPress={() => onAnswer(false, given ?? "")}>
+              <T>Nicht ganz</T><T v="small">not quite</T>
+            </Pressable>
           </View>
         </View>
       ) : null}

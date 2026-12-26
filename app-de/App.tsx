@@ -56,7 +56,7 @@ function Main() {
   const [session, setSession] = useState<{ mode: Mode | "resume"; n: number } | null>(null);
   const inLesson = tab === "start" && !!session;
   const [word, setWord] = useState<{ word: string; sentence: string } | null>(null);
-  const [held, setHeld] = useState<string | null>(null);
+  const [held, setHeld] = useState<{ text: string; ask?: boolean } | null>(null);
   const [sel, setSel] = useState<Selection | null>(null);
 
   useEffect(() => {
@@ -91,8 +91,8 @@ function Main() {
         </View>
         <UpdateBanner bottom={(inLesson ? 0 : 66) + insets.bottom} />
         <WordPopup word={word?.word ?? null} sentence={word?.sentence ?? ""} onClose={() => setWord(null)} />
-        <SelectionBar bottom={(inLesson ? 0 : 66) + insets.bottom} onTranslate={setHeld} />
-        <TranslateSheet text={held} onClose={() => setHeld(null)} />
+        <SelectionBar bottom={(inLesson ? 0 : 66) + insets.bottom} onTranslate={(text, ask) => setHeld({ text, ask })} />
+        <TranslateSheet text={held?.text ?? null} ask={held?.ask} onClose={() => setHeld(null)} />
       </View>
     </SelectionCtx.Provider>
     </WordTap.Provider>

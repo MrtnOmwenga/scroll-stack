@@ -29,7 +29,7 @@ export async function gloss(word: string, sentence = ""): Promise<Gloss> {
     purpose: "de-gloss",
     model: HAIKU,
     effort: "low",
-    maxTokens: 300,
+    maxTokens: 700,
     system: "You are a German dictionary for an A2 learner (English speaker). Give the dictionary entry for the tapped word, as used in the sentence. Be accurate and brief.",
     schema: Gloss,
     messages: [{ role: "user", content: `Tapped word: ${word}\nSentence: ${sentence || "(none)"}` }],

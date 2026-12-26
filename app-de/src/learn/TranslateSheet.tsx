@@ -11,7 +11,7 @@ import { DeText } from "./DeText";
 const cache = new Map<string, string>();
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-export function TranslateSheet({ text, onClose }: { text: string | null; onClose: () => void }) {
+export function TranslateSheet({ text, ask: askFirst, onClose }: { text: string | null; ask?: boolean; onClose: () => void }) {
   const insets = useSafeAreaInsets();
   const [en, setEn] = useState<string | "loading" | "failed">("loading");
   const [q, setQ] = useState("");
@@ -69,7 +69,7 @@ export function TranslateSheet({ text, onClose }: { text: string | null; onClose
             ))}
           </ScrollView>
           <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, alignItems: "flex-end" }}>
-            <TextInput value={q} onChangeText={setQ} placeholder="Frage dazu … (ask about this text)" placeholderTextColor={C.faint} multiline
+            <TextInput autoFocus={askFirst} value={q} onChangeText={setQ} placeholder="Frage dazu … (ask about this text)" placeholderTextColor={C.faint} multiline
               style={{ flex: 1, maxHeight: 110, minHeight: 46, borderRadius: R.md, backgroundColor: C.raised, color: C.text, fontFamily: F.regular,
                 fontSize: 16, paddingHorizontal: 14, paddingVertical: 11 }} />
             <Pressable onPress={ask} disabled={!q.trim() || busy} style={{ width: 46, height: 46, borderRadius: R.md, backgroundColor: A.ask.fg,

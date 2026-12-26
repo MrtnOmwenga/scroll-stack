@@ -1,5 +1,5 @@
 // The bar that appears while German text is selected (hold a word): the selected text, then Übersetzen (translate
-// drawer, where you can also ask about it), Satz (stretch to the sentence), Alles (the whole text), Wort (the word
+// drawer), Frag (the same drawer, straight to the question box), Satz (stretch to the sentence), Alles (the whole text), Wort (the word
 // popup, for one word) and × to clear. Tap more words of the same text to stretch the selection.
 import { Ionicons } from "@expo/vector-icons";
 import { useContext } from "react";
@@ -8,7 +8,7 @@ import { T } from "../components/T";
 import { A, C, F, R } from "../theme";
 import { SelectionCtx, selectedText, toSentence, WordTap } from "./DeText";
 
-export function SelectionBar({ bottom, onTranslate }: { bottom: number; onTranslate: (text: string) => void }) {
+export function SelectionBar({ bottom, onTranslate }: { bottom: number; onTranslate: (text: string, ask?: boolean) => void }) {
   const { sel, setSel } = useContext(SelectionCtx);
   const tap = useContext(WordTap);
   if (!sel) return null;
@@ -31,6 +31,7 @@ export function SelectionBar({ bottom, onTranslate }: { bottom: number; onTransl
       <T v="meta" color={C.faint}>Drag the handles (or tap more words) to change the selection</T>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         {btn("Übersetzen", "translate", () => { setSel(null); onTranslate(text); }, true)}
+        {btn("Frag", "ask about it", () => { setSel(null); onTranslate(text, true); })}
         {btn("Satz", "sentence", () => setSel(toSentence(sel)))}
         {btn("Alles", "all", () => setSel({ ...sel, start: 0, end: sel.full.length }))}
         {oneWord ? btn("Wort", "word info", () => { setSel(null); tap(text, sel.full); }) : null}

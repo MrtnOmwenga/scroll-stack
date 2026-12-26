@@ -21,7 +21,7 @@ export async function translate(de: string): Promise<{ en: string }> {
     purpose: "de-translate",
     model: HAIKU,
     effort: "low",
-    maxTokens: 500,
+    maxTokens: 1500,
     system: "Translate the German text into natural, plain English for an A2 learner. Keep names, keep ___ gaps as ___, keep line breaks. Only the translation.",
     schema: Out,
     messages: [{ role: "user", content: de }],

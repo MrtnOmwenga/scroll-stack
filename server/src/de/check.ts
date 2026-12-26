@@ -32,7 +32,8 @@ export async function check(o: { prompt: string; answer: string[]; given: string
     purpose: "de-check",
     model: HAIKU,
     effort: "low",
-    maxTokens: 400,
+    // room for a corrected paragraph (writing tasks, or more sentences than asked): 400 cut off a 4-sentence answer
+    maxTokens: 2000,
     system: SYSTEM,
     schema: Verdict,
     messages: [{ role: "user", content: `Prompt: ${o.prompt}\nModel answer(s): ${o.answer.join(" / ")}\n${o.scope ? `Scope: ${o.scope}\n` : ""}Learner wrote: ${o.given}` }],

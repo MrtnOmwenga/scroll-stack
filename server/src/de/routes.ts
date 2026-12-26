@@ -6,6 +6,7 @@
 //   POST /api/de/check                           a free-typed answer checked by Haiku
 //   GET  /api/de/words                           the whole word list for offline look-ups; POST /api/de/lookup logs a tap
 //   POST /api/de/gloss                           a word not in the list, explained in its sentence (Haiku, cached)
+//   (background) harvest.ts                      looked-up words, translations, questions → review cards, every 3 h
 //   POST /api/de/translate                       hold to translate: a German text in English (Haiku, cached)
 //   GET  /api/de/map                             progress per unit and per concept
 //   GET/POST /api/de/settings                    review_only, new_share
@@ -26,6 +27,7 @@ import { mistake, mistakeReviewed, introduce, schedule } from "./srs.ts";
 import { words } from "./words.ts";
 import { gloss } from "./gloss.ts";
 import { translate } from "./translate.ts";
+import { harvest } from "./harvest.ts";
 import { ask, type Chip, thread, threads } from "./tutor.ts";
 import { DeBudgetExceeded, say } from "./voice.ts";
 import { BudgetExceeded } from "../llm.ts";
@@ -37,6 +39,8 @@ type Answer = {
 
 export async function deRoutes(app: FastifyInstance) {
   mkdirSync(DE_MEDIA, { recursive: true });
+  // looked-up words, translations and questions become review cards every few hours, even without a finished round
+  if (process.env.DE_HARVEST !== "off") setInterval(() => { harvest().catch(() => {}); }, 3 * 3600_000).unref();
   await app.register(fastifyStatic, { root: DE_MEDIA, prefix: "/de-media/", decorateReply: false });
 
   app.get("/api/de/health", async (_req, reply) => {
@@ -85,6 +89,7 @@ export async function deRoutes(app: FastifyInstance) {
     if (scene) await sql`INSERT INTO de_scene_use (scene_id) VALUES (${scene})
       ON CONFLICT (scene_id) DO UPDATE SET last_used = now(), uses = de_scene_use.uses + 1`;
     await writeReport();
+    harvest().catch(() => {}); // looked-up words and questions → review cards (throttled, in the background)
     return { ok: true };
   });
 
@@ -100,8 +105,8 @@ export async function deRoutes(app: FastifyInstance) {
   });
 
   app.get("/api/de/words", async () => words());
-  app.post<{ Body: { word: string } }>("/api/de/lookup", async (req) => {
-    if (req.body?.word) await sql`INSERT INTO de_lookups (word) VALUES (${req.body.word.slice(0, 80)})`;
+  app.post<{ Body: { word: string; sentence?: string } }>("/api/de/lookup", async (req) => {
+    if (req.body?.word) await sql`INSERT INTO de_lookups (word, sentence) VALUES (${req.body.word.slice(0, 80)}, ${req.body.sentence?.slice(0, 600) ?? null})`;
     return { ok: true };
   });
   // a word that isn't in the word list: its meaning in this sentence (Haiku, kept after the first time)
@@ -120,7 +125,9 @@ export async function deRoutes(app: FastifyInstance) {
     const t = req.body?.text?.trim();
     if (!t || t.length > 1200) return reply.code(400).send({ error: "text missing or too long" });
     try {
-      return await translate(t);
+      const r = await translate(t);
+      await sql`INSERT INTO de_translations (text, en) VALUES (${t}, ${r.en})`;
+      return r;
     } catch (e) {
       app.log.error(e, "de translate failed");
       return reply.code(503).send({ error: "couldn't translate that right now" });

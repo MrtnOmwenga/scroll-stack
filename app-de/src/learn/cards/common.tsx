@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { T } from "../../components/T";
 import { play, say, stop, type PlayState } from "../../lib/sound";
@@ -14,9 +14,16 @@ export type CardProps<K extends Served["type"]> = { card: Extract<Served, { type
  *  his feedback 26 Dec); "Prüfen" answers. Then the right one turns green and a wrong choice red. */
 export function Choices({ options, answer, done, onAnswer }: { options: string[]; answer: number; done: boolean; onAnswer: Answer }) {
   const [chosen, setChosen] = useState<number | null>(null);
+  // shown in a shuffled order, so the right answer's position never gives it away (i stays the option's own index)
+  const order = useMemo(() => {
+    const o = options.map((_, i) => i);
+    for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
+    return o;
+  }, [options]);
   return (
     <View style={{ gap: 10 }}>
-      {options.map((o, i) => {
+      {order.map((i) => {
+        const o = options[i];
         const showRight = done && i === answer;
         const showWrong = done && chosen === i && i !== answer;
         const picked = !done && chosen === i;

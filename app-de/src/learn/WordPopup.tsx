@@ -19,7 +19,7 @@ export function WordPopup({ word, sentence, onClose }: { word: string | null; se
   const hits = word ? lookup(word) : [];
   useEffect(() => {
     if (!word) return;
-    api.lookup(word);
+    api.lookup(word, sentence);
     setGloss(null);
     const found = lookup(word);
     if (found.length) prefetch(found[0].de); // make the audio now, so the speaker plays at once

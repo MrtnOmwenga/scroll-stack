@@ -42,7 +42,7 @@ export const api = {
   roundDone: (roundId: string, kind: string) => send("/api/de/round-done", { roundId, kind }),
   check: (prompt: string, answer: string[], given: string, scope?: string) => call<Verdict>("/api/de/check", { prompt, answer, given, scope }),
   words: () => call<Word[]>("/api/de/words"),
-  lookup: (word: string) => send("/api/de/lookup", { word }),
+  lookup: (word: string, sentence?: string) => send("/api/de/lookup", { word, sentence }),
   /** a word not in the list: its meaning in this sentence (the tutor, kept on the PC after the first time) */
   gloss: (word: string, sentence: string) => call<Gloss>("/api/de/gloss", { word, sentence }),
   translate: (text: string) => call<{ en: string }>("/api/de/translate", { text }),
