@@ -10,7 +10,8 @@ import { DeText } from "../DeText";
 export type Answer = (correct: boolean, given?: string, note?: string) => void;
 export type CardProps<K extends Served["type"]> = { card: Extract<Served, { type: K }>; done: boolean; onAnswer: Answer };
 
-/** Answer buttons. After choosing, the right one turns green and a wrong choice red. */
+/** Answer buttons. Tapping an option only selects it (so tapping a word in it for its meaning can't answer by mistake,
+ *  his feedback 26 Dec); "Prüfen" answers. Then the right one turns green and a wrong choice red. */
 export function Choices({ options, answer, done, onAnswer }: { options: string[]; answer: number; done: boolean; onAnswer: Answer }) {
   const [chosen, setChosen] = useState<number | null>(null);
   return (
@@ -18,20 +19,33 @@ export function Choices({ options, answer, done, onAnswer }: { options: string[]
       {options.map((o, i) => {
         const showRight = done && i === answer;
         const showWrong = done && chosen === i && i !== answer;
+        const picked = !done && chosen === i;
         return (
           <Pressable
             key={i}
             disabled={done}
-            onPress={() => { setChosen(i); onAnswer(i === answer, o); }}
-            style={({ pressed }) => [styles.choice,
+            onPress={() => setChosen(i)}
+            style={({ pressed }) => [styles.choice, { flexDirection: "row", alignItems: "center", gap: 12 },
+              picked && { borderColor: C.accent, borderWidth: 2 },
               showRight && { borderColor: C.good, backgroundColor: C.goodSoft },
               showWrong && { borderColor: C.bad, backgroundColor: C.badSoft },
               pressed && { opacity: 0.7 }]}
           >
-            <DeText>{o}</DeText>
+            <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: "center", justifyContent: "center",
+              borderColor: picked ? C.accent : showRight ? C.good : showWrong ? C.bad : C.faint }}>
+              {picked || showRight || showWrong ? <View style={{ width: 10, height: 10, borderRadius: 5,
+                backgroundColor: picked ? C.accent : showRight ? C.good : C.bad }} /> : null}
+            </View>
+            <View style={{ flex: 1 }}><DeText>{o}</DeText></View>
           </Pressable>
         );
       })}
+      {!done ? (
+        <Pressable onPress={() => chosen !== null && onAnswer(chosen === answer, options[chosen])} disabled={chosen === null}
+          style={[styles.check, chosen === null && { opacity: 0.4 }]}>
+          <T style={{ fontFamily: F.bold, color: C.onAccent }}>Prüfen <T style={{ fontSize: 12, color: C.onAccent }}>· check</T></T>
+        </Pressable>
+      ) : null}
     </View>
   );
 }

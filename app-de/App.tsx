@@ -12,7 +12,8 @@ import { AppState, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "./src/components/T";
 import { UpdateBanner } from "./src/components/UpdateBanner";
-import { HoldTranslate, WordTap } from "./src/learn/DeText";
+import { SelectionCtx, WordTap, type Selection } from "./src/learn/DeText";
+import { SelectionBar } from "./src/learn/SelectionBar";
 import { TranslateSheet } from "./src/learn/TranslateSheet";
 import { LearnScreen } from "./src/learn/LearnScreen";
 import type { Mode } from "./src/lib/types";
@@ -56,6 +57,7 @@ function Main() {
   const inLesson = tab === "start" && !!session;
   const [word, setWord] = useState<{ word: string; sentence: string } | null>(null);
   const [held, setHeld] = useState<string | null>(null);
+  const [sel, setSel] = useState<Selection | null>(null);
 
   useEffect(() => {
     loadWords();
@@ -66,7 +68,7 @@ function Main() {
 
   return (
     <WordTap.Provider value={(w, s) => setWord({ word: w, sentence: s })}>
-    <HoldTranslate.Provider value={setHeld}>
+    <SelectionCtx.Provider value={{ sel, setSel }}>
       <View style={{ flex: 1, backgroundColor: C.ink, paddingTop: insets.top }}>
         <View style={{ flex: 1, paddingBottom: inLesson ? insets.bottom : 0 }}>
           {TABS.map((t) => (
@@ -89,9 +91,10 @@ function Main() {
         </View>
         <UpdateBanner bottom={(inLesson ? 0 : 66) + insets.bottom} />
         <WordPopup word={word?.word ?? null} sentence={word?.sentence ?? ""} onClose={() => setWord(null)} />
+        <SelectionBar bottom={(inLesson ? 0 : 66) + insets.bottom} onTranslate={setHeld} />
         <TranslateSheet text={held} onClose={() => setHeld(null)} />
       </View>
-    </HoldTranslate.Provider>
+    </SelectionCtx.Provider>
     </WordTap.Provider>
   );
 }

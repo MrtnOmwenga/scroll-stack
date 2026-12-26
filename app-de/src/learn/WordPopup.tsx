@@ -68,7 +68,7 @@ export function WordPopup({ word, sentence, onClose }: { word: string | null; se
               );
             })
           )}
-          <T v="meta" color={C.faint} style={{ marginTop: 14 }}>Tipp: hold the sentence to see it all in English.</T>
+          <T v="meta" color={C.faint} style={{ marginTop: 14 }}>Tipp: hold a word to select it, then translate the sentence or ask about it.</T>
         </Pressable>
       </Pressable>
     </Modal>

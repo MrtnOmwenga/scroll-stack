@@ -7,7 +7,7 @@
 //   - After an answer: right/wrong with a small sound and animation, the right answer and a one-line reason, then Weiter.
 //   - No streaks, no daily goal. "In a row" only counts inside one round.
 import { Ionicons } from "@expo/vector-icons";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { Button } from "../components/Button";
 import { Confetti } from "../components/Confetti";
@@ -19,6 +19,7 @@ import { stop } from "../lib/sound";
 import { cardLines, isGraded, type Card, type Chip, type Home, type Mode, type Round, type Served } from "../lib/types";
 import { A, C, F, R } from "../theme";
 import { CardView } from "./cards";
+import { SelectionCtx } from "./DeText";
 import { FragSheet } from "./FragSheet";
 import { SceneHeader } from "./SceneHeader";
 
@@ -42,6 +43,7 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
   const [frag, setFrag] = useState<{ chip?: Chip } | null>(null);
   const [haeCards, setHaeCards] = useState<Set<string>>(new Set());
   const scroll = useRef<ScrollViewInstance>(null);
+  const { setSel } = useContext(SelectionCtx);
   const pop = useRef(new Animated.Value(0)).current;
   const shake = useRef(new Animated.Value(0)).current;
 
@@ -109,6 +111,7 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
   const advance = () => {
     if (!round) return;
     stop();
+    setSel(null);
     const n = idx + 1;
     setIdx(n); setResult(null);
     scroll.current?.scrollTo({ y: 0, animated: false });
@@ -124,7 +127,7 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
     saveRound({ round: r, idx, right: score.right, graded: score.graded });
   };
 
-  const close = () => { stop(); onExit(); };
+  const close = () => { stop(); setSel(null); onExit(); };
   const xButton = (
     <Pressable onPress={close} hitSlop={10} accessibilityLabel="Zur Startseite" style={{ width: 40, height: 40, justifyContent: "center" }}>
       <Ionicons name="close" size={26} color={C.muted} />
@@ -192,7 +195,7 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
           ) : null}
           <View style={{ padding: 14, borderRadius: R.lg, backgroundColor: A.word.bg, gap: 4 }}>
             <T v="heading" color={A.word.fg}>Tipp</T>
-            <T>Tap a German word for its meaning. Hold a German sentence to see it in English.</T>
+            <T>Tap a German word for its meaning. Hold a word to select it: stretch it to the sentence, then translate it or ask about it.</T>
           </View>
         </ScrollView>
         <View style={styles.actions}>
