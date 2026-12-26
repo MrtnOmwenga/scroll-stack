@@ -1,7 +1,7 @@
 import { Text, type TextProps, type TextStyle } from "react-native";
 import { C, F } from "../theme";
 
-const VARIANTS: Record<string, TextStyle> = {
+export const VARIANTS: Record<string, TextStyle> = {
   display: { fontFamily: F.bold, fontSize: 28, lineHeight: 33, color: C.text, letterSpacing: -0.5 },
   title: { fontFamily: F.bold, fontSize: 20, lineHeight: 25, color: C.text },
   heading: { fontFamily: F.semibold, fontSize: 16, lineHeight: 21, color: C.text },

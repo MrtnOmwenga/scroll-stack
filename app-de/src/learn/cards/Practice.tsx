@@ -33,9 +33,9 @@ export function GapCard({ card, done, onAnswer }: CardProps<"gap">) {
   return (
     <View style={{ gap: 18 }}>
       <T style={styles.q}>
-        <DeText style={styles.q}>{before ?? ""}</DeText>
+        <DeText inline style={styles.q}>{before ?? ""}</DeText>
         <T style={[styles.q, { color: done ? (ok ? C.good : C.accent) : C.faint }]}>{shown}</T>
-        <DeText style={styles.q}>{after ?? ""}</DeText>
+        <DeText inline style={styles.q}>{after ?? ""}</DeText>
       </T>
       {card.hint ? <T v="small">Tipp: {card.hint}</T> : null}
       <AnswerInput done={done} onSubmit={(s) => {

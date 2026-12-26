@@ -13,7 +13,7 @@ export function SelectionBar({ bottom, onTranslate }: { bottom: number; onTransl
   const tap = useContext(WordTap);
   if (!sel) return null;
   const text = selectedText(sel);
-  const oneWord = sel.start === sel.end;
+  const oneWord = /^[A-Za-zÄÖÜäöüß0-9-]+$/.test(text);
   const btn = (label: string, en: string, onPress: () => void, main?: boolean) => (
     <Pressable onPress={onPress} style={({ pressed }) => [{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: R.md, alignItems: "center",
       backgroundColor: main ? A.word.fg : C.raised }, pressed && { opacity: 0.75 }]}>
@@ -28,12 +28,11 @@ export function SelectionBar({ bottom, onTranslate }: { bottom: number; onTransl
         <T numberOfLines={2} style={{ flex: 1, fontFamily: F.semibold, color: A.word.fg }}>„{text}“</T>
         <Pressable onPress={() => setSel(null)} hitSlop={10}><Ionicons name="close" size={22} color={C.muted} /></Pressable>
       </View>
-      <T v="meta" color={C.faint}>Tap more words to stretch the selection</T>
+      <T v="meta" color={C.faint}>Drag the handles (or tap more words) to change the selection</T>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         {btn("Übersetzen", "translate", () => { setSel(null); onTranslate(text); }, true)}
         {btn("Satz", "sentence", () => setSel(toSentence(sel)))}
-        {btn("Alles", "all", () => setSel({ ...sel, parts: sel.full.split(/([A-Za-zÄÖÜäöüß0-9]+(?:-[A-Za-zÄÖÜäöüß]+)*)/), start: 0,
-          end: sel.full.split(/([A-Za-zÄÖÜäöüß0-9]+(?:-[A-Za-zÄÖÜäöüß]+)*)/).length - 1 }))}
+        {btn("Alles", "all", () => setSel({ ...sel, start: 0, end: sel.full.length }))}
         {oneWord ? btn("Wort", "word info", () => { setSel(null); tap(text, sel.full); }) : null}
       </View>
     </View>

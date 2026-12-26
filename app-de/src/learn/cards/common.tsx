@@ -36,7 +36,7 @@ export function Choices({ options, answer, done, onAnswer }: { options: string[]
               {picked || showRight || showWrong ? <View style={{ width: 10, height: 10, borderRadius: 5,
                 backgroundColor: picked ? C.accent : showRight ? C.good : C.bad }} /> : null}
             </View>
-            <View style={{ flex: 1 }}><DeText>{o}</DeText></View>
+            <View style={{ flex: 1 }}><DeText inline>{o}</DeText></View>
           </Pressable>
         );
       })}

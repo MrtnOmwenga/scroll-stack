@@ -26,7 +26,10 @@ export function ClipCard({ card, done, onAnswer }: CardProps<"clip">) {
         <View style={{ gap: 8, padding: 14, borderRadius: R.md, backgroundColor: C.surface }}>
           {card.lines?.length && !card.audio?.startsWith("book/")
             ? card.lines.map((l, i) => (
-                <T key={i}><T v="meta">{l.speaker}: </T><DeText>{l.text}</DeText></T>
+                <View key={i} style={{ flexDirection: "row", gap: 6 }}>
+                  <T v="meta" style={{ paddingTop: 3 }}>{l.speaker}:</T>
+                  <View style={{ flex: 1 }}><DeText>{l.text}</DeText></View>
+                </View>
               ))
             : <DeText style={{ fontSize: 17, lineHeight: 26 }}>{card.text}</DeText>}
           <EnToggle en={card.en} />

@@ -118,7 +118,7 @@ function Rich({ text }: { text: string }) {
     <T>
       {parts.map((p, i) =>
         p.startsWith("**") ? <T key={i} style={{ fontFamily: F.bold }}>{p.slice(2, -2)}</T>
-        : p.startsWith("*") && p.length > 2 ? <DeText key={i} style={{ fontStyle: "italic" }} color={C.accent}>{p.slice(1, -1)}</DeText>
+        : p.startsWith("*") && p.length > 2 ? <DeText key={i} inline style={{ fontStyle: "italic" }} color={C.accent}>{p.slice(1, -1)}</DeText>
         : p,
       )}
     </T>

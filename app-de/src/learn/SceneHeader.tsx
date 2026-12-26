@@ -24,7 +24,10 @@ export function SceneHeader({ scene }: { scene: Scene }) {
           {scene.audio ? <PlayButton audio={scene.audio} start={scene.start} end={scene.end} /> : null}
           {scene.lines?.length ? (
             scene.lines.map((l, i) => (
-              <T key={i}><T v="meta" color={C.accent}>{l.speaker}: </T><DeText>{l.text}</DeText></T>
+              <View key={i} style={{ flexDirection: "row", gap: 6 }}>
+                <T v="meta" color={C.accent} style={{ paddingTop: 3 }}>{l.speaker}:</T>
+                <View style={{ flex: 1 }}><DeText>{l.text}</DeText></View>
+              </View>
             ))
           ) : body ? <DeText>{body}</DeText> : null}
           <EnToggle en={scene.en} />
