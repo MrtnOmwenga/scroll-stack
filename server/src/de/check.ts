@@ -22,6 +22,8 @@ Accept any correct German that does what the prompt asks, not only the model ans
 Ignore: a missing final full stop, ae/oe/ue/ss written for ä/ö/ü/ß (mention the correct spelling in "corrected").
 Count as wrong: wrong word order, wrong case or ending, wrong verb form, wrong or missing word, wrong meaning.
 A wrong capital letter on a noun or a capital after a comma: still correct, but mention it briefly.
+Writing more than asked (extra sentences, more detail) is never a fault: don't mention the length. Judge every
+sentence's German; the answer is correct if it does the task and all of it is correct.
 Feedback: at most two short sentences, plain English, the one-line rule. Never mention grammar the learner hasn't met
 if the scope says so; give a simpler correct version instead.`;
 
