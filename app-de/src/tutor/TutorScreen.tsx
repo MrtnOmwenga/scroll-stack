@@ -12,7 +12,7 @@
 //   5. Writing tasks: missing words in <English> → "Deine Wörter" (they go into his reviews) → rewrite with them.
 // Everything he and the tutor say goes into ONE thread on the PC (api.main / api.frag main), shown above today's
 // session. Progress is saved after every exercise (offline.ts), so × or a power cut costs nothing; with the PC off,
-// rounds come from the offline bundle and questions wait in the outbox.
+// rounds come from the offline bundle (questions to the tutor need the PC).
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
@@ -23,7 +23,7 @@ import { SceneHeader } from "../learn/SceneHeader";
 import { api, clientId } from "../lib/api";
 import { checkAnswer, homeData, markDone, offlineRound, syncBundle } from "../lib/bundle";
 import { pcDown, reachable } from "../lib/net";
-import { clearRound, flush, queue, saveRound, savedRound } from "../lib/offline";
+import { clearRound, flush, saveRound, savedRound } from "../lib/offline";
 import { sfx } from "../lib/sfx";
 import { stop } from "../lib/sound";
 import { cardLines, isGraded, type Card, type Mode, type Msg, type Round, type Served, type StepInfo, type Verdict } from "../lib/types";
@@ -124,9 +124,8 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       say(r.reply);
       return r.cards;
     } catch {
-      if (o.body) queue("/api/de/frag", body); // the answer will be in the chat next time
-      say(o.body ? "Ich komme gerade nicht an den PC. Ich hab mir deine Frage gemerkt und antworte, sobald er wieder da ist."
-        : "Ich komme gerade nicht an den PC. Versuch's gleich nochmal.");
+      // not queued in the outbox: a tutor error there (503) would hold up the answers queued behind it
+      say("Ich komme gerade nicht an den PC, also kann ich jetzt nicht antworten. Schick mir die Frage nochmal, wenn er wieder da ist (it stays in the chat above).");
       return [];
     } finally {
       setTyping(false);
