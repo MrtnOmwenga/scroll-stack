@@ -16,7 +16,6 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "../components/T";
 import { CardView } from "../learn/cards";
 import { SceneHeader } from "../learn/SceneHeader";
@@ -62,7 +61,6 @@ let seq = 0;
 const nid = () => `i${++seq}`;
 
 export function TutorScreen({ active, start, onExit }: { active: boolean; start: Mode | "resume"; onExit: () => void }) {
-  const insets = useSafeAreaInsets();
   const [items, setItems] = useState<Item[]>([]);
   const [chips, setChips] = useState<Chip[]>([]);
   const [typing, setTyping] = useState(false);
@@ -125,7 +123,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       return r.cards;
     } catch {
       // not queued in the outbox: a tutor error there (503) would hold up the answers queued behind it
-      say("Ich komme gerade nicht an den PC, also kann ich jetzt nicht antworten. Schick mir die Frage nochmal, wenn er wieder da ist (it stays in the chat above).");
+      say("I can't reach the PC right now, so I can't answer that yet. Send it again when the PC is back (your question stays in the chat above).");
       return [];
     } finally {
       setTyping(false);
@@ -170,12 +168,12 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     f.score = { right: 0, graded: 0 };
     if (r.step) setStep(r.step);
     if (r.kind === "review") {
-      say(`**Warm-up:** ${r.cards.length} Karten aus deinen Wiederholungen. Answer each exercise in one go, then send. Ask me anything in between.`);
+      say(`**Warm-up:** ${r.cards.length} cards from your reviews. Answer each exercise in one go, then press Abschicken. Ask me anything in between.`);
     } else if (r.step) {
       const s = r.step;
-      const pages = s.pages?.length ? ` · Buch S. ${s.pages.join("–")}` : "";
-      say(`**Teil ${s.section} · ${s.label}: ${s.title}**\nSchritt ${s.no} von ${s.of}${pages} · ca. ${r.minutes ?? s.minutes} Min.` +
-        (s.goals.length ? `\n\nIn Teil ${s.section} lernst du:\n${s.goals.map((g) => `• ${g}`).join("\n")}` : ""));
+      const pages = s.pages?.length ? ` · book p. ${s.pages.join("–")}` : "";
+      say(`**Part ${s.section} · ${s.label}: ${s.title}**\nStep ${s.no} of ${s.of}${pages} · about ${r.minutes ?? s.minutes} min.` +
+        (s.goals.length ? `\n\nIn part ${s.section} you'll learn to:\n${s.goals.map((g) => `• ${g}`).join("\n")}` : ""));
     }
     if (r.scene) add({ k: "scene", id: nid(), round: r });
     saveRound({ round: r, idx: 0, right: 0, graded: 0 });
@@ -191,7 +189,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     f.ex = s.idx ? 1 : 0;
     f.score = { right: s.right, graded: s.graded };
     if (s.round.step) setStep(s.round.step);
-    say(`Weiter, wo wir waren: **${s.round.title}**.`);
+    say(`Let's carry on where we stopped: **${s.round.title}**.`);
     if (s.round.scene) add({ k: "scene", id: nid(), round: s.round });
     dropExercise();
     return true;
@@ -217,12 +215,12 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     const r = await loadRound(p.mode);
     setTyping(false);
     if (!r) {
-      say("Ich komme nicht an den PC, und im Offline-Paket ist nichts mehr dafür. Is Tailscale on?");
+      say("I can't reach the PC, and the offline pack has nothing left for this. Is Tailscale on?");
       setChips([{ label: "Nochmal", en: "try again", primary: true, run: () => runPlan(i) }, { label: "Startseite", en: "home", run: close }]);
       return;
     }
     if (r.kind === "done" || !r.cards.length) {
-      say(p.mode === "review" ? "Nichts fällig zum Wiederholen. Gut, dann gleich zum Neuen!" : "Für heute ist nichts mehr da. Neue Schritte kommen bald.");
+      say(p.mode === "review" ? "Nothing due for review, so straight on to the new part!" : "Nothing more for today: new steps are on their way.");
       return nextPlan();
     }
     startRound(r);
@@ -234,8 +232,8 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     const h = (await homeData()).home;
     const more: Chip[] = [];
     if (h?.next) more.push({ label: `Noch ein Schritt: ${h.next.title}`, en: `about ${h.next.minutes} min`, primary: true, run: () => addStep(h.next!) });
-    more.push({ label: "Fertig für heute", en: "done for today", primary: !h?.next, run: () => { say("Bis bald, Martin! 👋"); setTimeout(close, 1200); } });
-    say(h?.next ? "Das war der Plan für heute. Noch ein Schritt, oder Schluss für heute?" : "Das war alles für heute. Super gemacht!");
+    more.push({ label: "Fertig für heute", en: "done for today", primary: !h?.next, run: () => { say("Bis bald, Martin! See you next time 👋"); setTimeout(close, 1200); } });
+    say(h?.next ? "That was today's plan. One more step, or stop here for today?" : "That's everything for today. Super gemacht!");
     setChips(more);
   };
 
@@ -255,9 +253,9 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     (pcDown() ? Promise.resolve() : sent).finally(() => { syncBundle(); });
     const { right, graded } = f.score;
     const last = r.step && r.step.no === r.step.of;
-    say(`${last ? `🎉 **Teil ${r.step!.section} geschafft!**` : r.kind === "review" ? "**Warm-up fertig.**" : "**Schritt geschafft!**"}` +
-      (graded ? ` ${right} von ${graded} richtig${right === graded ? ", alles richtig!" : "."}` : "") +
-      (graded > right ? " Was falsch war, kommt in deinen Wiederholungen wieder." : ""));
+    say(`${last ? `🎉 **Part ${r.step!.section} done!**` : r.kind === "review" ? "**Warm-up done.**" : "**Step done!**"}` +
+      (graded ? ` ${right} of ${graded} right${right === graded ? ", all of them!" : "."}` : "") +
+      (graded > right ? " What went wrong comes back in your reviews." : ""));
     f.round = null;
     f.context = "";
     const nxt = f.plan[f.cur + 1];
@@ -277,14 +275,14 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     const c: Chip[] = [{ label: "Weiter", en: "next", primary: true, run: next }];
     if (card?.concept && !pcDown()) {
       c.push({ label: "Mehr üben", en: "more practice", run: async () => {
-        add({ k: "me", id: nid(), text: "Mehr üben, bitte." });
+        add({ k: "me", id: nid(), text: "More practice, please." });
         const cards = await ask({ chip: "mehr" });
         // practice cards from the tutor come right after this exercise (and go into the review pool on the PC)
         if (cards.length) f.exs.splice(f.ex + 1, 0, ...exercises(cards.map((x) => ({ ...x, meta: { kind: "practice", pool: true } }) as Served)));
         afterFeedback();
       } });
       c.push({ label: "Anders erklären", en: "explain differently", run: async () => {
-        add({ k: "me", id: nid(), text: "Kannst du das anders erklären?" });
+        add({ k: "me", id: nid(), text: "Can you explain that another way?" });
         await ask({ chip: "anders" });
         afterFeedback();
       } });
@@ -379,7 +377,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     try { v = await checkAnswer({ prompt, answer: card.answer, given, scope: card.scope }); } catch {}
     setTyping(false);
     if (!v) {
-      say(`Ich kann das gerade nicht prüfen (no connection). Here's a model answer to compare with:\n*${card.answer[0]}*`);
+      say(`I can't check this right now (no connection). Here's a model answer to compare with:\n*${card.answer[0]}*`);
       if (!rewrite) post(card, true, given); // writing isn't marked down when it can't be checked
       return afterFeedback();
     }
@@ -394,7 +392,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     }
     if (note) await ask({ body: note });
     if (!rewrite && placeholders(given).length) {
-      say("Jetzt nochmal mit den deutschen Wörtern: write it again (change what you like, add a sentence if you want).");
+      say("Now write it again with the German words (change what you like, add a sentence if you want).");
       const rid = nid();
       f.open = rid;
       add({ k: "writing", id: rid, card, label: "JETZT NOCHMAL · REWRITE IT", start: given, done: false });
@@ -431,7 +429,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       if (saved) p.push({ mode: "resume", label: saved.round.step ? `${saved.round.step.section} ${saved.round.step.label}` : "Weiter", title: saved.round.title,
         minutes: Math.max(2, Math.round(((saved.round.cards.length - saved.idx) / Math.max(1, saved.round.cards.length)) * (saved.round.minutes ?? 8))), tag: "Weiter" });
       if (start !== "resume" && home && home.reviews.due > 0)
-        p.push({ mode: "review", label: "Warm-up", title: `${home.reviews.due} fällig · aus deinen Wiederholungen`, minutes: home.reviews.minutes, tag: "Wiederholung" });
+        p.push({ mode: "review", label: "Warm-up", title: `${home.reviews.due} due · from your reviews`, minutes: home.reviews.minutes, tag: "Wiederholung" });
       if (start !== "review" && home?.next && saved?.round.step?.roundId !== home.next.roundId)
         p.push({ mode: "new", label: `${home.next.section} ${home.next.label}`, title: home.next.title, minutes: home.next.minutes, tag: "Neu" });
       if (start === "new" && home?.after)
@@ -440,11 +438,11 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       setPlan(p);
       const first = saved?.round.step ?? home?.next;
       if (first) setStep(first);
-      const week = home && home.week.days > 1 ? ` Diese Woche ${home.week.days} Tage geübt${home.week.accuracy !== null ? `, ${home.week.accuracy} % richtig` : ""}.` : "";
-      const off = h.offline ? "\n\n(Der PC ist gerade nicht erreichbar: wir lernen mit dem Offline-Paket.)" : "";
+      const week = home && home.week.days > 1 ? ` This week: ${home.week.days} days of practice${home.week.accuracy !== null ? `, ${home.week.accuracy} % right` : ""}.` : "";
+      const off = h.offline ? "\n\n(The PC is out of reach right now, so we're using the offline pack.)" : "";
       setItems([...hist,
         { k: "tutor", id: nid(), text: `${greeting()}, Martin!${week}${off}` },
-        p.length ? { k: "plan", id: nid(), plan: p } : { k: "tutor", id: nid(), text: "Heute ist nichts fällig und kein neuer Schritt da. Frag mich einfach was!" },
+        p.length ? { k: "plan", id: nid(), plan: p } : { k: "tutor", id: nid(), text: "Nothing is due and no new step is ready today. Ask me anything!" },
       ]);
       if (p.length) setChips([{ label: "Los geht's", en: "let's go", primary: true, run: () => { add({ k: "me", id: nid(), text: "Los geht's!" }); runPlan(0); } }]);
     })();
@@ -525,7 +523,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
   };
 
   return (
-    <View style={{ flex: 1, paddingBottom: Math.max(0, keyboard - insets.bottom) }}>
+    <View style={{ flex: 1, paddingBottom: keyboard }}>
       {/* header: lesson, section, book page, today's plan as segments */}
       <View style={styles.head}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
@@ -578,7 +576,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
           <T style={{ fontSize: 12, fontFamily: F.semibold, color: A.word.fg, flex: 1 }}>Notiz: goes with your answers (Abschicken) · ➜ = ask now</T>
         </View>
       ) : null}
-      <View style={[styles.composer, { paddingBottom: 10 + (keyboard ? 0 : insets.bottom) }]}>
+      <View style={[styles.composer, { paddingBottom: 10 }]}>
         <TextInput value={text} onChangeText={setText} multiline placeholder="Antwort, Frage, Gedanke … (ask or comment)" placeholderTextColor={C.faint}
           style={[styles.input, noteMode && { borderColor: A.word.fg }]} />
         <Pressable onPress={send} disabled={!text.trim()} accessibilityLabel="Senden" style={[styles.send, !text.trim() && { opacity: 0.4 }]}>
