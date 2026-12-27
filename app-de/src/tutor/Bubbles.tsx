@@ -59,9 +59,9 @@ export function Rich({ text, color }: { text: string; color?: string }) {
   return (
     <T color={color}>
       {parts.map((p, i) =>
-        p.startsWith("**") && p.endsWith("**") ? <T key={i} style={{ fontFamily: F.bold }} color={color}>{p.slice(2, -2)}</T>
+        p.startsWith("**") && p.endsWith("**") ? <DeText key={i} inline holdOnly style={{ fontFamily: F.bold }} color={color}>{p.slice(2, -2)}</DeText>
         : p.startsWith("*") && p.endsWith("*") && p.length > 2 ? <DeText key={i} inline style={{ fontStyle: "italic" }} color={C.accent}>{p.slice(1, -1)}</DeText>
-        : p,
+        : p ? <DeText key={i} inline holdOnly color={color}>{p}</DeText> : null,
       )}
     </T>
   );

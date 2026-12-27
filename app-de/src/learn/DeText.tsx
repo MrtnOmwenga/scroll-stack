@@ -42,7 +42,9 @@ function wordAt(text: string, pos: number) {
   return null;
 }
 
-export function DeText(p: { children: string; v?: Variant; style?: TextStyle; color?: string; inline?: boolean }) {
+/** `holdOnly` (inline): words can be held (selected → SelectionBar) but a tap does nothing, for English text around
+ *  German (the tutor's messages: his report, 27 Dec, that only the highlighted words could be held). */
+export function DeText(p: { children: string; v?: Variant; style?: TextStyle; color?: string; inline?: boolean; holdOnly?: boolean }) {
   return p.inline ? <InlineText {...p} /> : <BlockText {...p} />;
 }
 
@@ -98,7 +100,7 @@ function BlockText({ children, v = "body", style, color }: { children: string; v
   );
 }
 
-function InlineText({ children, v = "body", style, color }: { children: string; v?: Variant; style?: TextStyle; color?: string }) {
+function InlineText({ children, v = "body", style, color, holdOnly }: { children: string; v?: Variant; style?: TextStyle; color?: string; holdOnly?: boolean }) {
   const tap = useContext(WordTap);
   const { sel, setSel } = useContext(SelectionCtx);
   const id = useRef(`t${Math.random().toString(36).slice(2)}`).current;
@@ -108,7 +110,7 @@ function InlineText({ children, v = "body", style, color }: { children: string; 
   const range = (i: number) => ({ start: offsets[i], end: offsets[i] + parts[i].length });
   const press = (i: number) => {
     if (mine) { const r = range(i); setSel({ ...mine, start: Math.min(mine.start, r.start), end: Math.max(mine.end, r.end) }); }
-    else tap(parts[i], children);
+    else if (!holdOnly) tap(parts[i], children);
   };
   const on = (i: number) => !!mine && offsets[i] < mine.end && offsets[i] + parts[i].length > mine.start;
   return (
