@@ -40,7 +40,7 @@ export type Round = {
     position: { unit: string | null; title: string | null; done: number; total: number } };
 };
 
-export type Word = { de: string; en: string; note: string; lesson: string; gender: "der" | "die" | "das" | null; key: string };
+export type Word = { de: string; en: string; note: string; lesson: string; gender: "der" | "die" | "das" | null; key: string; pic?: string };
 
 export type Verdict = { correct: boolean; corrected: string; feedback: string };
 

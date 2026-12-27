@@ -1,6 +1,8 @@
 // Cards that show something: a listening clip, a reading text, a grammar pattern, new words, a short note.
 // Clip, read and pattern can carry a question; then they're answered like the others.
 import { useEffect, useState } from "react";
+import { WordPic } from "../../components/WordPic";
+import { picFor } from "../../lib/words";
 import { Pressable, View } from "react-native";
 import { T } from "../../components/T";
 import { prefetch } from "../../lib/sound";
@@ -106,9 +108,13 @@ function WordRow({ de, en, note }: { de: string; en: string; note?: string }) {
   const { state, speak } = useSay();
   useEffect(() => { prefetch(de); }, [de]); // made while you read, so the tap plays at once
   const m = /^(der|die|das)\s+(.*)$/.exec(de);
+  const pic = picFor(de);
   return (
     <Pressable onPress={() => speak(de)}
-      style={{ padding: 14, borderRadius: R.md, backgroundColor: C.surface, gap: 3, borderLeftWidth: 3, borderColor: m ? G[m[1] as keyof typeof G] : C.line }}>
+      style={{ padding: 14, borderRadius: R.md, backgroundColor: C.surface, flexDirection: "row", gap: 12, alignItems: "center",
+        borderLeftWidth: 3, borderColor: m ? G[m[1] as keyof typeof G] : C.line }}>
+      {pic ? <WordPic pic={pic} size={52} label={en} /> : null}
+      <View style={{ flex: 1, gap: 3 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <T v="heading" style={{ flexShrink: 1, fontSize: 18 }}>
           {m ? <T v="heading" style={{ fontSize: 18 }} color={G[m[1] as keyof typeof G]}>{m[1]} </T> : null}
@@ -118,6 +124,7 @@ function WordRow({ de, en, note }: { de: string; en: string; note?: string }) {
       </View>
       <T color={C.muted}>{en}</T>
       {note ? <T v="small">{note}</T> : null}
+      </View>
     </Pressable>
   );
 }

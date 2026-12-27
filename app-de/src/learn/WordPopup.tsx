@@ -2,6 +2,7 @@
 // a speaker button, and the lesson it came from. A word that isn't in the list (yet) is explained by the tutor in the
 // sentence it was tapped in; it's listed in the daily report so it gets added to wortschatz.md on the laptop.
 import { useEffect, useState } from "react";
+import { WordPic } from "../components/WordPic";
 import { Modal, Pressable, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "../components/T";
@@ -60,6 +61,7 @@ export function WordPopup({ word, sentence, onClose }: { word: string | null; se
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <Headword de={w.de} />
                     <Pressable onPress={() => speak(w.de)} hitSlop={10}><SpeakIcon state={state} size={22} /></Pressable>
+                    {w.pic ? <View style={{ marginLeft: "auto" }}><WordPic pic={w.pic} size={56} label={w.en} /></View> : null}
                   </View>
                   <T v="body" color={C.muted}>{w.en}</T>
                   {w.note ? <T v="small" style={{ fontFamily: F.regular }}>{w.note}</T> : null}

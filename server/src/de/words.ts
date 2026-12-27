@@ -3,9 +3,21 @@
 // The phone downloads the whole list once (it's small) and looks words up offline; taps are logged for the report.
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { parse } from "yaml";
 import { DE_DATA } from "./content.ts";
 
-export type Word = { de: string; en: string; note: string; lesson: string; gender: "der" | "die" | "das" | null; key: string };
+export type Word = { de: string; en: string; note: string; lesson: string; gender: "der" | "die" | "das" | null; key: string;
+  /** a picture for concrete words: an emoji (drawn by the phone, works offline) or a media path (img/w/rock.webp) */
+  pic?: string };
+
+// content/pictures.yaml: { pictures: { "der Mantel": "🧥", "der Rock": "img/w/rock.webp" } }, keyed by the German column
+// (or its lookup key). Only words a picture shows clearly; abstract words get none.
+const PICS = join(DE_DATA, "content", "pictures.yaml");
+function pictures(): Map<string, string> {
+  if (!existsSync(PICS)) return new Map();
+  const raw = (parse(readFileSync(PICS, "utf8")) as { pictures?: Record<string, string> } | null)?.pictures ?? {};
+  return new Map(Object.entries(raw).map(([k, v]) => [keyOf(k), v]));
+}
 
 const FILE = join(DE_DATA, "tutor", "wortschatz.md");
 let cache: { mtime: number; words: Word[] } | null = null;
@@ -19,7 +31,9 @@ export const keyOf = (de: string) =>
 export function words(): Word[] {
   if (!existsSync(FILE)) return [];
   const mtime = statSync(FILE).mtimeMs;
-  if (cache && cache.mtime === mtime) return cache.words;
+  const pmtime = existsSync(PICS) ? statSync(PICS).mtimeMs : 0;
+  if (cache && cache.mtime === mtime + pmtime) return cache.words;
+  const pics = pictures();
   let lesson = "";
   const out: Word[] = [];
   for (const line of readFileSync(FILE, "utf8").split("\n")) {
@@ -31,8 +45,10 @@ export function words(): Word[] {
     if (cells.length !== 3 || /^-+$/.test(cells[0]) || cells[0] === "German" || cells[0] === "Question") continue;
     const [de, en, note] = cells;
     const g = de.match(/^(der|die|das)\s/);
-    out.push({ de, en, note, lesson, gender: g ? (g[1] as Word["gender"]) : null, key: keyOf(de) });
+    const key = keyOf(de);
+    const pic = pics.get(key);
+    out.push({ de, en, note, lesson, gender: g ? (g[1] as Word["gender"]) : null, key, ...(pic ? { pic } : {}) });
   }
-  cache = { mtime, words: out };
+  cache = { mtime: mtime + pmtime, words: out };
   return out;
 }

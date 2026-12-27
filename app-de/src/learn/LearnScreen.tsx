@@ -7,6 +7,8 @@
 //   - After an answer: right/wrong with a small sound and animation, the right answer and a one-line reason, then Weiter.
 //   - No streaks, no daily goal. "In a row" only counts inside one round.
 import { Ionicons } from "@expo/vector-icons";
+import { WordPic } from "../components/WordPic";
+import { picsIn } from "../lib/words";
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Animated, Easing, Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from "react-native";
 import { Button } from "../components/Button";
@@ -286,6 +288,7 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
             {showModel ? <T>Richtig: <T style={{ fontFamily: F.semibold }}>{cardLines(card!).correct}</T></T> : null}
             {result.note ? <T>{result.note}</T> : null}
             {card!.explain ? <T color={C.muted}>{card!.explain}</T> : null}
+            <AnswerPics card={card!} />
           </Animated.View>
         ) : null}
       </ScrollView>
@@ -340,3 +343,21 @@ const styles = StyleSheet.create({
   small: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: R.md, backgroundColor: C.raised, alignItems: "center" },
   en: { fontSize: 10, lineHeight: 12, color: C.faint },
 });
+
+/** After answering a recall card, the pictures of the concrete words in the right answer (never before: a picture on
+ *  the question side gives the answer away and weakens what's remembered). */
+function AnswerPics({ card }: { card: Served }) {
+  if (!["gap", "type", "tiles"].includes(card.type)) return null;
+  const pics = picsIn(cardLines(card).correct ?? "");
+  if (!pics.length) return null;
+  return (
+    <View style={{ flexDirection: "row", gap: 12, flexWrap: "wrap", marginTop: 4 }}>
+      {pics.map(({ word, pic }) => (
+        <View key={word.de} style={{ alignItems: "center", gap: 4 }}>
+          <WordPic pic={pic} size={52} label={word.en} />
+          <T v="meta">{word.de}</T>
+        </View>
+      ))}
+    </View>
+  );
+}

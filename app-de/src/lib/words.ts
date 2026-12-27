@@ -59,3 +59,21 @@ export function lookup(token: string): Word[] {
   }
   return [];
 }
+
+/** The picture of a word-list entry ("der Mantel", "Mantel"), if it has one. */
+export function picFor(de: string): string | undefined {
+  const key = de.toLowerCase().replace(/^(der|die|das)\s+/, "").replace(/^sich\s+/, "").replace(/\|/g, "").replace(/[!?.,]+$/, "").trim();
+  return (index.get(key) ?? lookup(key)).find((w) => w.pic)?.pic;
+}
+
+/** Pictures of the words in a sentence (for the answer side of a card): up to `max`, each once. */
+export function picsIn(sentence: string, max = 3): { word: Word; pic: string }[] {
+  const out: { word: Word; pic: string }[] = [];
+  for (const tok of sentence.split(/[^A-Za-zÄÖÜäöüß-]+/)) {
+    if (tok.length < 3) continue;
+    const w = lookup(tok).find((x) => x.pic);
+    if (w && !out.some((o) => o.word === w)) out.push({ word: w, pic: w.pic! });
+    if (out.length >= max) break;
+  }
+  return out;
+}
