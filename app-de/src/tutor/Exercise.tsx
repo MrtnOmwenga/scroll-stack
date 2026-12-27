@@ -1,12 +1,12 @@
 // The exercise cards the tutor drops into the chat, and the feedback cards that come back.
 //   GroupCard     several short items (gaps, translations), answered together. No send button of its own (his feedback,
 //                 27 Dec: he kept pressing the wrong one): the ➜ next to the message box sends the answers + the note.
+//                 With fields still empty, ➜ (and Enter) go to the next empty one; ➜ again on an empty field sends anyway.
 //   WritingCard   a writing task with direct questions; missing words go in <English> brackets (shown as yellow chips)
 //   FeedbackCard  "3 von 5 richtig": each wrong line crossed out, the fixed line with the changes in bold, one line why
 //   WordsCard     "Deine Wörter": the German for his <English> placeholders
-import { Ionicons } from "@expo/vector-icons";
-import { useState } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { Pressable, TextInput, View, type TextInputInstance } from "react-native";
 import { Picture } from "../components/Picture";
 import { T } from "../components/T";
 import { WordPic } from "../components/WordPic";
@@ -20,18 +20,6 @@ import { placeholders } from "./flow";
 
 const input = { borderWidth: 1.5, borderColor: C.line, backgroundColor: C.ink, borderRadius: R.md, paddingHorizontal: 12,
   paddingVertical: 9, color: C.text, fontFamily: F.regular, fontSize: 16 } as const;
-/** Under an open exercise: where its send button is (the one next to the message box). */
-function SendHint({ filled, total }: { filled?: number; total?: number }) {
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <T v="small" color={C.muted} style={{ flex: 1 }}>
-        {total !== undefined ? `${filled}/${total} answered · ` : ""}send with ➜ below (add a note or question in the box if you like)
-      </T>
-      <Ionicons name="arrow-down" size={14} color={C.muted} />
-    </View>
-  );
-}
-
 /** One item's question: a gap sentence (German, tappable) or a prompt (usually English). */
 function ItemPrompt({ n, card }: { n: number; card: Served }) {
   const num = <T style={{ fontFamily: F.bold, color: C.muted }}>{n}  </T>;
@@ -50,12 +38,26 @@ function ItemPrompt({ n, card }: { n: number; card: Served }) {
   return <T>{num}{card.type === "type" ? card.prompt : ""}</T>;
 }
 
-export function GroupCard({ cards, label, done, onChange, onFocusInput }: {
+export function GroupCard({ cards, label, done, onChange, onFocusInput, jump, onReady }: {
   cards: Served[]; label: string; done: boolean; onChange: (given: string[]) => void; onFocusInput: () => void;
+  /** ➜ was pressed (a counter): go to the next empty field, or call onReady when there is none to go to */
+  jump: number; onReady: () => void;
 }) {
   const [v, setV] = useState<string[]>(() => cards.map(() => ""));
   const [focus, setFocus] = useState<number | null>(null);
-  const filled = v.filter((x) => x.trim()).length;
+  const refs = useRef<(TextInputInstance | null)[]>([]);
+  const last = useRef<number | null>(null); // the field focused last (kept on blur: pressing ➜ may blur it)
+  const jumped = useRef<number | null>(null); // the empty field ➜ moved to (➜ again there = send anyway)
+  useEffect(() => {
+    if (!jump || done) return;
+    const empty = v.map((x, i) => (x.trim() ? -1 : i)).filter((i) => i >= 0);
+    const at = last.current;
+    if (!empty.length || (at !== null && jumped.current === at && !v[at].trim())) { onReady(); return; }
+    const next = empty.find((i) => i > (at ?? -1)) ?? empty[0];
+    jumped.current = next;
+    refs.current[next]?.focus();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when ➜ is pressed
+  }, [jump]);
   return (
     <>
       <Label>{label}</Label>
@@ -64,7 +66,11 @@ export function GroupCard({ cards, label, done, onChange, onFocusInput }: {
         <View key={c.id} style={{ gap: 6 }}>
           <ItemPrompt n={i + 1} card={c} />
           <TextInput
+            ref={(r) => { refs.current[i] = r; }}
             value={v[i]}
+            returnKeyType={i < cards.length - 1 ? "next" : "done"}
+            submitBehavior={c.type === "type" ? "newline" : "submit"}
+            onSubmitEditing={() => refs.current[i + 1]?.focus()}
             onChangeText={(s) => { const n = v.map((x, j) => (j === i ? s : x)); setV(n); onChange(n); }}
             editable={!done}
             placeholder="…"
@@ -72,13 +78,12 @@ export function GroupCard({ cards, label, done, onChange, onFocusInput }: {
             autoCapitalize={c.type === "type" ? "sentences" : "none"}
             autoCorrect={false}
             multiline={c.type === "type"}
-            onFocus={() => { setFocus(i); onFocusInput(); }}
+            onFocus={() => { setFocus(i); last.current = i; onFocusInput(); }}
             onBlur={() => setFocus(null)}
             style={[input, focus === i && { borderColor: C.accent }, done && { opacity: 0.7 }]}
           />
         </View>
       ))}
-      {!done ? <SendHint filled={filled} total={cards.length} /> : null}
     </>
   );
 }
@@ -115,7 +120,6 @@ export function WritingCard({ card, label, start, done, onChange, onFocusInput }
           {ph.map((p, i) => <Chip key={i} text={p} />)}
         </View>
       ) : null}
-      {!done ? <SendHint /> : null}
     </>
   );
 }

@@ -5,9 +5,14 @@
 //      segments.
 //   2. The tutor drops one exercise at a time into the chat: several short items together (one "Abschicken"), or one
 //      card (a rule, a listening, a reading, a writing task).
-//   3. ONE send button, the ➜ next to the box at the bottom (his feedback, 27 Dec: two buttons got mixed up). While an
-//      exercise is open, ➜ sends his answers together with what's in the box (a note: questions, doubts); otherwise
-//      it sends the box as a question or comment. When the keyboard opens, the chat scrolls so the field he's typing
+//   3. ONE button, next to the box at the bottom (his feedback, 27 Dec: two buttons got mixed up, and "Weiter" floated
+//      on its own). While an exercise is open, ➜ sends his answers together with what's in the box (a note); with
+//      fields still empty it goes to the next empty one first. With text in the box it sends a question. Otherwise it
+//      is the way on: "Weiter", "Los geht's", the next step. Other choices (Mehr üben, Anders) are chips above.
+//      The warm-up is skipped when one was done in the last WARMUP_GAP hours (his feedback: a review every time he
+//      starts again, even straight after one, was too much), unless the day's mix is behind on reviews. Before every
+//      new step the PC's mix is checked again (new ≈ 35 % of the day's cards): if it says "review", a short review round
+//      goes in first, so long sessions of new steps don't leave reviews piling up (his request, 27 Dec). When the keyboard opens, the chat scrolls so the field he's typing
 //      in sits just above the box.
 //   4. Feedback: "3 von 5 richtig", each wrong line crossed out and fixed with the changes in bold, then the tutor
 //      answers his note. Chips: Weiter · Mehr üben · Anders erklären.
@@ -25,6 +30,7 @@ import { api, clientId } from "../lib/api";
 import { checkAnswer, homeData, markDone, offlineRound, syncBundle } from "../lib/bundle";
 import { pcDown, reachable } from "../lib/net";
 import { clearRound, flush, saveRound, savedRound } from "../lib/offline";
+import { getPref, setPref } from "../lib/prefs";
 import { sfx } from "../lib/sfx";
 import { stop } from "../lib/sound";
 import { cardLines, isGraded, type Card, type Mode, type Msg, type Round, type Served, type StepInfo, type Verdict } from "../lib/types";
@@ -58,6 +64,7 @@ const greeting = () => {
   const h = new Date().getHours();
   return h < 11 ? "Guten Morgen" : h < 17 ? "Hallo" : h < 22 ? "Guten Abend" : "Noch wach?";
 };
+const WARMUP_GAP = 3; // hours
 const CARDS: Item["k"][] = ["group", "single", "writing", "scene"];
 let seq = 0;
 const nid = () => `i${++seq}`;
@@ -73,6 +80,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
   const [book, setBook] = useState(false);
   const [keyboard, setKeyboard] = useState(0);
   const [filled, setFilled] = useState(false); // the open exercise has an answer (➜ can send it)
+  const [jump, setJump] = useState(0); // ➜ with fields still empty: the open group moves to the next one
   const scroll = useRef<ScrollViewInstance>(null);
 
   // the flow's state lives in a ref: chips and cards keep callbacks from earlier renders, and those must see the
@@ -171,6 +179,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     const id = nid();
     f.open = null;
     setFilled(false);
+    setJump(0);
     if (g.length > 1 || g[0].type === "gap" || (g[0].type === "type" && !isWriting(g[0]))) {
       f.open = id;
       add({ k: "group", id, cards: g, label: groupLabel(g, isWarmup()), done: false });
@@ -237,6 +246,18 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     if (!p) return;
     if (p.mode === "resume") { if (resumeRound()) return; return nextPlan(); }
     setTyping(true);
+    // the day's mix (the PC's quota: new material ≈ 35 % of the cards, an accuracy brake, reviews first when many are
+    // due): when it says "review" before a new step, a short review round goes in first, so reviews never pile up
+    if (p.mode === "new" && f.plan[i - 1]?.mode !== "review") {
+      const h = (await homeData()).home;
+      if (h && h.recommend === "review" && h.reviews.due > 0) {
+        f.plan.splice(i, 0, { mode: "review", label: "Wiederholen", title: `${h.reviews.due} due · from your reviews`, minutes: h.reviews.minutes, tag: "Wiederholung" });
+        setPlan([...f.plan]);
+        setTyping(false);
+        say(`Before the next step: **a few minutes of review**. ${h.reviews.due} cards are waiting, and keeping new and review in balance is what makes the new stuff stick.`);
+        return runPlan(i);
+      }
+    }
     const r = await loadRound(p.mode);
     setTyping(false);
     if (!r) {
@@ -273,6 +294,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     if (!r) return;
     sfx("done");
     clearRound();
+    if (r.kind === "review") setPref("lastWarmup", Date.now());
     markDone(r); // the offline bundle won't serve it again
     const sent = api.roundDone(r.id, r.kind);
     (pcDown() ? Promise.resolve() : sent).finally(() => { syncBundle(); });
@@ -435,17 +457,28 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     const d = f.draft[id];
     return Array.isArray(d) ? d.some((x) => x.trim()) : !!d?.trim();
   };
+  const sendAnswers = () => {
+    const o = openItem();
+    if (!o || (o.k !== "group" && o.k !== "writing") || !hasAnswers(o.id)) return;
+    const d = f.draft[o.id];
+    setFilled(false);
+    if (o.k === "group") submitGroup(o.id, o.cards, (d as string[]).map((x) => x.trim()));
+    else submitWriting(o.id, o.card, (d as string).trim(), o.start !== undefined);
+  };
   const send = () => {
     const o = openItem();
     if (o && (o.k === "group" || o.k === "writing") && hasAnswers(o.id)) {
       const d = f.draft[o.id];
-      setFilled(false);
-      if (o.k === "group") submitGroup(o.id, o.cards, (d as string[]).map((x) => x.trim()));
-      else submitWriting(o.id, o.card, (d as string).trim(), o.start !== undefined);
-      return;
+      // fields still empty: the group goes to the next one (and calls sendAnswers when there's none left to visit)
+      if (o.k === "group" && (d as string[]).some((x) => !x.trim())) { setJump((j) => j + 1); return; }
+      return sendAnswers();
     }
     const b = text.trim();
-    if (!b) return;
+    if (!b) {
+      const p = chips.find((c) => c.primary);
+      if (p) { setChips([]); p.run(); }
+      return;
+    }
     setText("");
     add({ k: "me", id: nid(), text: b });
     ask({ body: b });
@@ -468,7 +501,8 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       const p: PlanItem[] = [];
       if (saved) p.push({ mode: "resume", label: saved.round.step ? `${saved.round.step.section} ${saved.round.step.label}` : "Weiter", title: saved.round.title,
         minutes: Math.max(2, Math.round(((saved.round.cards.length - saved.idx) / Math.max(1, saved.round.cards.length)) * (saved.round.minutes ?? 8))), tag: "Weiter" });
-      if (start !== "resume" && home && home.reviews.due > 0)
+      const warmedUp = Date.now() - getPref("lastWarmup") < WARMUP_GAP * 3600_000;
+      if (start !== "resume" && home && home.reviews.due > 0 && (start === "review" || !warmedUp || home.recommend === "review"))
         p.push({ mode: "review", label: "Warm-up", title: `${home.reviews.due} due · from your reviews`, minutes: home.reviews.minutes, tag: "Wiederholung" });
       if (start !== "review" && home?.next && saved?.round.step?.roundId !== home.next.roundId)
         p.push({ mode: "new", label: `${home.next.section} ${home.next.label}`, title: home.next.title, minutes: home.next.minutes, tag: "Neu" });
@@ -497,6 +531,8 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
   const answering = !!o && (o.k === "group" || o.k === "writing");
   const noteMode = answering && !!text.trim();
   const canSend = !!text.trim() || (answering && filled);
+  // nothing to send: the button is the way on ("Weiter", "Los geht's", the next step)
+  const goOn = !text.trim() && !answering ? chips.find((c) => c.primary) : undefined;
 
   const render = (x: Item): ReactNode => {
     switch (x.k) {
@@ -518,6 +554,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
           <Appear card>
             <TutorBubble card>
               <GroupCard cards={x.cards} label={x.label} done={x.done} onFocusInput={onFocusInput}
+                jump={x.id === f.open ? jump : 0} onReady={sendAnswers}
                 onChange={(g) => { f.draft[x.id] = g; setFilled(g.some((v) => v.trim())); }} />
             </TutorBubble>
           </Appear>
@@ -606,7 +643,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       {chips.length ? (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, flexShrink: 0 }}
           contentContainerStyle={{ gap: 8, paddingHorizontal: 12, paddingTop: 8, alignItems: "center" }} keyboardShouldPersistTaps="handled">
-          {chips.map((c, i) => (
+          {chips.filter((c) => !c.primary).map((c, i) => (
             <Pressable key={i} onPress={() => { setChips([]); c.run(); }} style={({ pressed }) => [styles.chip, c.primary && styles.chipPrimary, pressed && { opacity: 0.8 }]}>
               <T style={{ fontFamily: F.semibold, fontSize: 14, color: c.primary ? C.onAccent : C.text }} numberOfLines={1}>{c.label}</T>
               {c.en ? <T numberOfLines={1} style={{ fontSize: 10, lineHeight: 12, color: c.primary ? C.onAccent : C.faint, opacity: 0.8 }}>{c.en}</T> : null}
@@ -616,21 +653,20 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       ) : null}
 
       <View onLayout={(e) => { f.composerH = e.nativeEvent.layout.height; }}>
-      {answering ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingTop: 8 }}>
-          <Ionicons name="chatbox-ellipses-outline" size={14} color={noteMode ? A.word.fg : C.muted} />
-          <T style={{ fontSize: 12, fontFamily: F.semibold, color: noteMode ? A.word.fg : C.muted, flex: 1 }}>
-            {noteMode ? "➜ sends your answers + this note" : filled ? "➜ sends your answers · add a note or question first if you like" : "Answer in the card above, then ➜"}
-          </T>
-        </View>
-      ) : null}
       <View style={[styles.composer, { paddingBottom: 10 }]}>
         <TextInput value={text} onChangeText={setText} multiline placeholderTextColor={C.faint}
-          placeholder={answering ? "Note or question with your answers (optional)" : "Ask or comment … (Frage, Gedanke)"}
+          placeholder={answering ? "Add a note or question …" : "Ask anything …"}
           style={[styles.input, noteMode && { borderColor: A.word.fg }]} />
-        <Pressable onPress={send} disabled={!canSend} accessibilityLabel="Senden" style={[styles.send, !canSend && { opacity: 0.4 }]}>
-          <Ionicons name="arrow-forward" size={20} color={C.onAccent} />
-        </Pressable>
+        {goOn ? (
+          <Pressable onPress={send} accessibilityLabel={goOn.label} style={({ pressed }) => [styles.go, pressed && { opacity: 0.85 }]}>
+            <T numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 15, color: C.onAccent, flexShrink: 1 }}>{goOn.label}</T>
+            <Ionicons name="arrow-forward" size={18} color={C.onAccent} />
+          </Pressable>
+        ) : (
+          <Pressable onPress={send} disabled={!canSend} accessibilityLabel="Senden" style={[styles.send, !canSend && { opacity: 0.4 }]}>
+            <Ionicons name="arrow-forward" size={20} color={C.onAccent} />
+          </Pressable>
+        )}
       </View>
       </View>
       <BookPages pages={head?.pages ?? []} open={book} onClose={() => setBook(false)} />
@@ -679,4 +715,5 @@ const styles = StyleSheet.create({
   input: { flex: 1, minHeight: 46, maxHeight: 120, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, color: C.text,
     fontFamily: F.regular, fontSize: 15, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
   send: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  go: { height: 46, maxWidth: "58%", borderRadius: 23, backgroundColor: C.accent, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 18 },
 });
