@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { T } from "../../components/T";
-import { api } from "../../lib/api";
+import { checkAnswer } from "../../lib/bundle";
 import { changedWords } from "../../lib/diff";
 import { normalise } from "../../lib/types";
 import { C, F, G, R } from "../../theme";
@@ -144,12 +144,12 @@ export function TypeCard({ card, done, onAnswer }: CardProps<"type">) {
     setBusy(true);
     try {
       const prompt = card.questions?.length ? `${card.prompt}\n${card.questions.map((q, i) => `${i + 1}. ${q}`).join("\n")}` : card.prompt;
-      const v = await api.check(prompt, card.answer, s, card.scope);
+      const v = await checkAnswer({ prompt, answer: card.answer, given: s, scope: card.scope }); // the PC, or Claude directly
       const fixed = v.corrected && normalise(v.corrected) !== normalise(s) ? v.corrected : null;
       setCorrected(fixed);
       onAnswer(v.correct, s, v.feedback || undefined);
     } catch {
-      setOffline(true); // no PC: compare with the model answer yourself
+      setOffline(true); // neither the PC nor Claude: compare with the model answer yourself (the answer is queued)
     } finally {
       setBusy(false);
     }

@@ -1,12 +1,14 @@
 // Start: where the app opens (his feedback, 26 Dec: opening straight onto a card was jarring). One big card for the next
 // step with what it asks of you (minutes, cards, step n of m), reviews that are due, a round to finish if one is half
 // done, the way to A2, and the last mistakes. No streaks, no daily goal.
+// When the PC doesn't answer, the same screen comes from the offline bundle (bundle.ts) with a banner saying so, and a
+// status line at the bottom shows what the bundle still holds and how old it is.
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { Button } from "../components/Button";
 import { T } from "../components/T";
-import { api } from "../lib/api";
+import { bundleStatus, homeData, onBundleChange, syncBundle } from "../lib/bundle";
 import { savedRound } from "../lib/offline";
 import type { Home, Mode } from "../lib/types";
 import { A, C, F, R } from "../theme";
@@ -17,30 +19,51 @@ const greeting = () => {
   return h < 11 ? "Guten Morgen" : h < 17 ? "Hallo" : h < 22 ? "Guten Abend" : "Noch wach?";
 };
 const DAYS = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
+/** "vor 2 Std." */
+const ago = (t: number) => {
+  const m = Math.max(0, Math.round((Date.now() - t) / 60_000));
+  return m < 2 ? "gerade eben" : m < 60 ? `vor ${m} Min.` : m < 48 * 60 ? `vor ${Math.round(m / 60)} Std.` : `vor ${Math.round(m / 1440)} Tagen`;
+};
 const MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 
 export function HomeScreen({ active, onStart, onMap }: { active: boolean; onStart: (mode: Mode | "resume") => void; onMap: () => void }) {
   const [home, setHome] = useState<Home | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [offline, setOffline] = useState(false);
+  const [, setBundleTick] = useState(0);
   const saved = active ? savedRound() : null;
+  const pack = bundleStatus();
 
   const load = useCallback(() => {
     setLoading(true);
-    api.home().then((h) => { setHome(h); setError(false); }).catch(() => setError(true)).finally(() => setLoading(false));
+    homeData().then((r) => { setHome(r.home); setOffline(r.offline); setError(!r.home); }).catch(() => setError(true))
+      .finally(() => setLoading(false));
   }, []);
   useEffect(() => { if (active) load(); }, [active, load]);
+  // a new bundle (or a round done from it) changes the status line, and offline also the screen itself
+  useEffect(() => onBundleChange(() => setBundleTick((n) => n + 1)), []);
 
   const d = new Date();
   const next = home?.next;
   const lesson = home?.syllabus?.lessons.find((l) => l.lesson === next?.lesson);
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 16, paddingBottom: 40 }}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} tintColor={C.accent} />}>
+      refreshControl={<RefreshControl refreshing={loading} onRefresh={() => { load(); syncBundle(); }} tintColor={C.accent} />}>
       <View style={{ gap: 2 }}>
         <T v="meta">{DAYS[d.getDay()]}, {d.getDate()}. {MONTHS[d.getMonth()]}</T>
         <T v="display" style={{ fontSize: 32, lineHeight: 37 }}>{greeting()}, Martin!</T>
       </View>
+
+      {offline && home ? (
+        <View style={[card(C.surface), { flexDirection: "row", alignItems: "center", gap: 12, borderWidth: 1, borderColor: C.line }]}>
+          <Ionicons name="cloud-offline-outline" size={22} color={C.muted} />
+          <View style={{ flex: 1 }}>
+            <T v="small" color={C.text}>PC nicht erreichbar · du lernst mit dem Offline-Paket</T>
+            <T v="meta" color={C.faint}>PC unreachable · learning from the offline pack</T>
+          </View>
+        </View>
+      ) : null}
 
       {error && !home ? (
         <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: C.surface, gap: 10 }}>
@@ -156,6 +179,16 @@ export function HomeScreen({ active, onStart, onMap }: { active: boolean; onStar
           Diese Woche (this week): {home.week.days} {home.week.days === 1 ? "Tag" : "Tage"} geübt · {home.week.answers} Antworten
           {home.week.accuracy !== null ? ` · ${home.week.accuracy} % richtig` : ""}
         </T>
+      ) : null}
+
+      {pack ? (
+        <View style={{ alignItems: "center", gap: 2 }}>
+          <T v="meta" style={{ textAlign: "center" }}>
+            Offline-Paket: {pack.steps} {pack.steps === 1 ? "Schritt" : "Schritte"} + {pack.reviews} {pack.reviews === 1 ? "Wiederholung" : "Wiederholungen"}
+            {" "}· aktualisiert {ago(pack.syncedAt)}{pack.mediaMissing ? ` · ${pack.mediaMissing} Audio/Bilder fehlen noch` : ""}
+          </T>
+          <T v="meta" color={C.faint} style={{ fontSize: 10 }}>offline pack: for when the PC is off</T>
+        </View>
       ) : null}
     </ScrollView>
   );

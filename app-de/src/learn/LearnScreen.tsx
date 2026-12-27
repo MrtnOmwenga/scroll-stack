@@ -15,6 +15,8 @@ import { Button } from "../components/Button";
 import { Confetti } from "../components/Confetti";
 import { T } from "../components/T";
 import { api } from "../lib/api";
+import { homeData, markDone, offlineRound, syncBundle } from "../lib/bundle";
+import { pcDown, reachable } from "../lib/net";
 import { clearRound, flush, saveRound, savedRound } from "../lib/offline";
 import { sfx } from "../lib/sfx";
 import { stop } from "../lib/sound";
@@ -59,16 +61,20 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
   const load = useCallback(async (mode: Mode) => {
     setLoading(true);
     setError(null);
-    await flush(); // send waiting answers first, so the server's mix knows about them
-    try {
-      const r = await api.next(mode);
+    let r: Round | null = null;
+    // the PC when it answers the 4 s ping, else the offline bundle
+    if (await reachable()) {
+      await flush(); // send waiting answers first, so the server's mix knows about them
+      r = await api.next(mode).catch(() => null);
+    }
+    r ??= offlineRound(mode);
+    if (r) {
       begin(r);
       if (r.cards.length) saveRound({ round: r, idx: 0, right: 0, graded: 0 });
-    } catch {
-      setError("Keine Verbindung zum PC. Is Tailscale on?");
-    } finally {
-      setLoading(false);
+    } else {
+      setError("Keine Verbindung zum PC und noch kein Offline-Paket. Is Tailscale on?");
     }
+    setLoading(false);
   }, [begin]);
 
   useEffect(() => {
@@ -88,7 +94,11 @@ export function LearnScreen({ active, start, onExit }: { active: boolean; start:
     setAfter("loading");
     sfx("done");
     clearRound();
-    api.roundDone(round.id, round.kind).then(() => api.home()).then(setAfter).catch(() => setAfter(null));
+    markDone(round); // the offline bundle won't serve it again
+    const sent = api.roundDone(round.id, round.kind);
+    // with the PC off, don't wait for the post to time out: it's in the outbox either way
+    (pcDown() ? Promise.resolve() : sent).then(() => homeData()).then((h) => setAfter(h.home)).catch(() => setAfter(null))
+      .finally(() => { syncBundle(); });
   }, [finished, round, after]);
 
   const answer = (correct: boolean, given?: string, note?: string) => {

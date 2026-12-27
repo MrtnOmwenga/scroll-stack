@@ -19,6 +19,7 @@ import { LearnScreen } from "./src/learn/LearnScreen";
 import type { Mode } from "./src/lib/types";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { WordPopup } from "./src/learn/WordPopup";
+import { syncBundle } from "./src/lib/bundle";
 import { flush } from "./src/lib/offline";
 import { loadWords } from "./src/lib/words";
 import { FragenScreen } from "./src/screens/FragenScreen";
@@ -62,7 +63,8 @@ function Main() {
   useEffect(() => {
     loadWords();
     flush();
-    const sub = AppState.addEventListener("change", (s) => { if (s === "active") flush(); });
+    syncBundle(); // the offline bundle, for when the PC is off (at most every few hours)
+    const sub = AppState.addEventListener("change", (s) => { if (s === "active") { flush(); syncBundle(); } });
     return () => sub.remove();
   }, []);
 

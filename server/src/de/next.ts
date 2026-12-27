@@ -59,7 +59,7 @@ export function stepInfo(unit: Unit, round: Round): StepInfo {
 
 let poolStamp = "";
 /** Review cards written on the laptop (content/reviews) go into de_review_pool, which also tracks their use. */
-async function syncPool() {
+export async function syncPool() {
   const c = content();
   if (c.stamp === poolStamp) return;
   for (const card of c.reviews)
@@ -92,7 +92,7 @@ export async function position(): Promise<{ next: { unit: Unit; round: Round } |
 }
 
 /** One review card for a schedule key, or null when nothing fits. */
-async function reviewCard(key: string, excludeIds: Set<string>): Promise<Served | null> {
+export async function reviewCard(key: string, excludeIds: Set<string>): Promise<Served | null> {
   let concept: string | null = null;
   let mistakeId: number | undefined;
   let originalId: string | null = null;
@@ -187,7 +187,7 @@ const sceneRound = (sc: ReviewScene, kind: "review" | "practice", status: NextRo
 });
 
 /** Generated dialogues: point the card at its mp3 when it exists; otherwise start making it and serve the text only. */
-function withAudio(cards: Served[]): Served[] {
+export function withAudio(cards: Served[]): Served[] {
   return cards.map((c) => {
     if (c.type !== "clip" || c.audio || !c.lines?.length) return c;
     const file = dialogueFile(c.lines);
@@ -198,7 +198,7 @@ function withAudio(cards: Served[]): Served[] {
 }
 
 /** A scene told as a dialogue gets its generated audio the same way as a clip card. */
-function sceneAudio(sc: Scene | undefined): Scene | undefined {
+export function sceneAudio(sc: Scene | undefined): Scene | undefined {
   if (!sc || sc.audio || !sc.lines?.length) return sc;
   const file = dialogueFile(sc.lines);
   if (existsSync(join(DE_MEDIA, "tts", file))) return { ...sc, audio: `tts/${file}` };

@@ -36,6 +36,8 @@ export type Round = {
   cards: Served[];
   step?: StepInfo;
   minutes?: number;
+  /** served from the offline bundle (the PC was off) */
+  offline?: boolean;
   status: { newToday: number; reviewToday: number; newAccuracy: number | null; due: number; reason: string;
     position: { unit: string | null; title: string | null; done: number; total: number } };
 };

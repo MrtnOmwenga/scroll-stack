@@ -14,6 +14,12 @@
 //   POST /api/de/say                             a word or sentence read by a German voice (made once, then kept)
 //   GET  /api/de/health                          content loads and validates (shows the error if not)
 //   /de-media/*                                  audio from DE_DATA/media
+//   GET  /api/de/bundle                          the offline bundle: steps, reviews made ahead, words, media list (bundle.ts)
+//   GET  /api/de/ping                            is the PC there? (the phone's 4 s reachability check)
+//   GET  /api/de/phone-key                       the API key, for the phone's direct checks while the PC is off (LAN/Tailscale only)
+//   POST /api/de/phone-usage                     what a direct check from the phone cost, for the monthly budget
+// Answers and finished rounds carry a client id (seen.ts), so the outbox resending one never counts it twice, and the
+// time they were made (`at`), so answers sent later from the outbox land on the right day.
 import { mkdirSync } from "node:fs";
 import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
@@ -30,11 +36,29 @@ import { translate } from "./translate.ts";
 import { harvest } from "./harvest.ts";
 import { ask, type Chip, thread, threads } from "./tutor.ts";
 import { DeBudgetExceeded, say } from "./voice.ts";
-import { BudgetExceeded } from "../llm.ts";
+import { BudgetExceeded, record } from "../llm.ts";
+import { bundle } from "./bundle.ts";
+import { claim, release, stored } from "./seen.ts";
 
 type Answer = {
   cardId: string; roundId: string; kind: "new" | "review" | "mistake" | "practice" | "redo";
   concept?: string; correct: boolean; given?: string; prompt: string; correctAnswer: string; mistakeId?: number; pool?: boolean;
+  clientId?: string; at?: string;
+};
+
+/** When the phone says the answer was made: only a sane time (the last 30 days, not in the future), else now. */
+function madeAt(at?: string): Date | null {
+  const t = at ? Date.parse(at) : NaN;
+  return Number.isFinite(t) && t <= Date.now() + 60_000 && t > Date.now() - 30 * 86400_000 ? new Date(t) : null;
+}
+
+/** Only this PC, the LAN and Tailscale. index.ts already refuses everything outside localhost and Tailscale; this
+ *  repeats the check for the one route that hands out a secret, so loosening the global rule later can't leak the key. */
+const privateIp = (ip: string) => {
+  const v4 = ip.replace(/^::ffff:/, "");
+  if (v4 === "127.0.0.1" || ip === "::1" || /^192\.168\./.test(v4)) return true;
+  const m = v4.match(/^100\.(\d+)\./);
+  return (!!m && Number(m[1]) >= 64 && Number(m[1]) <= 127) || ip.toLowerCase().startsWith("fd7a:115c:a1e0:");
 };
 
 export async function deRoutes(app: FastifyInstance) {
@@ -62,9 +86,16 @@ export async function deRoutes(app: FastifyInstance) {
   app.post<{ Body: Answer }>("/api/de/answer", async (req, reply) => {
     const a = req.body;
     if (!a?.cardId || !a.roundId || typeof a.correct !== "boolean") return reply.code(400).send({ error: "bad answer" });
+    if (!claim(a.clientId)) return { ok: true, duplicate: true };
     const kind = a.kind === "redo" ? (a.mistakeId ? "mistake" : "review") : a.kind;
-    await sql`INSERT INTO de_answers (card_id, round_id, concept, kind, correct, given)
-      VALUES (${a.cardId}, ${a.roundId}, ${a.concept ?? null}, ${kind}, ${a.correct}, ${a.given ?? null})`;
+    try {
+      await sql`INSERT INTO de_answers (card_id, round_id, concept, kind, correct, given, answered_at)
+        VALUES (${a.cardId}, ${a.roundId}, ${a.concept ?? null}, ${kind}, ${a.correct}, ${a.given ?? null}, ${madeAt(a.at) ?? new Date()})`;
+      stored(a.clientId); // the answer itself is in: a retry from here on would count it twice
+    } catch (e) {
+      release(a.clientId);
+      throw e;
+    }
     if (a.pool) await sql`UPDATE de_review_pool SET last_used = now(), uses = uses + 1 WHERE id = ${a.cardId}`;
     if (kind === "mistake" && a.mistakeId) await mistakeReviewed(a.mistakeId, a.correct);
     else if (kind === "review" && a.concept) await schedule("concept:" + a.concept, a.correct);
@@ -74,22 +105,30 @@ export async function deRoutes(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post<{ Body: { roundId: string; kind: string } }>("/api/de/round-done", async (req) => {
-    const { roundId, kind } = req.body ?? ({} as never);
-    if (kind === "new") {
-      const hit = content().byRound.get(roundId);
-      if (hit) {
-        await sql`INSERT INTO de_progress (round_id, unit) VALUES (${roundId}, ${hit.unit.unit}) ON CONFLICT DO NOTHING`;
-        const concepts = new Set([...hit.unit.concepts, ...hit.round.cards.flatMap((c) => (c.concept ? [c.concept] : []))]);
-        for (const c of concepts) await introduce(c);
+  // already idempotent for the course position (ON CONFLICT); the client id keeps a scene's use count right too
+  app.post<{ Body: { roundId: string; kind: string; clientId?: string } }>("/api/de/round-done", async (req) => {
+    const { roundId, kind, clientId } = req.body ?? ({} as never);
+    if (!claim(clientId)) return { ok: true, duplicate: true };
+    try {
+      if (kind === "new") {
+        const hit = content().byRound.get(roundId);
+        if (hit) {
+          await sql`INSERT INTO de_progress (round_id, unit) VALUES (${roundId}, ${hit.unit.unit}) ON CONFLICT DO NOTHING`;
+          const concepts = new Set([...hit.unit.concepts, ...hit.round.cards.flatMap((c) => (c.concept ? [c.concept] : []))]);
+          for (const c of concepts) await introduce(c);
+        }
       }
+      // a finished review scene: not again for a while (next.ts pickScene)
+      const scene = /^scene~(.+)~\d+$/.exec(roundId ?? "")?.[1];
+      if (scene) await sql`INSERT INTO de_scene_use (scene_id) VALUES (${scene})
+        ON CONFLICT (scene_id) DO UPDATE SET last_used = now(), uses = de_scene_use.uses + 1`;
+      await writeReport();
+      harvest().catch(() => {}); // looked-up words and questions → review cards (throttled, in the background)
+    } catch (e) {
+      release(clientId);
+      throw e;
     }
-    // a finished review scene: not again for a while (next.ts pickScene)
-    const scene = /^scene~(.+)~\d+$/.exec(roundId ?? "")?.[1];
-    if (scene) await sql`INSERT INTO de_scene_use (scene_id) VALUES (${scene})
-      ON CONFLICT (scene_id) DO UPDATE SET last_used = now(), uses = de_scene_use.uses + 1`;
-    await writeReport();
-    harvest().catch(() => {}); // looked-up words and questions → review cards (throttled, in the background)
+    stored(clientId);
     return { ok: true };
   });
 
@@ -105,6 +144,36 @@ export async function deRoutes(app: FastifyInstance) {
   });
 
   app.get("/api/de/words", async () => words());
+
+  app.get("/api/de/ping", async () => ({ ok: true }));
+  app.get("/api/de/bundle", async () => bundle());
+
+  // The phone checks typed answers with Claude itself while the PC is off (Martin's choice: the same key as the server).
+  // It fetches the key here once, while the PC is reachable, and keeps it in its documents folder; never in git or in
+  // the bundle. Answers only LAN/Tailscale/localhost addresses. DE_PHONE_API_KEY (a key of its own, easy to revoke)
+  // wins over ANTHROPIC_API_KEY; with neither (the server signed in with `ant auth login`, whose short-lived token is
+  // no use to a phone) the phone just can't check directly and lets him mark the answer himself.
+  app.get("/api/de/phone-key", async (req, reply) => {
+    if (!privateIp(req.ip)) return reply.code(403).send({ error: "forbidden" });
+    const key = process.env.DE_PHONE_API_KEY || process.env.ANTHROPIC_API_KEY;
+    if (!key) return reply.code(404).send({ error: "no API key in the server's environment" });
+    return { key };
+  });
+  // a direct check from the phone: its cost goes into the same monthly ledger (sent later through the outbox)
+  app.post<{ Body: { model: string; usage: { input_tokens: number; output_tokens: number }; clientId?: string } }>("/api/de/phone-usage", async (req, reply) => {
+    const b = req.body;
+    if (!b?.model || typeof b.usage?.input_tokens !== "number" || typeof b.usage?.output_tokens !== "number")
+      return reply.code(400).send({ error: "bad usage" });
+    if (!claim(b.clientId)) return { ok: true, duplicate: true };
+    try {
+      await record("de-check-phone", { input_tokens: b.usage.input_tokens, output_tokens: b.usage.output_tokens } as never, b.model);
+    } catch (e) {
+      release(b.clientId);
+      throw e;
+    }
+    stored(b.clientId);
+    return { ok: true };
+  });
   app.post<{ Body: { word: string; sentence?: string } }>("/api/de/lookup", async (req) => {
     if (req.body?.word) await sql`INSERT INTO de_lookups (word, sentence) VALUES (${req.body.word.slice(0, 80)}, ${req.body.sentence?.slice(0, 600) ?? null})`;
     return { ok: true };

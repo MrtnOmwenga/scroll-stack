@@ -31,7 +31,7 @@ export async function assertBudget(provider: "anthropic" | "elevenlabs") {
   if (s >= CAPS[provider]) throw new BudgetExceeded(`${provider} monthly cap of $${CAPS[provider]} reached ($${s.toFixed(2)})`);
 }
 
-async function record(purpose: string, usage: Anthropic.Beta.BetaUsage | Anthropic.Usage, model = MODEL, factor = 1) {
+export async function record(purpose: string, usage: Anthropic.Beta.BetaUsage | Anthropic.Usage, model = MODEL, factor = 1) {
   const PRICE = PRICES[model] ?? PRICES[MODEL];
   const cost =
     ((usage.input_tokens * PRICE.input +

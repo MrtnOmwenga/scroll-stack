@@ -6,6 +6,9 @@
 import { z } from "zod";
 import { HAIKU, json, MODEL } from "../llm.ts";
 
+// The phone runs the same check itself when the PC is off (app-de/src/lib/claude.ts): it gets SYSTEM, the JSON schema,
+// the models and checkMessage's format through the offline bundle (bundle.ts), so this file stays the one source.
+
 export const normalise = (s: string) =>
   s.toLowerCase().replace(/ae/g, "ä").replace(/oe/g, "ö").replace(/ue/g, "ü").replace(/ss/g, "ß")
     .replace(/[.,!?;:"'„“]/g, "").replace(/\s+/g, " ").trim();
@@ -17,7 +20,7 @@ const Verdict = z.object({
 });
 export type Verdict = z.infer<typeof Verdict>;
 
-const SYSTEM = `You check one answer from an A2 German learner (first foreign language, Kenyan, learning with Motive A2).
+export const SYSTEM = `You check one answer from an A2 German learner (first foreign language, Kenyan, learning with Motive A2).
 Accept any correct German that does what the prompt asks, not only the model answer.
 Ignore: a missing final full stop, ae/oe/ue/ss written for ä/ö/ü/ß (mention the correct spelling in "corrected").
 Count as wrong: wrong word order, wrong case or ending, wrong verb form, wrong or missing word, wrong meaning.
@@ -33,19 +36,31 @@ each as "<english> = German" (nouns with der/die/das). Judge only the German aro
 Feedback: at most two short sentences, plain English, the one-line rule. Never mention grammar the learner hasn't met
 if the scope says so; give a simpler correct version instead.`;
 
+/** JSON schema of the verdict, for callers without zod (the phone's direct call). */
+export const VERDICT_SCHEMA = (() => {
+  const { $schema: _s, ...rest } = z.toJSONSchema(Verdict) as Record<string, unknown>;
+  return rest;
+})();
+
+/** Placeholders mean fitting a new noun's gender and case into his sentence (deinen Bohrer): Haiku got the endings
+ *  wrong in tests, so those answers go to the tutor's model. */
+export const checkModel = (given: string) => (/<[^>]+>/.test(given) ? MODEL : HAIKU);
+
+/** The user message of a check (the phone builds the same text; keep app-de/src/lib/claude.ts in step). */
+export const checkMessage = (o: { prompt: string; answer: string[]; given: string; scope?: string }) =>
+  `Prompt: ${o.prompt}\nModel answer(s): ${o.answer.join(" / ")}\n${o.scope ? `Scope: ${o.scope}\n` : ""}Learner wrote: ${o.given}`;
+
 export async function check(o: { prompt: string; answer: string[]; given: string; scope?: string }): Promise<Verdict> {
   const g = normalise(o.given);
   if (o.answer.some((a) => normalise(a) === g)) return { correct: true, corrected: o.given, feedback: "" };
   return json({
     purpose: "de-check",
-    // placeholders mean fitting a new noun's gender and case into his sentence (deinen Bohrer): Haiku got the endings
-    // wrong in tests, so those answers go to the tutor's model
-    model: /<[^>]+>/.test(o.given) ? MODEL : HAIKU,
+    model: checkModel(o.given),
     effort: "low",
     // room for a corrected paragraph (writing tasks, or more sentences than asked): 400 cut off a 4-sentence answer
     maxTokens: 2000,
     system: SYSTEM,
     schema: Verdict,
-    messages: [{ role: "user", content: `Prompt: ${o.prompt}\nModel answer(s): ${o.answer.join(" / ")}\n${o.scope ? `Scope: ${o.scope}\n` : ""}Learner wrote: ${o.given}` }],
+    messages: [{ role: "user", content: checkMessage(o) }],
   });
 }
