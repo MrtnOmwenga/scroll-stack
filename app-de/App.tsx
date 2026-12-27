@@ -8,7 +8,7 @@ import { SpaceGrotesk_400Regular, SpaceGrotesk_500Medium, SpaceGrotesk_600SemiBo
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
-import { AppState, Pressable, StyleSheet, View } from "react-native";
+import { AppState, Keyboard, Pressable, StyleSheet, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "./src/components/T";
 import { UpdateBanner } from "./src/components/UpdateBanner";
@@ -69,7 +69,7 @@ function Main() {
   }, []);
 
   return (
-    <WordTap.Provider value={(w, s) => setWord({ word: w, sentence: s })}>
+    <WordTap.Provider value={(w, s) => { Keyboard.dismiss(); setWord({ word: w, sentence: s }); }}>
     <SelectionCtx.Provider value={{ sel, setSel }}>
       <View style={{ flex: 1, backgroundColor: C.ink, paddingTop: insets.top }}>
         <View style={{ flex: 1, paddingBottom: inLesson ? insets.bottom : 0 }}>
