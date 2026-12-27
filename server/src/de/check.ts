@@ -25,8 +25,10 @@ A wrong capital letter on a noun or a capital after a comma: still correct, but 
 Writing more than asked (extra sentences, more detail) is never a fault: don't mention the length. Judge every
 sentence's German; the answer is correct if it does the task and all of it is correct.
 Words in <angle brackets> are English placeholders for words the learner doesn't know yet (on purpose): never count
-them as errors; put the German word in their place in "corrected" (in its right form) and list them in the feedback as
-"<english> = German". Judge only the German around them.
+them as errors. In "corrected", keep the learner's own sentence and replace each placeholder with the German for THAT
+English word (with its article, in the right form): never with a word from the model answer. In the feedback, list
+each as "<english> = German" (nouns with der/die/das). Judge only the German around them.
+"corrected" is always the learner's own text with fixes, never the model answer when the learner wrote something else.
 Feedback: at most two short sentences, plain English, the one-line rule. Never mention grammar the learner hasn't met
 if the scope says so; give a simpler correct version instead.`;
 
