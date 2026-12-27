@@ -5,8 +5,10 @@
 //      segments.
 //   2. The tutor drops one exercise at a time into the chat: several short items together (one "Abschicken"), or one
 //      card (a rule, a listening, a reading, a writing task).
-//   3. He can write to the tutor at any time (the box at the bottom). While an exercise is open, what he types there
-//      goes WITH his answers when he presses Abschicken (a note: questions, doubts), or right away with ➜.
+//   3. ONE send button, the ➜ next to the box at the bottom (his feedback, 27 Dec: two buttons got mixed up). While an
+//      exercise is open, ➜ sends his answers together with what's in the box (a note: questions, doubts); otherwise
+//      it sends the box as a question or comment. When the keyboard opens, the chat scrolls so the field he's typing
+//      in sits just above the box.
 //   4. Feedback: "3 von 5 richtig", each wrong line crossed out and fixed with the changes in bold, then the tutor
 //      answers his note. Chips: Weiter · Mehr üben · Anders erklären.
 //   5. Writing tasks: missing words in <English> → "Deine Wörter" (they go into his reviews) → rewrite with them.
@@ -70,6 +72,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
   const [step, setStep] = useState<StepInfo | null>(null);
   const [book, setBook] = useState(false);
   const [keyboard, setKeyboard] = useState(0);
+  const [filled, setFilled] = useState(false); // the open exercise has an answer (➜ can send it)
   const scroll = useRef<ScrollViewInstance>(null);
 
   // the flow's state lives in a ref: chips and cards keep callbacks from earlier renders, and those must see the
@@ -83,6 +86,10 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     fb: {} as Record<string, { rows: Row[]; cards: Served[] }>,
     pinWait: 0, // a new card was added: show it from its top (on its first layout) instead of jumping to the end
     pinned: 0, // when that happened
+    draft: {} as Record<string, string[] | string>, // what's typed in the open exercise (sent with ➜)
+    kbTop: 0, // where the keyboard starts on screen (0 = closed)
+    composerH: 70,
+    scrollY: 0,
   }).current;
   f.text = text;
 
@@ -94,9 +101,14 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
   const say = (t: string) => add({ k: "tutor", id: nid(), text: t });
 
   useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", (e) => setKeyboard(e.endCoordinates.height));
-    const hide = Keyboard.addListener("keyboardDidHide", () => setKeyboard(0));
+    const show = Keyboard.addListener("keyboardDidShow", (e) => {
+      setKeyboard(e.endCoordinates.height);
+      f.kbTop = e.endCoordinates.screenY;
+      setTimeout(ensureVisible, 180); // after the screen has shrunk
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => { setKeyboard(0); f.kbTop = 0; });
     return () => { show.remove(); hide.remove(); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- once; ensureVisible only reads refs
   }, []);
   useEffect(() => { if (!active) stop(); }, [active]);
   useEffect(() => {
@@ -110,6 +122,18 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     f.pinned = Date.now();
     setTimeout(() => scroll.current?.scrollTo({ y: Math.max(0, y - 8), animated: true }), 60);
   };
+
+  /** Scroll the focused answer field to just above the message box (Android doesn't do it for us here). */
+  function ensureVisible() {
+    const input = TextInput.State.currentlyFocusedInput();
+    if (!input || !f.kbTop) return;
+    input.measureInWindow((_x, y, _w, h) => {
+      const limit = f.kbTop - f.composerH - 12;
+      const over = y + h - limit;
+      if (over > 0) scroll.current?.scrollTo({ y: f.scrollY + over, animated: true });
+    });
+  }
+  const onFocusInput = () => setTimeout(ensureVisible, 120);
 
   // ---------- talking to the tutor ----------
   const currentCard = (): Served | undefined => f.exs[f.ex]?.[0];
@@ -146,6 +170,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     save();
     const id = nid();
     f.open = null;
+    setFilled(false);
     if (g.length > 1 || g[0].type === "gap" || (g[0].type === "type" && !isWriting(g[0]))) {
       f.open = id;
       add({ k: "group", id, cards: g, label: groupLabel(g, isWarmup()), done: false });
@@ -395,15 +420,30 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       say("Now write it again with the German words (change what you like, add a sentence if you want).");
       const rid = nid();
       f.open = rid;
+      f.draft[rid] = given;
+      setFilled(true);
       add({ k: "writing", id: rid, card, label: "JETZT NOCHMAL · REWRITE IT", start: given, done: false });
-      setChips([{ label: "Überspringen", en: "skip", run: () => { f.open = null; patch(rid, { done: true }); afterFeedback(); } }]);
+      setChips([{ label: "Überspringen", en: "skip", run: () => { f.open = null; setFilled(false); patch(rid, { done: true }); afterFeedback(); } }]);
       return;
     }
     afterFeedback();
   };
 
   // ---------- the box at the bottom: a question or comment, any time ----------
+  const openItem = () => (f.open ? items.find((x) => x.id === f.open) : undefined);
+  const hasAnswers = (id: string) => {
+    const d = f.draft[id];
+    return Array.isArray(d) ? d.some((x) => x.trim()) : !!d?.trim();
+  };
   const send = () => {
+    const o = openItem();
+    if (o && (o.k === "group" || o.k === "writing") && hasAnswers(o.id)) {
+      const d = f.draft[o.id];
+      setFilled(false);
+      if (o.k === "group") submitGroup(o.id, o.cards, (d as string[]).map((x) => x.trim()));
+      else submitWriting(o.id, o.card, (d as string).trim(), o.start !== undefined);
+      return;
+    }
     const b = text.trim();
     if (!b) return;
     setText("");
@@ -453,7 +493,10 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
   // ---------- drawing ----------
   const head = step;
   const sectionLine = f.round?.kind === "review" ? "Wiederholung · review" : head ? `${head.section} · ${head.sectionTitle}` : "Tutor";
-  const noteMode = !!f.open && !!text.trim();
+  const o = openItem();
+  const answering = !!o && (o.k === "group" || o.k === "writing");
+  const noteMode = answering && !!text.trim();
+  const canSend = !!text.trim() || (answering && filled);
 
   const render = (x: Item): ReactNode => {
     switch (x.k) {
@@ -474,7 +517,8 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
         return (
           <Appear card>
             <TutorBubble card>
-              <GroupCard cards={x.cards} label={x.label} done={x.done} onSubmit={(g) => submitGroup(x.id, x.cards, g)} />
+              <GroupCard cards={x.cards} label={x.label} done={x.done} onFocusInput={onFocusInput}
+                onChange={(g) => { f.draft[x.id] = g; setFilled(g.some((v) => v.trim())); }} />
             </TutorBubble>
           </Appear>
         );
@@ -483,7 +527,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
           <Appear card>
             <TutorBubble card>
               <WritingCard card={x.card} label={x.label} start={x.start} done={x.done}
-                onSubmit={(t) => submitWriting(x.id, x.card, t, x.start !== undefined)} />
+                onFocusInput={onFocusInput} onChange={(t) => { f.draft[x.id] = t; setFilled(!!t.trim()); }} />
             </TutorBubble>
           </Appear>
         );
@@ -553,7 +597,8 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
         ) : null}
       </View>
 
-      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 12, gap: 10, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={scroll} style={{ flex: 1 }} onScroll={(e) => { f.scrollY = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={50}
+        contentContainerStyle={{ padding: 12, gap: 10, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
         {items.map((x) => <View key={x.id} onLayout={(e) => onItemLayout(x, e.nativeEvent.layout.y)}>{render(x)}</View>)}
         {typing ? <Typing /> : null}
       </ScrollView>
@@ -570,18 +615,23 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
         </ScrollView>
       ) : null}
 
-      {noteMode ? (
+      <View onLayout={(e) => { f.composerH = e.nativeEvent.layout.height; }}>
+      {answering ? (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingTop: 8 }}>
-          <Ionicons name="chatbox-ellipses-outline" size={14} color={A.word.fg} />
-          <T style={{ fontSize: 12, fontFamily: F.semibold, color: A.word.fg, flex: 1 }}>Notiz: goes with your answers (Abschicken) · ➜ = ask now</T>
+          <Ionicons name="chatbox-ellipses-outline" size={14} color={noteMode ? A.word.fg : C.muted} />
+          <T style={{ fontSize: 12, fontFamily: F.semibold, color: noteMode ? A.word.fg : C.muted, flex: 1 }}>
+            {noteMode ? "➜ sends your answers + this note" : filled ? "➜ sends your answers · add a note or question first if you like" : "Answer in the card above, then ➜"}
+          </T>
         </View>
       ) : null}
       <View style={[styles.composer, { paddingBottom: 10 }]}>
-        <TextInput value={text} onChangeText={setText} multiline placeholder="Antwort, Frage, Gedanke … (ask or comment)" placeholderTextColor={C.faint}
+        <TextInput value={text} onChangeText={setText} multiline placeholderTextColor={C.faint}
+          placeholder={answering ? "Note or question with your answers (optional)" : "Ask or comment … (Frage, Gedanke)"}
           style={[styles.input, noteMode && { borderColor: A.word.fg }]} />
-        <Pressable onPress={send} disabled={!text.trim()} accessibilityLabel="Senden" style={[styles.send, !text.trim() && { opacity: 0.4 }]}>
+        <Pressable onPress={send} disabled={!canSend} accessibilityLabel="Senden" style={[styles.send, !canSend && { opacity: 0.4 }]}>
           <Ionicons name="arrow-forward" size={20} color={C.onAccent} />
         </Pressable>
+      </View>
       </View>
       <BookPages pages={head?.pages ?? []} open={book} onClose={() => setBook(false)} />
     </View>
