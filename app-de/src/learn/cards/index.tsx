@@ -2,7 +2,8 @@ import { View } from "react-native";
 import { Picture } from "../../components/Picture";
 import type { Served } from "../../lib/types";
 import type { Answer } from "./common";
-import { ClipCard, InfoCard, PatternCard, ReadCard, WordsCard } from "./Content";
+import { InfoCard, PatternCard, ReadCard, WordsCard } from "./Content";
+import { ClipCard } from "./Listen";
 import { GapCard, MatchCard, McqCard, TilesCard, TypeCard } from "./Practice";
 
 /** One card of any type (the component kit: each type is one layout). */

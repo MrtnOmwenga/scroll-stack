@@ -44,7 +44,9 @@ export const Card = z.discriminatedUnion("type", [
   // generated dialogue (`lines`, made with ElevenLabs by voice.ts; speaker F or M)
   z.object({ ...base, type: z.literal("clip"), audio: z.string().optional(), start: z.number().optional(), end: z.number().optional(),
     lines: z.array(z.object({ speaker: z.string(), text: z.string(), voice: z.enum(["F", "M"]).optional() })).optional(),
-    text: z.string(), ask: ask.optional() }),
+    text: z.string(), ask: ask.optional(),
+    // sentence timings [start, end, sentence] for book clips: filled in from content/timing.yaml (made by timing.py)
+    segs: z.array(z.tuple([z.number(), z.number(), z.string()])).optional() }),
   // multiple choice
   z.object({ ...base, type: z.literal("mcq"), q: z.string(), options: z.array(z.string()).min(2), answer: z.number().int(),
     audio: z.string().optional() }),
@@ -161,6 +163,13 @@ export function content() {
   const scenes = existsSync(sceneDir)
     ? readdirSync(sceneDir).filter((f) => f.endsWith(".yaml")).sort().flatMap((f) => read(join(sceneDir, f), Scenes).scenes)
     : [];
+  // sentence timings for book clips (tutor/app/timing.py), so the phone can replay one sentence at a time
+  const timingFile = join(dir, "timing.yaml");
+  const timing = existsSync(timingFile)
+    ? read(timingFile, z.record(z.string(), z.array(z.tuple([z.number(), z.number(), z.string()]))).nullable()) ?? {}
+    : {};
+  for (const c of [...units.flatMap((u) => u.rounds.flatMap((r) => r.cards)), ...reviews, ...scenes.flatMap((x) => x.cards)])
+    if (c.type === "clip" && timing[c.id]) c.segs = timing[c.id];
   const byRound = new Map<string, { unit: Unit; round: Round }>();
   const ids = new Set<string>();
   for (const unit of units)

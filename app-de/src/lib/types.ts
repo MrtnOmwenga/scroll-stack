@@ -5,7 +5,7 @@ export type Ask = { q: string; options: string[]; answer: number };
 export type Line = { speaker: string; text: string; voice?: "F" | "M" };
 
 export type Card = Base & (
-  | { type: "clip"; audio?: string; start?: number; end?: number; lines?: Line[]; text: string; ask?: Ask }
+  | { type: "clip"; audio?: string; start?: number; end?: number; lines?: Line[]; text: string; ask?: Ask; segs?: [number, number, string][] }
   | { type: "mcq"; q: string; options: string[]; answer: number; audio?: string }
   | { type: "gap"; text: string; hint?: string; answer: string[] }
   | { type: "tiles"; prompt: string; tiles: string[]; answer: string[][] }

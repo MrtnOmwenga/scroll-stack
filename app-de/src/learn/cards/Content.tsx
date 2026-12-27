@@ -1,6 +1,6 @@
-// Cards that show something: a listening clip, a reading text, a grammar pattern, new words, a short note.
+// Cards that show something (the listening clip is in Listen.tsx): a reading text, a grammar pattern, new words, a short note.
 // Clip, read and pattern can carry a question; then they're answered like the others.
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { WordPic } from "../../components/WordPic";
 import { picFor } from "../../lib/words";
 import { Pressable, View } from "react-native";
@@ -8,40 +8,7 @@ import { T } from "../../components/T";
 import { prefetch } from "../../lib/sound";
 import { C, F, G, R } from "../../theme";
 import { DeText } from "../DeText";
-import { Choices, EnToggle, PlayButton, SpeakIcon, styles, useSay, type CardProps } from "./common";
-
-export function ClipCard({ card, done, onAnswer }: CardProps<"clip">) {
-  // with a question, listen first: the text shows after answering (or on tap)
-  const [showText, setShowText] = useState(!card.ask);
-  const textVisible = showText || done;
-  return (
-    <View style={{ gap: 18 }}>
-      <T v="label">Hören</T>
-      {card.audio ? <PlayButton audio={card.audio} start={card.start} end={card.end} /> : <T v="small">(Audio wird gemacht … lies erst mal mit.)</T>}
-      {card.ask ? (
-        <View style={{ gap: 12 }}>
-          <DeText style={styles.q}>{card.ask.q}</DeText>
-          <Choices options={card.ask.options} answer={card.ask.answer} done={done} onAnswer={onAnswer} />
-        </View>
-      ) : null}
-      {textVisible ? (
-        <View style={{ gap: 8, padding: 14, borderRadius: R.md, backgroundColor: C.surface }}>
-          {card.lines?.length && !card.audio?.startsWith("book/")
-            ? card.lines.map((l, i) => (
-                <View key={i} style={{ flexDirection: "row", gap: 6 }}>
-                  <T v="meta" style={{ paddingTop: 3 }}>{l.speaker}:</T>
-                  <View style={{ flex: 1 }}><DeText>{l.text}</DeText></View>
-                </View>
-              ))
-            : <DeText style={{ fontSize: 17, lineHeight: 26 }}>{card.text}</DeText>}
-          <EnToggle en={card.en} />
-        </View>
-      ) : (
-        <Pressable onPress={() => setShowText(true)} hitSlop={8}><T v="meta" color={C.faint}>Text anzeigen</T></Pressable>
-      )}
-    </View>
-  );
-}
+import { Choices, EnToggle, SpeakIcon, styles, useSay, type CardProps } from "./common";
 
 export function ReadCard({ card, done, onAnswer }: CardProps<"read">) {
   return (

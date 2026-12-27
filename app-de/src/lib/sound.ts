@@ -26,7 +26,7 @@ export function stop() {
   listener = null;
 }
 
-export async function play(path: string, o: { start?: number; end?: number; rate?: number; onChange?: (s: PlayState) => void } = {}) {
+export async function play(path: string, o: { start?: number; end?: number; rate?: number; onChange?: (s: PlayState) => void; onTime?: (t: number) => void } = {}) {
   stop();
   listener = o.onChange ?? null;
   listener?.("loading");
@@ -41,6 +41,7 @@ export async function play(path: string, o: { start?: number; end?: number; rate
   timer = setInterval(() => {
     if (player !== p) return;
     if (p.playing && !started) { started = true; listener?.("playing"); }
+    if (started) o.onTime?.(p.currentTime);
     const pastEnd = o.end !== undefined && p.currentTime >= o.end;
     const finished = started && !p.playing && p.isLoaded && p.duration > 0 && p.currentTime >= p.duration - 0.25;
     if (pastEnd || finished) stop();
@@ -74,3 +75,8 @@ export async function say(text: string, onChange?: (s: PlayState) => void) {
     throw e;
   }
 }
+
+// 0.8× for listening practice: one switch for all clips, kept while the app is open
+let slow = false;
+export const isSlow = () => slow;
+export const setSlow = (v: boolean) => { slow = v; };
