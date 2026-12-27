@@ -4,7 +4,7 @@
 // capitalisation slips at the start, missing final punctuation and ae/oe/ue/ss for umlauts, but point them out;
 // mark wrong for grammar or meaning errors. Feedback is short, in English, with the corrected sentence in German.
 import { z } from "zod";
-import { HAIKU, json } from "../llm.ts";
+import { HAIKU, json, MODEL } from "../llm.ts";
 
 export const normalise = (s: string) =>
   s.toLowerCase().replace(/ae/g, "ä").replace(/oe/g, "ö").replace(/ue/g, "ü").replace(/ss/g, "ß")
@@ -26,7 +26,8 @@ Writing more than asked (extra sentences, more detail) is never a fault: don't m
 sentence's German; the answer is correct if it does the task and all of it is correct.
 Words in <angle brackets> are English placeholders for words the learner doesn't know yet (on purpose): never count
 them as errors. In "corrected", keep the learner's own sentence and replace each placeholder with the German for THAT
-English word (with its article, in the right form): never with a word from the model answer. In the feedback, list
+English word, and fix the words around it to fit its gender and case (dein → deinen/deine): never with a word
+from the model answer. In the feedback, list
 each as "<english> = German" (nouns with der/die/das). Judge only the German around them.
 "corrected" is always the learner's own text with fixes, never the model answer when the learner wrote something else.
 Feedback: at most two short sentences, plain English, the one-line rule. Never mention grammar the learner hasn't met
@@ -37,7 +38,9 @@ export async function check(o: { prompt: string; answer: string[]; given: string
   if (o.answer.some((a) => normalise(a) === g)) return { correct: true, corrected: o.given, feedback: "" };
   return json({
     purpose: "de-check",
-    model: HAIKU,
+    // placeholders mean fitting a new noun's gender and case into his sentence (deinen Bohrer): Haiku got the endings
+    // wrong in tests, so those answers go to the tutor's model
+    model: /<[^>]+>/.test(o.given) ? MODEL : HAIKU,
     effort: "low",
     // room for a corrected paragraph (writing tasks, or more sentences than asked): 400 cut off a 4-sentence answer
     maxTokens: 2000,
