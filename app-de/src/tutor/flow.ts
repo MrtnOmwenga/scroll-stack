@@ -36,3 +36,25 @@ export const fillGap = (text: string, word: string) => text.replace("___", word 
 
 /** <English> placeholders in a text. */
 export const placeholders = (s: string) => [...s.matchAll(/<([^<>]+)>/g)].map((m) => m[1].trim()).filter(Boolean);
+
+/** His answers can carry questions for the tutor in brackets ("mir <zeigen uses dative yes?>"): those aren't part of
+ *  the answer (graded as part of it, a right "mir" came back wrong: his report, 27 Dec). A bracket is a question/note,
+ *  not an <English> word he doesn't know, when it has a "?", has 4+ words, comes after the sentence's end (. ! ?), or
+ *  sits in a gap (a gap is one word). Returns the answer without them, and the notes. */
+export function splitNotes(given: string, gap = false): { answer: string; notes: string[] } {
+  const notes: string[] = [];
+  const answer = given.replace(/(^|[\s\S])\s*<([^<>]+)>/g, (all, before: string, inner: string) => {
+    const t = inner.trim();
+    const isNote = gap || t.includes("?") || t.split(/\s+/).length >= 4 || /[.!?]/.test(before);
+    if (!isNote) return all;
+    notes.push(t);
+    return before;
+  }).replace(/\s{2,}/g, " ").trim();
+  return { answer, notes };
+}
+
+/** The questions from his answers, as one message for the tutor ("2: …"). */
+export const notesMessage = (list: { n: number; notes: string[] }[]) => {
+  const l = list.filter((x) => x.notes.length);
+  return l.length ? `My questions in the answers:\n${l.map((x) => `${x.n}: ${x.notes.join(" / ")}`).join("\n")}` : "";
+};

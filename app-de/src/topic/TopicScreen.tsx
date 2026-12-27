@@ -10,7 +10,7 @@
 // nothing typed it's the way on ("Let's talk", "Weiter: Geschichte", "Neue Runde"). Talks go into the one tutor
 // thread on the PC, with the scene as context.
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
 import { T } from "../components/T";
 import { CardView } from "../learn/cards";
@@ -24,6 +24,8 @@ import type { Served, Topic, TopicPart } from "../lib/types";
 import { A, C, F, R } from "../theme";
 import { Appear, Label, MeBubble, Rich, TutorBubble, Typing } from "../tutor/Bubbles";
 import { FeedbackCard, GroupCard, WordsCard, type Row } from "../tutor/Exercise";
+import { notesMessage, splitNotes } from "../tutor/flow";
+import { fitAbove } from "../lib/keyboard";
 
 const TABS: { part: TopicPart; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { part: "scene", label: "Szene", icon: "image-outline" },
@@ -47,6 +49,7 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
   const [typing, setTyping] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [keyboard, setKeyboard] = useState(0);
+  const composerBox = useRef<ComponentRef<typeof View>>(null);
   const scroll = useRef<ScrollViewInstance>(null);
   const kb = useRef({ top: 0, composerH: 70, scrollY: 0 }).current;
 
@@ -66,7 +69,10 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
   }, []);
 
   useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", (e) => { setKeyboard(e.endCoordinates.height); kb.top = e.endCoordinates.screenY; setTimeout(ensureVisible, 180); });
+    const show = Keyboard.addListener("keyboardDidShow", (e) => {
+      setKeyboard(e.endCoordinates.height); kb.top = e.endCoordinates.screenY; setTimeout(ensureVisible, 180);
+      fitAbove(composerBox.current, e.endCoordinates.screenY, e.endCoordinates.height, setKeyboard);
+    });
     const hide = Keyboard.addListener("keyboardDidHide", () => { setKeyboard(0); kb.top = 0; });
     return () => { show.remove(); hide.remove(); stop(); };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once; ensureVisible only reads refs
@@ -137,7 +143,10 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
 
   const say = (body: string) => { push(key, { me: true, text: body }); ask(body); };
 
-  const checkTranslation = async (given: string[], note: string) => {
+  const checkTranslation = async (given: string[], typed: string) => {
+    const split = given.map((g) => splitNotes(g));
+    given = split.map((x) => x.answer);
+    const note = [typed, notesMessage(split.map((x, i) => ({ n: i + 1, notes: x.notes })))].filter(Boolean).join("\n\n");
     setBusy("checking");
     Keyboard.dismiss();
     const r: Row[] = await Promise.all(items.map(async (c, i): Promise<Row> => {
@@ -291,7 +300,7 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
         ) : null}
       </ScrollView>
 
-      <View onLayout={(e) => { kb.composerH = e.nativeEvent.layout.height; }} style={styles.composer}>
+      <View ref={composerBox} onLayout={(e) => { kb.composerH = e.nativeEvent.layout.height; }} style={styles.composer}>
         <TextInput value={text} onChangeText={setText} multiline placeholderTextColor={C.faint}
           placeholder={part === "talk" ? "Your answer, auf Deutsch …" : translating ? "Add a note or question …" : "Ask or answer …"} style={styles.input} />
         {goOn && !busy ? (

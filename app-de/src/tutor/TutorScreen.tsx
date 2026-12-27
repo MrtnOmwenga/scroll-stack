@@ -21,7 +21,7 @@
 // session. Progress is saved after every exercise (offline.ts), so × or a power cut costs nothing; with the PC off,
 // rounds come from the offline bundle (questions to the tutor need the PC).
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from "react";
 import { Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
 import { T } from "../components/T";
 import { CardView } from "../learn/cards";
@@ -38,7 +38,8 @@ import { A, C, F, R } from "../theme";
 import { Appear, Label, MeBubble, Rich, TutorBubble, Typing } from "./Bubbles";
 import { BookPages } from "./BookPages";
 import { FeedbackCard, Fixed, GroupCard, WordsCard, WritingCard, type Row } from "./Exercise";
-import { exercises, fillGap, gapRight, groupLabel, isWriting, placeholders } from "./flow";
+import { exercises, fillGap, gapRight, groupLabel, isWriting, notesMessage, placeholders, splitNotes } from "./flow";
+import { fitAbove } from "../lib/keyboard";
 
 type PlanItem = { mode: Mode | "resume"; label: string; title: string; minutes: number; tag: "Wiederholung" | "Neu" | "Weiter" };
 type Chip = { label: string; en?: string; primary?: boolean; run: () => void };
@@ -79,6 +80,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
   const [step, setStep] = useState<StepInfo | null>(null);
   const [book, setBook] = useState(false);
   const [keyboard, setKeyboard] = useState(0);
+  const composerBox = useRef<ComponentRef<typeof View>>(null);
   const [filled, setFilled] = useState(false); // the open exercise has an answer (➜ can send it)
   const [jump, setJump] = useState(0); // ➜ with fields still empty: the open group moves to the next one
   const scroll = useRef<ScrollViewInstance>(null);
@@ -112,6 +114,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     const show = Keyboard.addListener("keyboardDidShow", (e) => {
       setKeyboard(e.endCoordinates.height);
       f.kbTop = e.endCoordinates.screenY;
+      fitAbove(composerBox.current, e.endCoordinates.screenY, e.endCoordinates.height, setKeyboard);
       setTimeout(ensureVisible, 180); // after the screen has shrunk
     });
     const hide = Keyboard.addListener("keyboardDidHide", () => { setKeyboard(0); f.kbTop = 0; });
@@ -358,7 +361,12 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     f.open = null;
     patch(id, { done: true });
     Keyboard.dismiss();
-    const note = takeNote();
+    const split = given.map((g, i) => splitNotes(g, cards[i].type === "gap"));
+    given = split.map((x) => x.answer);
+    const asked = notesMessage(split.map((x, i) => ({ n: i + 1, notes: x.notes })));
+    const typed = takeNote();
+    const note = [typed, asked].filter(Boolean).join("\n\n");
+    if (asked) add({ k: "me", id: nid(), text: asked, note: true });
     setTyping(true);
     const rows: Row[] = await Promise.all(cards.map(async (c, i): Promise<Row> => {
       const g = given[i] ?? "";
@@ -653,7 +661,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       ) : null}
 
       <View onLayout={(e) => { f.composerH = e.nativeEvent.layout.height; }}>
-      <View style={[styles.composer, { paddingBottom: 10 }]}>
+      <View ref={composerBox} style={[styles.composer, { paddingBottom: 10 }]}>
         <TextInput value={text} onChangeText={setText} multiline placeholderTextColor={C.faint}
           placeholder={answering ? "Add a note or question …" : "Ask anything …"}
           style={[styles.input, noteMode && { borderColor: A.word.fg }]} />
