@@ -1,6 +1,6 @@
 // Deutsch: Martin's German course as an app (Motive A2, continued from the laptop sessions).
 // Three tabs: Start (the home screen, where the app opens; "Los geht's" opens the tutor chat, full screen, which guides
-// through today's plan), Lesen (reading & listening, coming soon), Karte (the way to A2 and settings). Tabs stay mounted, so switching never loses a
+// through today's plan), Lesen (topics from his life: scene, story, translation, role-play), Karte (the way to A2 and settings). Tabs stay mounted, so switching never loses a
 // half-answered card.
 import { Ionicons } from "@expo/vector-icons";
 import { JetBrainsMono_400Regular, JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono";
@@ -15,13 +15,14 @@ import { UpdateBanner } from "./src/components/UpdateBanner";
 import { SelectionCtx, WordTap, type Selection } from "./src/learn/DeText";
 import { SelectionBar } from "./src/learn/SelectionBar";
 import { TranslateSheet } from "./src/learn/TranslateSheet";
-import type { Mode } from "./src/lib/types";
+import type { Mode, Topic } from "./src/lib/types";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { WordPopup } from "./src/learn/WordPopup";
 import { syncBundle } from "./src/lib/bundle";
 import { flush } from "./src/lib/offline";
 import { loadWords } from "./src/lib/words";
 import { LesenScreen } from "./src/screens/LesenScreen";
+import { TopicScreen } from "./src/topic/TopicScreen";
 import { TutorScreen } from "./src/tutor/TutorScreen";
 import { KarteScreen } from "./src/screens/KarteScreen";
 import { C, F } from "./src/theme";
@@ -55,7 +56,9 @@ function Main() {
   const [tab, setTab] = useState<Tab>("start");
   // a round in progress (opened from Start): its mode, and a counter so the same mode twice still starts fresh
   const [session, setSession] = useState<{ mode: Mode | "resume"; n: number } | null>(null);
-  const inLesson = tab === "start" && !!session;
+  // a topic from Lesen & Hören, open full screen (a Topic just written, or the id of one from the list)
+  const [topic, setTopic] = useState<{ t: Topic | string; n: number } | null>(null);
+  const inLesson = (tab === "start" && !!session) || (tab === "lesen" && !!topic);
   const [word, setWord] = useState<{ word: string; sentence: string } | null>(null);
   const [held, setHeld] = useState<{ text: string; ask?: boolean } | null>(null);
   const [sel, setSel] = useState<Selection | null>(null);
@@ -78,7 +81,10 @@ function Main() {
               {t.id === "start" ? (
                 session ? <TutorScreen key={session.n} active={tab === "start"} start={session.mode} onExit={() => setSession(null)} />
                   : <HomeScreen active={tab === "start"} onStart={(mode) => setSession({ mode, n: Date.now() })} onMap={() => setTab("karte")} />
-              ) : t.id === "lesen" ? <LesenScreen /> : <KarteScreen active={tab === "karte"} />}
+              ) : t.id === "lesen" ? (
+                topic ? <TopicScreen key={topic.n} start={topic.t} onExit={() => setTopic(null)} />
+                  : <LesenScreen active={tab === "lesen"} onOpen={(x) => setTopic({ t: x, n: Date.now() })} />
+              ) : <KarteScreen active={tab === "karte"} />}
             </View>
           ))}
         </View>

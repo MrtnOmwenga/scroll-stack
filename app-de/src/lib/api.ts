@@ -5,7 +5,7 @@ import { SERVER } from "./config";
 import { localUri } from "./media";
 import { PING_MS, setPcDown, timedFetch } from "./net";
 import { queue } from "./offline";
-import type { Chip, FragReply, Gloss, Home, MapData, Mode, Msg, Round, Settings, Thread, Verdict, Word } from "./types";
+import type { Chip, FragReply, Gloss, Home, MapData, Mode, Msg, Round, Settings, Thread, Topic, TopicPart, TopicSummary, Verdict, Word } from "./types";
 
 /** The PC answered, with an error (as opposed to not answering at all). */
 export class PcError extends Error {}
@@ -72,6 +72,12 @@ export const api = {
   threads: () => call<Thread[]>("/api/de/threads"),
   thread: (id: number) => call<Msg[]>(`/api/de/threads/${id}`),
   map: () => call<MapData>("/api/de/map"),
+  /** Lesen & Hören: the topics, one topic, a new one (his request, or the tutor picks: ~40 s to write), another set */
+  topics: () => call<TopicSummary[]>("/api/de/topics", undefined, 10_000),
+  topic: (id: string) => call<Topic>(`/api/de/topics/${id}`, undefined, 10_000),
+  newTopic: (b: { request?: string; pick?: boolean }) => call<Topic>("/api/de/topics", b, 150_000),
+  topicMore: (id: string) => call<Topic>(`/api/de/topics/${id}/more`, {}, 150_000),
+  topicDone: (id: string, set: number, part: TopicPart) => send(`/api/de/topics/${id}/done`, { set, part }),
   settings: () => call<Settings>("/api/de/settings"),
   saveSettings: (s: Partial<Settings>) => call<Settings>("/api/de/settings", s),
   /** the offline bundle (bundle.ts); a few hundred KB, so a longer limit */

@@ -29,7 +29,8 @@ import { mistake } from "./srs.ts";
 
 export type Chip = "anders" | "warum" | "schwer" | "mehr" | "laptop" | "hae";
 
-const learner = () => {
+/** DE_DATA/tutor/learner.md: who he is, what has been taught (scope), recurring mistakes. */
+export const learnerProfile = () => {
   const f = join(DE_DATA, "tutor", "learner.md");
   return existsSync(f) ? readFileSync(f, "utf8") : "An A2 German learner (Motive A2), first foreign language.";
 };
@@ -46,7 +47,7 @@ the exercise cards into the chat and marks them; you write the conversation arou
 ${persona()}
 
 About the learner and what has been taught:
-${learner()}
+${learnerProfile()}
 
 How to reply:
 - Answer the actual question in the first sentence. Then at most what makes it click: 2-3 short German examples.

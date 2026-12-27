@@ -12,6 +12,7 @@
 //   GET/POST /api/de/settings                    review_only, new_share
 //   POST /api/de/frag                            ask the tutor (main: the one continuous chat); GET /api/de/main = its last messages
 //                                                (GET /api/de/threads, /api/de/threads/:id: the old per-card threads)
+//   GET/POST /api/de/topics, GET /api/de/topics/:id, POST …/:id/more, …/:id/done   Lesen & Hören topics (topics.ts)
 //   POST /api/de/say                             a word or sentence read by a German voice (made once, then kept)
 //   GET  /api/de/health                          content loads and validates (shows the error if not)
 //   /de-media/*                                  audio from DE_DATA/media
@@ -39,6 +40,7 @@ import { ask, type Chip, mainMessages, thread, threads } from "./tutor.ts";
 import { DeBudgetExceeded, say } from "./voice.ts";
 import { BudgetExceeded, record } from "../llm.ts";
 import { bundle } from "./bundle.ts";
+import { create as createTopic, full as fullTopic, list as listTopics, markDone as topicDone, more as moreTopic, opened as topicOpened, PARTS, pick as pickTopic, type Part } from "./topics.ts";
 import { claim, release, stored } from "./seen.ts";
 
 type Answer = {
@@ -234,6 +236,37 @@ export async function deRoutes(app: FastifyInstance) {
   });
   app.get("/api/de/threads", async () => threads());
   app.get("/api/de/main", async () => mainMessages());
+
+  // Lesen & Hören: topics (topics.ts)
+  const topicFail = (reply: { code: (n: number) => { send: (b: unknown) => unknown } }, e: unknown) => {
+    app.log.error(e, "de topic failed");
+    return reply.code(503).send({ error: e instanceof BudgetExceeded ? "The monthly AI budget is used up." : "The tutor couldn't write that just now. Try again in a moment." });
+  };
+  app.get("/api/de/topics", async () => listTopics());
+  app.get<{ Params: { id: string } }>("/api/de/topics/:id", async (req, reply) => {
+    const t = fullTopic(req.params.id);
+    if (!t) return reply.code(404).send({ error: "no such topic" });
+    topicOpened(t.id);
+    return t;
+  });
+  app.post<{ Body: { request?: string; pick?: boolean } }>("/api/de/topics", async (req, reply) => {
+    try {
+      const r = req.body?.request?.trim().slice(0, 200);
+      return req.body?.pick || !r ? await pickTopic() : await createTopic(r);
+    } catch (e) { return topicFail(reply, e); }
+  });
+  app.post<{ Params: { id: string } }>("/api/de/topics/:id/more", async (req, reply) => {
+    try {
+      const t = await moreTopic(req.params.id);
+      return t ?? reply.code(404).send({ error: "no such topic" });
+    } catch (e) { return topicFail(reply, e); }
+  });
+  app.post<{ Params: { id: string }; Body: { set: number; part: string } }>("/api/de/topics/:id/done", async (req, reply) => {
+    const { set, part } = req.body ?? {};
+    if (typeof set !== "number" || !PARTS.includes(part as Part) || !fullTopic(req.params.id)) return reply.code(400).send({ error: "bad request" });
+    topicDone(req.params.id, set, part as Part);
+    return { ok: true };
+  });
   app.get<{ Params: { id: string } }>("/api/de/threads/:id", async (req) => thread(Number(req.params.id)));
 
   app.post<{ Body: { text: string; voice?: string } }>("/api/de/say", async (req, reply) => {

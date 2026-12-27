@@ -106,3 +106,20 @@ export function cardLines(c: Card): { prompt: string; correct: string } {
 export const normalise = (s: string) =>
   s.toLowerCase().replace(/ae/g, "ä").replace(/oe/g, "ö").replace(/ue/g, "ü").replace(/ss/g, "ß")
     .replace(/[.,!?;:"'„“]/g, "").replace(/\s+/g, " ").trim();
+
+// --- Lesen & Hören: topics (server/src/de/topics.ts) ---
+export type TopicPart = "scene" | "story" | "translate" | "talk";
+export type TopicSet = {
+  story: { title: string; text: string; en: string; questions: { q: string; options: string[]; answer: number }[] };
+  translate: { intro: string; items: { en: string; answer: string; hint: string }[] };
+  talk: { role: string; roleEn: string; goal: string; opener: string };
+};
+export type Topic = {
+  id: string; title: string; emoji: string; placeEn: string; createdAt: string;
+  scene: { text: string; en: string; words: { de: string; en: string; note: string }[] };
+  sets: TopicSet[];
+  progress: { lastAt: string | null; sets: Record<TopicPart, boolean>[] };
+  picked?: "revisit" | "new";
+};
+export type TopicSummary = { id: string; title: string; emoji: string; placeEn: string; createdAt: string; lastAt: string | null;
+  sets: number; current: number; done: Record<TopicPart, boolean> };
