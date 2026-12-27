@@ -5,7 +5,8 @@
 export type CheckConfig = { system: string; schema: object; haiku: string; model: string; effort: "low" | "medium" | "high";
   maxTokens: number; allowed: boolean };
 export type CheckInput = { prompt: string; answer: string[]; given: string; scope?: string };
-export type DirectVerdict = { correct: boolean; corrected: string; feedback: string };
+export type NewWord = { en: string; de: string; note?: string };
+export type DirectVerdict = { correct: boolean; corrected: string; feedback: string; words?: NewWord[] };
 export type Usage = { input_tokens: number; output_tokens: number };
 
 export const checkMessage = (o: CheckInput) =>
@@ -21,7 +22,8 @@ export function parseVerdict(text: string): DirectVerdict | null {
     try {
       const v = JSON.parse(t) as Partial<DirectVerdict>;
       if (v && typeof v.correct === "boolean")
-        return { correct: v.correct, corrected: typeof v.corrected === "string" ? v.corrected : "", feedback: typeof v.feedback === "string" ? v.feedback : "" };
+        return { correct: v.correct, corrected: typeof v.corrected === "string" ? v.corrected : "", feedback: typeof v.feedback === "string" ? v.feedback : "",
+          words: Array.isArray(v.words) ? v.words.filter((w) => w && typeof w.en === "string" && typeof w.de === "string") : [] };
     } catch {}
   }
   return null;

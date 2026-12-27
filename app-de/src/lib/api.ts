@@ -64,7 +64,11 @@ export const api = {
   gloss: (word: string, sentence: string) => call<Gloss>("/api/de/gloss", { word, sentence }),
   translate: (text: string) => call<{ en: string }>("/api/de/translate", { text }),
   say: (text: string, voice: "F" | "M" = "F") => call<{ url: string }>("/api/de/say", { text, voice }),
-  frag: (b: { threadId?: number; cardId?: string; body?: string; chip?: Chip; clientId: string }) => call<FragReply>("/api/de/frag", b, 90_000),
+  /** ask the tutor; main = the one continuous chat; context = what's on screen (the exercise, his answers, the marks) */
+  frag: (b: { threadId?: number; main?: boolean; cardId?: string; body?: string; chip?: Chip; clientId: string; context?: string }) =>
+    call<FragReply>("/api/de/frag", b, 90_000),
+  /** the tutor chat's last messages */
+  main: () => call<{ threadId: number; messages: Msg[] }>("/api/de/main", undefined, 8000),
   threads: () => call<Thread[]>("/api/de/threads"),
   thread: (id: number) => call<Msg[]>(`/api/de/threads/${id}`),
   map: () => call<MapData>("/api/de/map"),

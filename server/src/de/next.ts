@@ -45,7 +45,18 @@ export type NextRound = {
 };
 
 export type StepInfo = { label: string; title: string; no: number; of: number; lesson: number; section: string;
-  sectionTitle: string; minutes: number; cards: number; goals: string[]; roundId: string };
+  sectionTitle: string; minutes: number; cards: number; goals: string[]; roundId: string;
+  /** the lesson's title and the section's book pages (Motive: intro page, then A/B/C double pages, then the summary) */
+  lessonTitle: string; pages: number[] };
+
+/** Book pages of a section: the lesson's first page + 1 (A), + 3 (B), + 5 (C) as a double page; the test = the summary page. */
+export function sectionPages(lesson: number, section: string): number[] {
+  const l = content().syllabus?.lessons.find((x) => x.lesson === lesson);
+  const off: Record<string, number> = { A: 1, B: 3, C: 5 };
+  if (!l?.page) return [];
+  if (section === "Test") return [l.page + 7];
+  return off[section] !== undefined ? [l.page + off[section], l.page + off[section] + 1] : [];
+}
 
 /** The steps of a book section: every round of the units with the same lesson + section, in course order. */
 export function stepInfo(unit: Unit, round: Round): StepInfo {
@@ -54,7 +65,9 @@ export function stepInfo(unit: Unit, round: Round): StepInfo {
   const first = content().units.find((u) => u.lesson === unit.lesson && u.section === unit.section)!;
   return { label: round.step ?? "Schritt", title: round.title ?? unit.title, no, of: steps.length, lesson: unit.lesson,
     section: unit.section, sectionTitle: first.title, minutes: minutes(round.cards), cards: round.cards.length,
-    goals: no === 1 ? first.goals : [], roundId: round.id };
+    goals: no === 1 ? first.goals : [], roundId: round.id,
+    lessonTitle: content().syllabus?.lessons.find((l) => l.lesson === unit.lesson)?.title ?? unit.title,
+    pages: sectionPages(unit.lesson, unit.section) };
 }
 
 let poolStamp = "";

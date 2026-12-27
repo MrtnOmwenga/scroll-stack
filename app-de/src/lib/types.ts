@@ -25,7 +25,9 @@ export type Served = Card & { meta: { kind: Kind; mistakeId?: number; pool?: boo
 
 /** Where a new round sits in its book section (step n of m) and what it asks of you. */
 export type StepInfo = { label: string; title: string; no: number; of: number; lesson: number; section: string;
-  sectionTitle: string; minutes: number; cards: number; goals: string[]; roundId: string };
+  sectionTitle: string; minutes: number; cards: number; goals: string[]; roundId: string;
+  /** missing in old offline bundles */
+  lessonTitle?: string; pages?: number[] };
 
 export type Round = {
   id: string;
@@ -44,7 +46,9 @@ export type Round = {
 
 export type Word = { de: string; en: string; note: string; lesson: string; gender: "der" | "die" | "das" | null; key: string; pic?: string };
 
-export type Verdict = { correct: boolean; corrected: string; feedback: string };
+export type Verdict = { correct: boolean; corrected: string; feedback: string;
+  /** the German for each <English> placeholder he wrote */
+  words?: { en: string; de: string; note?: string }[] };
 
 export type Msg = { id: number; author: "me" | "tutor"; body: string; for_laptop: boolean; created_at: string };
 export type Thread = { id: number; card_id: string | null; concept: string | null; created_at: string; last: string | null; last_at: string | null };

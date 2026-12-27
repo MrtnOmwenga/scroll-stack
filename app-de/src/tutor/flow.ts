@@ -1,0 +1,38 @@
+// How a round becomes exercises in the tutor chat. Like the laptop sessions (his feedback, 27 Dec): one exercise at a
+// time with several items, not one question at a time. Short typed cards (gaps, translations) in a row become one
+// exercise of up to 6 items, answered together and sent with one button. Every other card (a rule, a listening, a
+// reading, multiple choice, tiles, a writing task) stays one card of its own.
+import { normalise, type Served } from "../lib/types";
+
+export const MAX_ITEMS = 6;
+
+/** A short typed card: one line to type, no picture of its own (a picture starts a new exercise). */
+export const groupable = (c: Served) => c.type === "gap" || (c.type === "type" && !c.long && !c.questions?.length);
+
+/** A writing task: long, or with questions to answer (the <English> placeholder flow). */
+export const isWriting = (c: Served) => c.type === "type" && (!!c.long || !!c.questions?.length);
+
+export function exercises(cards: Served[]): Served[][] {
+  const out: Served[][] = [];
+  for (const c of cards) {
+    const last = out.at(-1);
+    if (groupable(c) && last && groupable(last[0]) && last.length < MAX_ITEMS && !c.image) last.push(c);
+    else out.push([c]);
+  }
+  return out;
+}
+
+/** The label at the top of a group ("LÜCKEN · 4 SÄTZE"). */
+export function groupLabel(cards: Served[], warmup: boolean) {
+  const kind = cards.every((c) => c.type === "gap") ? "LÜCKEN · FILL THE GAPS" : cards.every((c) => c.type === "type") ? "AUF DEUTSCH · IN GERMAN" : "AUFGABE · EXERCISE";
+  return `${warmup ? "WARM-UP · " : ""}${kind} · ${cards.length} ${cards.length === 1 ? "SATZ" : "SÄTZE"}`;
+}
+
+/** A gap card's answer is right (the same normalising as everywhere: case, ae/oe/ue/ss, punctuation). */
+export const gapRight = (c: Extract<Served, { type: "gap" }>, given: string) => c.answer.some((a) => normalise(a) === normalise(given));
+
+/** The gap sentence with a word in it ("Er ist größer als ich."). */
+export const fillGap = (text: string, word: string) => text.replace("___", word || "…");
+
+/** <English> placeholders in a text. */
+export const placeholders = (s: string) => [...s.matchAll(/<([^<>]+)>/g)].map((m) => m[1].trim()).filter(Boolean);

@@ -17,6 +17,11 @@ const Verdict = z.object({
   correct: z.boolean(),
   corrected: z.string().describe("the learner's answer with every error fixed (or unchanged if right)"),
   feedback: z.string().describe("one or two short sentences in English: what was wrong and the rule; empty if perfect"),
+  words: z.array(z.object({
+    en: z.string().describe("the English placeholder, without the brackets"),
+    de: z.string().describe("the German word as a dictionary entry: nouns with der/die/das"),
+    note: z.string().describe("nouns: the plural (pl. die …); verbs: regular, or the irregular forms; else short usage"),
+  })).describe("one per <placeholder> in the learner's text, in order; empty if there are none"),
 });
 export type Verdict = z.infer<typeof Verdict>;
 
@@ -52,7 +57,7 @@ export const checkMessage = (o: { prompt: string; answer: string[]; given: strin
 
 export async function check(o: { prompt: string; answer: string[]; given: string; scope?: string }): Promise<Verdict> {
   const g = normalise(o.given);
-  if (o.answer.some((a) => normalise(a) === g)) return { correct: true, corrected: o.given, feedback: "" };
+  if (o.answer.some((a) => normalise(a) === g)) return { correct: true, corrected: o.given, feedback: "", words: [] };
   return json({
     purpose: "de-check",
     model: checkModel(o.given),

@@ -34,7 +34,8 @@ export function TranslateSheet({ text, ask: askFirst, onClose }: { text: string 
     const i = talk.length;
     setTalk([...talk, { me: b, tutor: null }]);
     try {
-      const r = await api.frag({ threadId: thread, body: thread ? b : `About this text: „${text}“\n${b}`, clientId: newId() });
+      // into the one tutor thread (his request, 27 Dec), with the text it's about the first time
+      const r = await api.frag({ main: true, body: thread ? b : `About this text: „${text}“\n${b}`, clientId: newId() });
       setThread(r.threadId);
       setTalk((t) => t.map((x, j) => (j === i ? { ...x, tutor: r.reply } : x)));
     } catch {

@@ -1,6 +1,6 @@
 // Deutsch: Martin's German course as an app (Motive A2, continued from the laptop sessions).
-// Three tabs: Start (the home screen, where the app opens; a step or review round opens from there, full screen),
-// Fragen (talks with the tutor), Karte (the way to A2 and settings). Tabs stay mounted, so switching never loses a
+// Three tabs: Start (the home screen, where the app opens; "Los geht's" opens the tutor chat, full screen, which guides
+// through today's plan), Lesen (reading & listening, coming soon), Karte (the way to A2 and settings). Tabs stay mounted, so switching never loses a
 // half-answered card.
 import { Ionicons } from "@expo/vector-icons";
 import { JetBrainsMono_400Regular, JetBrainsMono_700Bold } from "@expo-google-fonts/jetbrains-mono";
@@ -15,23 +15,23 @@ import { UpdateBanner } from "./src/components/UpdateBanner";
 import { SelectionCtx, WordTap, type Selection } from "./src/learn/DeText";
 import { SelectionBar } from "./src/learn/SelectionBar";
 import { TranslateSheet } from "./src/learn/TranslateSheet";
-import { LearnScreen } from "./src/learn/LearnScreen";
 import type { Mode } from "./src/lib/types";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { WordPopup } from "./src/learn/WordPopup";
 import { syncBundle } from "./src/lib/bundle";
 import { flush } from "./src/lib/offline";
 import { loadWords } from "./src/lib/words";
-import { FragenScreen } from "./src/screens/FragenScreen";
+import { LesenScreen } from "./src/screens/LesenScreen";
+import { TutorScreen } from "./src/tutor/TutorScreen";
 import { KarteScreen } from "./src/screens/KarteScreen";
 import { C, F } from "./src/theme";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-type Tab = "start" | "fragen" | "karte";
+type Tab = "start" | "lesen" | "karte";
 const TABS: { id: Tab; label: string; en: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { id: "start", label: "Start", en: "home", icon: "home-outline" },
-  { id: "fragen", label: "Fragen", en: "ask the tutor", icon: "chatbubbles-outline" },
+  { id: "lesen", label: "Lesen", en: "read & listen", icon: "book-outline" },
   { id: "karte", label: "Karte", en: "map & settings", icon: "map-outline" },
 ];
 
@@ -76,9 +76,9 @@ function Main() {
           {TABS.map((t) => (
             <View key={t.id} style={[StyleSheet.absoluteFill, { display: tab === t.id ? "flex" : "none" }]}>
               {t.id === "start" ? (
-                session ? <LearnScreen key={session.n} active={tab === "start"} start={session.mode} onExit={() => setSession(null)} />
+                session ? <TutorScreen key={session.n} active={tab === "start"} start={session.mode} onExit={() => setSession(null)} />
                   : <HomeScreen active={tab === "start"} onStart={(mode) => setSession({ mode, n: Date.now() })} onMap={() => setTab("karte")} />
-              ) : t.id === "fragen" ? <FragenScreen active={tab === "fragen"} /> : <KarteScreen active={tab === "karte"} />}
+              ) : t.id === "lesen" ? <LesenScreen /> : <KarteScreen active={tab === "karte"} />}
             </View>
           ))}
         </View>

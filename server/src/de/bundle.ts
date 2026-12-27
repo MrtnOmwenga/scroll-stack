@@ -136,6 +136,7 @@ export async function bundle() {
   for (const r of [...steps, ...reviews]) {
     if (r.scene) mediaOf(r.scene, paths);
     for (const x of r.cards) mediaOf(x, paths);
+    for (const n of r.step?.pages ?? []) paths.add(`img/book/S${n}.webp`); // the "Buch S." pages in the tutor chat
   }
   const wordList = words();
   for (const w of wordList) if (w.pic?.startsWith("img/")) paths.add(w.pic);

@@ -1,4 +1,7 @@
-// "? Frag": a private thread with the tutor, opened from any card (or from the Fragen tab without a card).
+// The tutor chat. Since 27 Dec (his request) everything goes into ONE continuous thread, "main" (de_threads.concept =
+// 'main'), like the laptop sessions: lesson steps, questions, notes sent with answers. The app sends a short "session"
+// context with each message (the exercise on screen, his answers and how they were marked), and the tutor speaks as
+// the persona in DE_DATA/tutor/persona.md. Older card threads ("? Frag" before 27 Dec) stay in the DB.
 // The phone waits for the reply (a few seconds), so there's no background job or push for it.
 //
 // What the tutor sees: the card (what was asked and the answer), the concept, your last answers on that concept,
@@ -31,8 +34,16 @@ const learner = () => {
   return existsSync(f) ? readFileSync(f, "utf8") : "An A2 German learner (Motive A2), first foreign language.";
 };
 
-const SYSTEM = () => `You are the tutor inside a personal German-learning app. You answer the learner's questions about
-the card they're looking at, like a patient private tutor in a chat.
+const persona = () => {
+  const f = join(DE_DATA, "tutor", "persona.md");
+  return existsSync(f) ? readFileSync(f, "utf8") : "";
+};
+
+const SYSTEM = () => `You are the tutor inside a personal German-learning app: one continuous chat in which you guide the
+learner through his course book, exercise by exercise, and answer his questions and notes along the way. The app drops
+the exercise cards into the chat and marks them; you write the conversation around them.
+
+${persona()}
 
 About the learner and what has been taught:
 ${learner()}
@@ -95,6 +106,21 @@ export async function thread(id: number) {
   return sql`SELECT id, author, body, for_laptop, created_at FROM de_messages WHERE thread_id = ${id} ORDER BY id`;
 }
 
+/** The one continuous thread (made on first use). */
+export async function mainThread(): Promise<number> {
+  const [t] = await sql`SELECT id FROM de_threads WHERE concept = 'main' AND card_id IS NULL ORDER BY id LIMIT 1`;
+  if (t) return t.id as number;
+  const [n] = await sql`INSERT INTO de_threads (card_id, concept) VALUES (NULL, 'main') RETURNING id`;
+  return n.id as number;
+}
+
+/** The main thread's last messages, oldest first (the chat shows them above today's session). */
+export async function mainMessages(limit = 40) {
+  const id = await mainThread();
+  const rows = await sql`SELECT id, author, body, for_laptop, created_at FROM de_messages WHERE thread_id = ${id} ORDER BY id DESC LIMIT ${limit}`;
+  return { threadId: id, messages: rows.reverse() };
+}
+
 export async function threads() {
   return sql`SELECT t.id, t.card_id, t.concept, t.created_at,
       (SELECT body FROM de_messages m WHERE m.thread_id = t.id ORDER BY id DESC LIMIT 1) AS last,
@@ -103,7 +129,8 @@ export async function threads() {
 }
 
 /** Ask the tutor. Returns the thread id, the tutor's reply and, for "mehr", the new practice cards. */
-export async function ask(o: { threadId?: number; cardId?: string | null; body?: string; chip?: Chip; clientId?: string }) {
+export async function ask(o: { threadId?: number; main?: boolean; cardId?: string | null; body?: string; chip?: Chip; clientId?: string;
+  context?: string }) {
   if (o.clientId) {
     const [dup] = await sql`SELECT thread_id FROM de_messages WHERE client_id = ${o.clientId}`;
     if (dup) {
@@ -112,7 +139,7 @@ export async function ask(o: { threadId?: number; cardId?: string | null; body?:
     }
   }
   const ctx = await cardContext(o.cardId ?? null);
-  let threadId = o.threadId;
+  let threadId = o.main ? await mainThread() : o.threadId;
   if (!threadId) {
     const [t] = await sql`INSERT INTO de_threads (card_id, concept) VALUES (${o.cardId ?? null}, ${ctx.concept}) RETURNING id`;
     threadId = t.id as number;
@@ -133,8 +160,9 @@ export async function ask(o: { threadId?: number; cardId?: string | null; body?:
     return { threadId, reply, cards: [] as Card[] };
   }
 
-  const turns = (await thread(threadId)).slice(-6).map((m) => `${m.author === "me" ? "Learner" : "Tutor"}: ${m.body}`).join("\n");
+  const turns = (await thread(threadId)).slice(o.main ? -12 : -6).map((m) => `${m.author === "me" ? "Learner" : "Tutor"}: ${m.body}`).join("\n");
   const context = [
+    o.context ? `What's on his screen right now (from the app):\n${o.context}` : "",
     ctx.card ? `The card: ${JSON.stringify(ctx.card)}` : "No card: a general question.",
     ctx.concept ? `Concept: ${ctx.concept}` : "",
     await history(ctx.concept),

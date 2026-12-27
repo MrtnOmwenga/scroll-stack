@@ -10,7 +10,8 @@
 //   POST /api/de/translate                       hold to translate: a German text in English (Haiku, cached)
 //   GET  /api/de/map                             progress per unit and per concept
 //   GET/POST /api/de/settings                    review_only, new_share
-//   POST /api/de/frag                            ask the tutor (? Frag); GET /api/de/threads, /api/de/threads/:id
+//   POST /api/de/frag                            ask the tutor (main: the one continuous chat); GET /api/de/main = its last messages
+//                                                (GET /api/de/threads, /api/de/threads/:id: the old per-card threads)
 //   POST /api/de/say                             a word or sentence read by a German voice (made once, then kept)
 //   GET  /api/de/health                          content loads and validates (shows the error if not)
 //   /de-media/*                                  audio from DE_DATA/media
@@ -34,7 +35,7 @@ import { words } from "./words.ts";
 import { gloss } from "./gloss.ts";
 import { translate } from "./translate.ts";
 import { harvest } from "./harvest.ts";
-import { ask, type Chip, thread, threads } from "./tutor.ts";
+import { ask, type Chip, mainMessages, thread, threads } from "./tutor.ts";
 import { DeBudgetExceeded, say } from "./voice.ts";
 import { BudgetExceeded, record } from "../llm.ts";
 import { bundle } from "./bundle.ts";
@@ -218,12 +219,13 @@ export async function deRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post<{ Body: { threadId?: number; cardId?: string; body?: string; chip?: Chip; clientId?: string } }>("/api/de/frag", async (req, reply) => {
+  app.post<{ Body: { threadId?: number; main?: boolean; cardId?: string; body?: string; chip?: Chip; clientId?: string; context?: string } }>("/api/de/frag", async (req, reply) => {
     const b = req.body ?? {};
     const chips = ["anders", "warum", "schwer", "mehr", "laptop", "hae"];
     if (!b.body?.trim() && !(b.chip && chips.includes(b.chip))) return reply.code(400).send({ error: "ask something or pick a chip" });
     try {
-      return await ask({ threadId: b.threadId, cardId: b.cardId ?? null, body: b.body?.slice(0, 2000), chip: b.chip, clientId: b.clientId });
+      return await ask({ threadId: b.threadId, main: !!b.main, cardId: b.cardId ?? null, body: b.body?.slice(0, 2000), chip: b.chip,
+        clientId: b.clientId, context: b.context?.slice(0, 4000) });
     } catch (e) {
       app.log.error(e, "de frag failed");
       if (e instanceof BudgetExceeded) return reply.code(503).send({ error: "The monthly AI budget is used up. Save the question for the laptop instead." });
@@ -231,6 +233,7 @@ export async function deRoutes(app: FastifyInstance) {
     }
   });
   app.get("/api/de/threads", async () => threads());
+  app.get("/api/de/main", async () => mainMessages());
   app.get<{ Params: { id: string } }>("/api/de/threads/:id", async (req) => thread(Number(req.params.id)));
 
   app.post<{ Body: { text: string; voice?: string } }>("/api/de/say", async (req, reply) => {
