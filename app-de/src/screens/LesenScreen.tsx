@@ -1,6 +1,6 @@
 // Lesen & Hören: where easy reading and listening will live (his request, 27 Dec: replaces the Fragen tab, now that
-// every talk with the tutor is in the one chat). Coming soon: stories at his level, translation practice, simple
-// conversations. The research behind it: lots of easy, understandable input next to the course (Krashen; extensive
+// every talk with the tutor is in the one chat). Coming soon: scenes on request to talk about (his idea, 27 Dec;
+// works in the chat already), stories at his level, translation practice, simple conversations. The research behind it: lots of easy, understandable input next to the course (Krashen; extensive
 // reading and listening).
 import { Ionicons } from "@expo/vector-icons";
 import { ScrollView, View } from "react-native";
@@ -8,6 +8,7 @@ import { T } from "../components/T";
 import { A, C, F, R } from "../theme";
 
 const PARTS: { icon: keyof typeof Ionicons.glyphMap; title: string; en: string; text: string; color: { bg: string; fg: string } }[] = [
+  { icon: "image-outline", title: "Szenen", en: "scenes", text: "Ask for a scene (a matatu, the gym, a market) and talk about it with the tutor. Missing words go in <English>. Already works in the lesson chat: just ask for one.", color: A.review },
   { icon: "book-outline", title: "Geschichten", en: "stories", text: "Short stories with only the words and grammar you know, to read and to listen to.", color: A.next },
   { icon: "swap-horizontal-outline", title: "Übersetzen", en: "translation", text: "Little texts from your life (messages, plans, Jesse at the gym) to put into German.", color: A.word },
   { icon: "chatbubbles-outline", title: "Gespräche", en: "simple conversations", text: "Everyday chats with the tutor in German: at the shop, on the phone, meeting someone new.", color: A.ask },
