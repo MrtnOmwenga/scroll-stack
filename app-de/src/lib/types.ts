@@ -1,6 +1,6 @@
 // The shapes the server sends (server/src/de/content.ts and next.ts). Every card carries its own answer and a
 // one-line explanation, so the phone checks closed cards itself.
-type Base = { id: string; concept?: string; explain?: string; en?: string };
+type Base = { id: string; concept?: string; explain?: string; en?: string; image?: string; imageAlt?: string };
 export type Ask = { q: string; options: string[]; answer: number };
 export type Line = { speaker: string; text: string; voice?: "F" | "M" };
 
@@ -17,7 +17,7 @@ export type Card = Base & (
   | { type: "info"; title: string; body: string }
 );
 
-export type Scene = { title: string; text?: string; en?: string; audio?: string; start?: number; end?: number; lines?: Line[] };
+export type Scene = { title: string; text?: string; en?: string; image?: string; imageAlt?: string; audio?: string; start?: number; end?: number; lines?: Line[] };
 export type Gloss = { de: string; en: string; note: string; form: string };
 
 export type Kind = "new" | "review" | "mistake" | "practice" | "redo";

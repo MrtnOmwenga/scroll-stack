@@ -1,3 +1,5 @@
+import { View } from "react-native";
+import { Picture } from "../../components/Picture";
 import type { Served } from "../../lib/types";
 import type { Answer } from "./common";
 import { ClipCard, InfoCard, PatternCard, ReadCard, WordsCard } from "./Content";
@@ -5,6 +7,19 @@ import { GapCard, MatchCard, McqCard, TilesCard, TypeCard } from "./Practice";
 
 /** One card of any type (the component kit: each type is one layout). */
 export function CardView({ card, done, onAnswer }: { card: Served; done: boolean; onAnswer: Answer }) {
+  // a card's picture goes above it (word cards show theirs on the answer side instead, in WordsCard)
+  if (card.image && card.type !== "words") {
+    return (
+      <View style={{ gap: 14 }}>
+        <Picture path={card.image} alt={card.imageAlt} />
+        <CardBody card={card} done={done} onAnswer={onAnswer} />
+      </View>
+    );
+  }
+  return <CardBody card={card} done={done} onAnswer={onAnswer} />;
+}
+
+function CardBody({ card, done, onAnswer }: { card: Served; done: boolean; onAnswer: Answer }) {
   const p = { done, onAnswer };
   switch (card.type) {
     case "mcq": return <McqCard card={card} {...p} />;

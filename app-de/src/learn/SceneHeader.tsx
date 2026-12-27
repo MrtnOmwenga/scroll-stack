@@ -3,6 +3,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
+import { Picture } from "../components/Picture";
 import { T } from "../components/T";
 import type { Scene } from "../lib/types";
 import { C, R } from "../theme";
@@ -20,7 +21,8 @@ export function SceneHeader({ scene }: { scene: Scene }) {
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={C.muted} />
       </Pressable>
       {open ? (
-        <ScrollView style={{ maxHeight: 220 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 12, gap: 10 }} nestedScrollEnabled>
+        <ScrollView style={{ maxHeight: scene.image ? 340 : 220 }} contentContainerStyle={{ paddingHorizontal: 12, paddingBottom: 12, gap: 10 }} nestedScrollEnabled>
+          {scene.image ? <Picture path={scene.image} alt={scene.imageAlt} maxHeight={170} /> : null}
           {scene.audio ? <PlayButton audio={scene.audio} start={scene.start} end={scene.end} /> : null}
           {scene.lines?.length ? (
             scene.lines.map((l, i) => (

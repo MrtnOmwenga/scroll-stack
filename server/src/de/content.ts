@@ -33,6 +33,9 @@ const base = {
   explain: z.string().optional(),
   /** English gloss, shown on tap */
   en: z.string().optional(),
+  /** a picture shown above the card (path under media/, e.g. img/L10-coats.webp) and its description */
+  image: z.string().optional(),
+  imageAlt: z.string().optional(),
 };
 
 /** The component kit: each card type is one layout on the phone. */
@@ -74,6 +77,7 @@ export const Scene = z.object({
   title: z.string(),
   text: z.string().optional(),
   en: z.string().optional(),
+  image: z.string().optional(), imageAlt: z.string().optional(),
   audio: z.string().optional(), start: z.number().optional(), end: z.number().optional(),
   lines: z.array(z.object({ speaker: z.string(), text: z.string(), voice: z.enum(["F", "M"]).optional() })).optional(),
 });
