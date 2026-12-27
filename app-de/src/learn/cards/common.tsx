@@ -1,8 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { T } from "../../components/T";
-import { play, say, stop, type PlayState } from "../../lib/sound";
+import { isSlow, pause, play, position, resume, say, seek, setRate, setSlow, stop, type PlayState } from "../../lib/sound";
 import type { Served } from "../../lib/types";
 import { C, F, R } from "../../theme";
 import { DeText } from "../DeText";
@@ -86,22 +86,92 @@ export function AnswerInput({ done, onSubmit, placeholder, multiline, tall }: { 
   );
 }
 
-/** Play button for audio: a whole file or a stretch of one; long-press plays it slower (0.8×). */
+/** Seconds as 0:07. */
+const mmss = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+
+/** The bar under whatever is playing: drag (or tap) it to jump anywhere, ↺ goes back 5 seconds. It follows the one
+ *  player in sound.ts, so it works for any clip; show it only while something you started is playing or paused. */
+export function SeekRow({ color = C.accent }: { color?: string }) {
+  const [pos, setPos] = useState(position());
+  const [drag, setDrag] = useState<number | null>(null); // 0..1 while the finger is on the bar
+  const bar = useRef({ x0: 0, w: 1 });
+  useEffect(() => {
+    const id = setInterval(() => setPos(position()), 250);
+    return () => clearInterval(id);
+  }, []);
+  const frac = drag ?? (pos.len > 0 ? Math.min(1, pos.t / pos.len) : 0);
+  const at = (pageX: number) => Math.max(0, Math.min(1, (pageX - bar.current.x0) / bar.current.w));
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <View
+          onLayout={(e) => { bar.current.w = Math.max(1, e.nativeEvent.layout.width); }}
+          onStartShouldSetResponder={() => true}
+          onMoveShouldSetResponder={() => true}
+          onResponderTerminationRequest={() => false}
+          onResponderGrant={(e) => { bar.current.x0 = e.nativeEvent.pageX - e.nativeEvent.locationX; setDrag(at(e.nativeEvent.pageX)); }}
+          onResponderMove={(e) => setDrag(at(e.nativeEvent.pageX))}
+          onResponderRelease={(e) => { const f = at(e.nativeEvent.pageX); setDrag(null); seek(f * pos.len); setPos({ ...pos, t: f * pos.len }); }}
+          style={{ height: 28, justifyContent: "center" }}
+          accessibilityLabel="Position · drag to jump"
+        >
+          <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: C.line }}>
+            <View style={{ width: `${frac * 100}%`, height: 4, borderRadius: 2, backgroundColor: color }} />
+          </View>
+          <View pointerEvents="none" style={{ position: "absolute", left: `${frac * 100}%`, marginLeft: -8, width: 16, height: 16,
+            borderRadius: 8, backgroundColor: color }} />
+        </View>
+        <T style={{ fontFamily: F.mono, fontSize: 11, color: C.muted }}>{mmss(frac * pos.len)} / {mmss(pos.len)}</T>
+      </View>
+      <Pressable onPress={() => { const t = Math.max(0, pos.t - 5); seek(t); setPos({ ...pos, t }); }} hitSlop={8} accessibilityLabel="5 Sekunden zurück · back 5 seconds"
+        style={{ alignItems: "center" }}>
+        <Ionicons name="play-back" size={20} color={color} />
+        <T style={{ fontFamily: F.mono, fontSize: 10, color: C.muted }}>5 s</T>
+      </Pressable>
+    </View>
+  );
+}
+
+/** 1× / 0,8×: one switch for all audio (kept while the app is open); changes what's playing right away. */
+export function SpeedToggle({ onChange }: { onChange?: (slow: boolean) => void }) {
+  const [slow, setSlowState] = useState(isSlow());
+  const flip = () => { const v = !slow; setSlow(v); setSlowState(v); setRate(v ? 0.8 : 1); onChange?.(v); };
+  return (
+    <Pressable onPress={flip} accessibilityLabel={slow ? "Normal speed" : "Slower: 0.8 times"}
+      style={{ paddingHorizontal: 12, height: 34, borderRadius: R.pill, borderWidth: 1, justifyContent: "center",
+        borderColor: slow ? C.accent : C.line, backgroundColor: slow ? C.accent + "22" : "transparent" }}>
+      <T style={{ fontFamily: F.semibold, fontSize: 13, color: slow ? C.accent : C.muted }}>{slow ? "0,8×" : "1×"}</T>
+    </Pressable>
+  );
+}
+
+/** Audio player for a whole file or a stretch of one: play/pause, a bar to drag to any point, ↺ 5 s, 1× / 0,8×. */
 export function PlayButton({ audio, start, end, label = "Anhören" }: { audio: string; start?: number; end?: number; label?: string }) {
   const [state, setState] = useState<PlayState>("idle");
-  const go = (rate: number) => {
-    if (state !== "idle") { stop(); return; }
-    play(audio, { start, end, rate, onChange: setState }).catch(() => setState("idle"));
+  const tap = () => {
+    if (state === "idle") play(audio, { start, end, rate: isSlow() ? 0.8 : 1, onChange: setState }).catch(() => setState("idle"));
+    else if (state === "playing") pause();
+    else if (state === "paused") resume();
+    else stop();
   };
+  const on = state === "playing" || state === "paused";
   return (
-    <Pressable onPress={() => go(1)} onLongPress={() => go(0.8)} style={({ pressed }) => [styles.play, pressed && { opacity: 0.7 }]}>
-      {state === "loading" ? <ActivityIndicator size="small" color={C.onAccent} style={{ width: 22 }} />
-        : <Ionicons name={state === "playing" ? "stop" : "play"} size={22} color={C.onAccent} />}
-      <View>
-        <T style={{ fontFamily: F.bold, color: C.onAccent }}>{state === "loading" ? "Lädt … (loading)" : state === "playing" ? "Stopp" : label}</T>
-        <T style={{ fontFamily: F.mono, fontSize: 10, color: C.onAccent, opacity: 0.7 }}>lang drücken = langsamer</T>
+    <View style={{ gap: 8, padding: 10, borderRadius: R.lg, backgroundColor: C.raised }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <Pressable onPress={tap} accessibilityLabel={state === "playing" ? "Pause" : label} hitSlop={6}
+          style={({ pressed }) => [{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+            pressed && { opacity: 0.7 }]}>
+          {state === "loading" ? <ActivityIndicator size="small" color={C.onAccent} />
+            : <Ionicons name={state === "playing" ? "pause" : "play"} size={22} color={C.onAccent} style={state === "playing" ? undefined : { marginLeft: 2 }} />}
+        </Pressable>
+        <View style={{ flex: 1 }}>
+          {on ? <SeekRow /> : (
+            <T style={{ fontFamily: F.bold }}>{state === "loading" ? "Lädt … (loading)" : label}</T>
+          )}
+        </View>
+        <SpeedToggle />
       </View>
-    </Pressable>
+    </View>
   );
 }
 

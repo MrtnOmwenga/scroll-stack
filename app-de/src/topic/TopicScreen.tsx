@@ -2,7 +2,8 @@
 // tabs he can open in any order (the default order is the tabs' order):
 //   Szene        the scene line by line (tap a line to hear it, words tappable), its key words, then a talk about it
 //                with the tutor (picture talk); missing words as <English>
-//   Geschichte   a story in the same place, line by line with audio, then 3 questions
+//   Geschichte   a story in the same place, as listening first (3 passes, like the lesson's clips: hear it with the
+//                text hidden, then read along with the line lit up, then once more without), then 3 questions
 //   Übersetzen   4 sentences from his life, English → German, checked like the lesson's typed answers
 //   Gespräch     a role-play: the tutor plays someone in the scene (the conductor, the stallholder), he has a goal
 // One button next to the box, as in the lesson chat: it sends what's typed (a message, or answers + a note), and with
@@ -13,12 +14,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
 import { T } from "../components/T";
 import { CardView } from "../learn/cards";
-import { EnToggle, SpeakIcon, useSay } from "../learn/cards/common";
+import { EnToggle, SpeakIcon, SpeedToggle, useSay } from "../learn/cards/common";
 import { DeText } from "../learn/DeText";
 import { api, clientId } from "../lib/api";
 import { checkAnswer } from "../lib/bundle";
 import { sfx } from "../lib/sfx";
-import { stop } from "../lib/sound";
+import { isSlow, pause, prefetch, resume, say, stop, type PlayState } from "../lib/sound";
 import type { Served, Topic, TopicPart } from "../lib/types";
 import { A, C, F, R } from "../theme";
 import { Appear, Label, MeBubble, Rich, TutorBubble, Typing } from "../tutor/Bubbles";
@@ -240,7 +241,7 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
         ) : part === "story" ? (
           <>
             <T v="title">{cur.story.title}</T>
-            <Lines text={cur.story.text} en={cur.story.en} />
+            <StoryListen key={`story-${set}`} text={cur.story.text} en={cur.story.en} heardBefore={done.story} />
             <Label>FRAGEN · QUESTIONS</Label>
             {questions.map((q, i) => (
               <View key={q.id} style={styles.card}>
@@ -349,6 +350,111 @@ function Line({ text }: { text: string }) {
     <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
       <Pressable onPress={() => speak(text.slice(0, 300))} hitSlop={8} style={{ paddingTop: 3 }}><SpeakIcon state={state} size={18} /></Pressable>
       <View style={{ flex: 1 }}><DeText style={{ fontSize: 17, lineHeight: 25 }}>{text}</DeText></View>
+    </View>
+  );
+}
+
+const PASSES = [
+  { title: "1 · Erst hören", en: "listen first, no text" },
+  { title: "2 · Mit Text", en: "read along; tap a line to hear it from there" },
+  { title: "3 · Ohne Text", en: "once more, just listening" },
+];
+
+/** The story as a listening exercise: the lines are played one after another (each made once on the PC, then kept),
+ *  the line being read lights up; ⏮ goes back a line, ⏸ pauses, 1× / 0,8× as everywhere. */
+function StoryListen({ text, en, heardBefore }: { text: string; en: string; heardBefore: boolean }) {
+  const lines = useMemo(() => text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => l.slice(0, 300)), [text]);
+  const [pass, setPass] = useState(heardBefore ? 1 : 0);
+  const [state, setState] = useState<PlayState>("idle");
+  const [at, setAt] = useState<number | null>(null); // the line playing (or paused)
+  const run = useRef(0); // each start/jump/stop is a new run; an older run's "finished" mustn't move on
+  useEffect(() => () => { run.current++; stop(); }, []);
+
+  const playFrom = (i: number) => {
+    const me = ++run.current;
+    if (i >= lines.length) { stop(); setAt(null); setState("idle"); return; }
+    setAt(i);
+    if (i + 1 < lines.length) prefetch(lines[i + 1]);
+    say(lines[i], (s) => {
+      if (run.current !== me) return;
+      if (s === "idle") playFrom(i + 1); // this line ended: the next one
+      else setState(s);
+    }, isSlow() ? 0.8 : 1).catch(() => { if (run.current === me) { setState("idle"); setAt(null); } });
+  };
+  const halt = () => { run.current++; stop(); setAt(null); setState("idle"); };
+  const main = () => {
+    if (state === "playing") pause();
+    else if (state === "paused") resume();
+    else if (state === "loading") halt();
+    else playFrom(0);
+  };
+  const go = (p: number) => { halt(); setPass(p); };
+  const on = at !== null;
+
+  return (
+    <View style={[styles.card, { gap: 12 }]}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flexDirection: "row", gap: 6, flex: 1 }}>
+          {PASSES.map((x, i) => (
+            <Pressable key={i} onPress={() => go(i)} hitSlop={8} accessibilityLabel={x.title}
+              style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= pass ? C.accent : C.line }} />
+          ))}
+        </View>
+        <SpeedToggle />
+      </View>
+      <View style={{ gap: 2 }}>
+        <T v="label">Hören {PASSES[pass].title}</T>
+        <T v="small">{PASSES[pass].en}</T>
+      </View>
+
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <Pressable onPress={main} accessibilityLabel={state === "playing" ? "Pause" : "Anhören"}
+          style={({ pressed }) => [{ width: 50, height: 50, borderRadius: 25, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+            pressed && { opacity: 0.7 }]}>
+          {state === "loading" && !on ? <ActivityIndicator size="small" color={C.onAccent} />
+            : <Ionicons name={state === "playing" ? "pause" : "play"} size={24} color={C.onAccent} style={state === "playing" ? undefined : { marginLeft: 2 }} />}
+        </Pressable>
+        {on ? (
+          <>
+            <Pressable onPress={() => playFrom(Math.max(0, (at ?? 0) - 1))} hitSlop={8} accessibilityLabel="Ein Satz zurück · back one line">
+              <Ionicons name="play-skip-back" size={22} color={C.accent} />
+            </Pressable>
+            <Pressable onPress={() => playFrom((at ?? 0) + 1)} hitSlop={8} accessibilityLabel="Nächster Satz · next line">
+              <Ionicons name="play-skip-forward" size={22} color={C.accent} />
+            </Pressable>
+            <View style={{ flex: 1, gap: 4 }}>
+              <View style={{ flexDirection: "row", gap: 3 }}>
+                {lines.map((_, i) => <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= (at ?? -1) ? C.accent : C.line }} />)}
+              </View>
+              <T style={{ fontFamily: F.mono, fontSize: 11, color: C.muted }}>Satz {(at ?? 0) + 1} / {lines.length}{state === "loading" ? " · lädt …" : ""}</T>
+            </View>
+            <Pressable onPress={halt} hitSlop={8} accessibilityLabel="Stopp"><Ionicons name="stop" size={20} color={C.muted} /></Pressable>
+          </>
+        ) : (
+          <T style={{ fontFamily: F.bold, flex: 1 }}>{pass === 0 ? "Anhören" : "Nochmal anhören"} <T v="meta">· {lines.length} Sätze</T></T>
+        )}
+      </View>
+
+      {pass === 1 ? (
+        <View style={{ gap: 4 }}>
+          {lines.map((l, i) => (
+            <Pressable key={i} onPress={() => playFrom(i)} style={{ padding: 6, borderRadius: R.sm, backgroundColor: at === i ? C.accent + "1F" : "transparent" }}>
+              <DeText style={{ fontSize: 17, lineHeight: 25 }}>{l}</DeText>
+            </Pressable>
+          ))}
+          <View style={{ padding: 6 }}><EnToggle en={en} /></View>
+        </View>
+      ) : null}
+      {pass === 2 ? <T v="small">Hörst du jetzt mehr als beim ersten Mal? · Do you catch more than the first time?</T> : null}
+
+      {pass < 2 ? (
+        <Pressable onPress={() => go(pass + 1)} hitSlop={6} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <T style={{ fontFamily: F.semibold, color: C.accent }}>{pass === 0 ? "Jetzt mit Text · now with the text" : "Ohne Text nochmal · once more, no text"}</T>
+          <Ionicons name="arrow-forward" size={16} color={C.accent} />
+        </Pressable>
+      ) : (
+        <Pressable onPress={() => go(1)} hitSlop={6}><T v="meta" color={C.faint}>Text wieder zeigen · show the text again</T></Pressable>
+      )}
     </View>
   );
 }

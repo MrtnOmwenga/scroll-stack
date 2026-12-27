@@ -3,7 +3,7 @@
 //   1. The tutor says hello and shows today's plan (the warm-up from his reviews, then the next book steps, with
 //      minutes). The header shows the lesson, the section, the book page ("Buch S. 80" opens it) and the plan as
 //      segments.
-//   2. The tutor drops one exercise at a time into the chat: several short items together (one "Abschicken"), or one
+//   2. The tutor drops one exercise at a time into the chat: several short items together (one send), or one
 //      card (a rule, a listening, a reading, a writing task).
 //   3. ONE button, next to the box at the bottom (his feedback, 27 Dec: two buttons got mixed up, and "Weiter" floated
 //      on its own). While an exercise is open, ➜ sends his answers together with what's in the box (a note); with
@@ -62,7 +62,7 @@ const WRONG = ["Nicht ganz.", "Fast!", "Knapp daneben."];
 const pick = (xs: string[]) => xs[Math.floor(Math.random() * xs.length)];
 const greeting = () => {
   const h = new Date().getHours();
-  return h < 11 ? "Guten Morgen" : h < 17 ? "Hallo" : h < 22 ? "Guten Abend" : "Noch wach?";
+  return h < 11 ? "Guten Morgen" : h < 17 ? "Hallo" : h < 22 ? "Guten Abend" : "Noch wach";
 };
 const WARMUP_GAP = 3; // hours
 const CARDS: Item["k"][] = ["group", "single", "writing", "scene"];
@@ -202,7 +202,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     f.score = { right: 0, graded: 0 };
     if (r.step) setStep(r.step);
     if (r.kind === "review") {
-      say(`**Warm-up:** ${r.cards.length} cards from your reviews. Answer each exercise in one go, then press Abschicken. Ask me anything in between.`);
+      say(`**Warm-up:** ${r.cards.length} cards from your reviews. Fill in the answers, then press ➜ next to the box. Ask me anything in between.`);
     } else if (r.step) {
       const s = r.step;
       const pages = s.pages?.length ? ` · book p. ${s.pages.join("–")}` : "";
@@ -515,7 +515,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       const week = home && home.week.days > 1 ? ` This week: ${home.week.days} days of practice${home.week.accuracy !== null ? `, ${home.week.accuracy} % right` : ""}.` : "";
       const off = h.offline ? "\n\n(The PC is out of reach right now, so we're using the offline pack.)" : "";
       setItems([...hist,
-        { k: "tutor", id: nid(), text: `${greeting()}, Martin!${week}${off}` },
+        { k: "tutor", id: nid(), text: `${greeting() === "Noch wach" ? "Noch wach, Martin? 🌙" : `${greeting()}, Martin!`}${week}${off}` },
         p.length ? { k: "plan", id: nid(), plan: p } : { k: "tutor", id: nid(), text: "Nothing is due and no new step is ready today. Ask me anything!" },
       ]);
       if (p.length) setChips([{ label: "Los geht's", en: "let's go", primary: true, run: () => { add({ k: "me", id: nid(), text: "Los geht's!" }); runPlan(0); } }]);

@@ -8,10 +8,10 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { T } from "../../components/T";
-import { isSlow, play, setSlow, stop, type PlayState } from "../../lib/sound";
+import { isSlow, pause, play, resume, stop, type PlayState } from "../../lib/sound";
 import { C, F, R } from "../../theme";
 import { DeText } from "../DeText";
-import { Choices, EnToggle, styles, type CardProps } from "./common";
+import { Choices, EnToggle, SeekRow, SpeedToggle, styles, type CardProps } from "./common";
 
 type Seg = [number, number, string];
 
@@ -33,7 +33,9 @@ export function ClipCard({ card, done, onAnswer }: CardProps<"clip">) {
   useEffect(() => () => stop(), []);
 
   const playAll = () => {
-    if (state !== "idle") { stop(); return; }
+    if (playingSeg === null && state === "playing") { pause(); return; }
+    if (playingSeg === null && state === "paused") { resume(); return; }
+    if (state === "loading") { stop(); return; }
     if (!card.audio) return;
     setPlayingSeg(null);
     play(card.audio, { start: card.start, end: card.end, rate, onChange: (s) => { setState(s); if (s === "idle") { setNow(null); setHeard(true); } }, onTime: setNow })
@@ -61,11 +63,7 @@ export function ClipCard({ card, done, onAnswer }: CardProps<"clip">) {
               style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= pass ? C.accent : C.line }} />
           ))}
         </View>
-        <Pressable onPress={() => { setSlow(!slow); setSlowState(!slow); }} accessibilityLabel={slow ? "Normal speed" : "Slower: 0.8 times"}
-          style={{ paddingHorizontal: 12, height: 34, borderRadius: R.pill, borderWidth: 1, justifyContent: "center",
-            borderColor: slow ? C.accent : C.line, backgroundColor: slow ? C.accent + "22" : "transparent" }}>
-          <T style={{ fontFamily: F.semibold, fontSize: 13, color: slow ? C.accent : C.muted }}>{slow ? "0,8×" : "1×"}</T>
-        </Pressable>
+        <SpeedToggle onChange={setSlowState} />
       </View>
       <View style={{ gap: 2 }}>
         <T v="label">Hören {PASSES[pass].title}</T>
@@ -74,17 +72,19 @@ export function ClipCard({ card, done, onAnswer }: CardProps<"clip">) {
 
       {card.audio ? (
         <Pressable onPress={playAll} style={({ pressed }) => [styles.play, pressed && { opacity: 0.7 }]}
-          accessibilityLabel={state === "playing" && playingSeg === null ? "Stopp" : "Alles anhören · play all"}>
+          accessibilityLabel={state === "playing" && playingSeg === null ? "Pause" : "Alles anhören · play all"}>
           {state === "loading" && playingSeg === null ? <ActivityIndicator size="small" color={C.onAccent} style={{ width: 22 }} />
-            : <Ionicons name={state === "playing" && playingSeg === null ? "stop" : "play"} size={22} color={C.onAccent} />}
+            : <Ionicons name={state === "playing" && playingSeg === null ? "pause" : "play"} size={22} color={C.onAccent} />}
           <View>
             <T style={{ fontFamily: F.bold, color: C.onAccent }}>
-              {state === "loading" && playingSeg === null ? "Lädt … (loading)" : state === "playing" && playingSeg === null ? "Stopp" : pass === 0 ? "Anhören" : "Nochmal anhören"}
+              {state === "loading" && playingSeg === null ? "Lädt … (loading)" : state === "playing" && playingSeg === null ? "Pause" : state === "paused" && playingSeg === null ? "Weiter hören" : pass === 0 ? "Anhören" : "Nochmal anhören"}
             </T>
             <T style={{ fontFamily: F.mono, fontSize: 10, color: C.onAccent, opacity: 0.7 }}>{pass === 0 ? "play" : "play again"}{slow ? " · 0,8×" : ""}</T>
           </View>
         </Pressable>
-      ) : <T v="small">(Audio wird gemacht … lies erst mal mit.)</T>}
+      ) : null}
+      {card.audio && playingSeg === null && (state === "playing" || state === "paused") ? <SeekRow /> : null}
+      {card.audio ? null : <T v="small">(Audio wird gemacht … lies erst mal mit.)</T>}
 
       {pass === 0 && card.ask ? (
         <View style={{ gap: 12 }}>
