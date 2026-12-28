@@ -43,13 +43,28 @@ export const placeholders = (s: string) => [...s.matchAll(/<([^<>]+)>/g)].map((m
  *  sits in a gap (a gap is one word). Returns the answer without them, and the notes. */
 export function splitNotes(given: string, gap = false): { answer: string; notes: string[] } {
   const notes: string[] = [];
-  const answer = given.replace(/(^|[\s\S])\s*<([^<>]+)>/g, (all, before: string, inner: string) => {
+  let answer = given.replace(/(^|[\s\S])\s*<([^<>]+)>/g, (all, before: string, inner: string) => {
     const t = inner.trim();
     const isNote = gap || t.includes("?") || t.split(/\s+/).length >= 4 || /[.!?]/.test(before);
     if (!isNote) return all;
     notes.push(t);
     return before;
+  });
+  // (round brackets) too: "verspricht (because I think it's from sprechen …)" (his answer, 28 Dec). A bracket is a
+  // note when it has a "?", 4+ words, or sits in a gap; "(the) car"-style short brackets stay part of the answer
+  answer = answer.replace(/\s*\(([^()]+)\)/g, (all, inner: string) => {
+    const t = inner.trim();
+    if (!(gap || t.includes("?") || t.split(/\s+/).length >= 4)) return all;
+    notes.push(t);
+    return " ";
   }).replace(/\s{2,}/g, " ").trim();
+  // "gerettet??": unsure, not part of the word. In a gap any trailing ?; in a sentence only a doubled ?? (a real
+  // question ends with one)
+  const unsure = gap ? /\s*\?+$/ : /\s*\?{2,}$/;
+  if (unsure.test(answer)) {
+    answer = answer.replace(unsure, gap ? "" : "?").trim();
+    notes.push("(not sure about this one)");
+  }
   return { answer, notes };
 }
 

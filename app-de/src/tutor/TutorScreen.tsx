@@ -187,7 +187,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     if (idx < cards.length) saveRound({ round: { ...f.round, cards }, idx, right: f.score.right, graded: f.score.graded });
   };
 
-  const isWarmup = () => f.round?.kind === "review" && f.plan[f.cur]?.tag === "Wiederholung" && !f.woven;
+  const isWarmup = () => f.round?.kind === "review" && f.plan[f.cur]?.tag === "Wiederholung" && !f.woven && start !== "review";
 
   const dropExercise = () => {
     const g = f.exs[f.ex];
