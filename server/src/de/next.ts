@@ -164,10 +164,13 @@ async function orphanKeys(limit: number) {
   return rows.map((r) => r.key as string).filter((k) => !covered.has(k)).slice(0, limit);
 }
 
-/** Early practice on recently learned concepts that aren't due yet (lowest step first). */
+/** Extra practice when nothing is due (the review session goes on as long as he likes: his wish, 29 Dec): concepts
+ *  that aren't due, weakest first (most lapses, then the lowest step), skipping ones practised in the last 2 hours,
+ *  and some randomness so long sessions don't loop over the same few. */
 async function practiceCards(n: number, exclude = new Set<string>()) {
   const keys = (await sql`SELECT key FROM de_schedule WHERE key LIKE 'concept:%' AND due_at > now()
-    ORDER BY step, updated_at LIMIT ${n * 2}`).map((r) => r.key as string);
+      AND updated_at < now() - interval '2 hours'
+    ORDER BY lapses DESC, step, random() LIMIT ${n * 3}`).map((r) => r.key as string);
   const out: Served[] = [];
   for (const key of keys) {
     if (out.length >= n) break;

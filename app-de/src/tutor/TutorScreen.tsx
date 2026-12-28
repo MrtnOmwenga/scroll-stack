@@ -109,6 +109,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     prevOpen: null as string | null, // the exercise that was open when the tutor dropped practice cards into the chat
     sent: Promise.resolve() as Promise<unknown>, // the last round-done post (the due count is read after it)
     reviewRounds: 0, // review rounds this session (a review session counts them: "Review round 2")
+    practised: false, // the review session has moved on to practice (nothing due)
     told: false, // the how-to ("fill in, then ➜") was said this session: once is enough
     woven: false, // the review round running now was put in between steps (not the warm-up)
     composerH: 70,
@@ -242,12 +243,13 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     f.score = { right: 0, graded: 0 };
     if (r.step) setStep(r.step);
     // one short line, the how-to only the first time in a session (his wish, 28 Dec: no repeated warm-up talk mid-lesson)
-    if (r.kind === "review") {
+    if (r.kind === "review" || r.kind === "practice") {
       const how = f.told ? "" : " Fill in the answers, then press ➜ next to the box. Ask me anything in between.";
       f.reviewRounds += 1;
       const n = r.cards.length;
       const due = r.status?.due ? ` · ${r.status.due} due` : "";
-      say(start === "review" ? `**Review round ${f.reviewRounds}:** ${n} cards${due}.${how}`
+      say(r.kind === "practice" ? `**Practice round:** ${n} cards on your weakest points.${how}`
+        : start === "review" ? `**Review round ${f.reviewRounds}:** ${n} cards${due}.${how}`
         : f.woven ? `**Quick review** before the next step: ${n} cards${due}.${how}`
         : `**Warm-up:** ${n} cards${due}.${how}`);
       f.told = true;
@@ -313,6 +315,11 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       setChips([{ label: "Nochmal", en: "try again", primary: true, run: () => runPlan(i) }, { label: "Startseite", en: "home", run: close }]);
       return;
     }
+    if ((r.kind === "done" || !r.cards.length) && start === "review" && f.practised) {
+      say("That's everything I can practise right now. Super gemacht! 💪");
+      setChips([{ label: "Fertig für heute", en: "done for today", primary: true, run: close }]);
+      return;
+    }
     if (r.kind === "done" || !r.cards.length) {
       f.woven = false;
       say(p.mode === "review" ? "Nothing due for review, so straight on to the new part!" : "Nothing more for today: new steps are on their way.");
@@ -323,7 +330,8 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
 
   /** One more review round, added to the plan. */
   const reviewRound = (due: number, minutes: number) => {
-    f.plan = [...f.plan, { mode: "review", label: "Wiederholen", title: `~5 cards · ${due} due`, minutes, tag: "Wiederholung" }];
+    f.plan = [...f.plan, due > 0 ? { mode: "review", label: "Wiederholen", title: `~5 cards · ${due} due`, minutes, tag: "Wiederholung" }
+      : { mode: "review", label: "Üben", title: "practice · your weakest points", minutes, tag: "Wiederholung" }];
     setPlan(f.plan);
     f.woven = true; // "Quick review …", not another warm-up
     runPlan(f.plan.length - 1);
@@ -343,12 +351,17 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
           { label: "Fertig für heute", en: "done for today", run: () => { say("Bis bald, Martin! See you next time 👋"); setTimeout(close, 1200); } }]);
         return;
       }
-      say("All reviews done for now. 🎉");
+      // nothing due: practice on his weakest points, round after round, until he stops
+      say(f.practised ? "Another practice round, or stop here?" : "**Nothing due anymore.** 🎉 Want to keep going? I'll pick your weakest points.");
+      f.practised = true;
+      setChips([{ label: "Weiter üben", en: "keep practising", primary: true, run: () => reviewRound(0, h?.reviews.minutes ?? 3) },
+        { label: "Fertig für heute", en: "done for today", run: () => { say("Bis bald, Martin! See you next time 👋"); setTimeout(close, 1200); } }]);
+      return;
     }
     // one more step if there is one (and a review round if some are due)
     const more: Chip[] = [];
     if (h?.next) more.push({ label: `Noch ein Schritt: ${h.next.title}`, en: `about ${h.next.minutes} min`, primary: true, run: () => addStep(h.next!) });
-    if (due > 0 && start !== "review") more.push({ label: "Noch eine Review-Runde", en: `${due} due`, run: () => reviewRound(due, h!.reviews.minutes) });
+    if (due > 0) more.push({ label: "Noch eine Review-Runde", en: `${due} due`, run: () => reviewRound(due, h!.reviews.minutes) });
     more.push({ label: "Fertig für heute", en: "done for today", primary: !h?.next, run: () => { say("Bis bald, Martin! See you next time 👋"); setTimeout(close, 1200); } });
     say(h?.next ? "That was today's plan. One more step, or stop here for today?" : "That's everything for today. Super gemacht!");
     setChips(more);
@@ -372,7 +385,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     (pcDown() ? Promise.resolve() : sent).finally(() => { syncBundle(); });
     const { right, graded } = f.score;
     const last = r.step && r.step.no === r.step.of;
-    say(`${last ? `🎉 **Part ${r.step!.section} done!**` : r.kind === "review" ? (start === "review" ? "**Round done.**" : f.woven ? "**Review done.**" : "**Warm-up done.**") : "**Step done!**"}` +
+    say(`${last ? `🎉 **Part ${r.step!.section} done!**` : r.kind === "practice" ? "**Round done.**" : r.kind === "review" ? (start === "review" ? "**Round done.**" : f.woven ? "**Review done.**" : "**Warm-up done.**") : "**Step done!**"}` +
       (graded ? ` ${right} of ${graded} right${right === graded ? ", all of them!" : "."}` : "") +
       (graded > right ? " What went wrong comes back in your reviews." : ""));
     f.round = null;
