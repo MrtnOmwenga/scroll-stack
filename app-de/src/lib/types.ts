@@ -21,7 +21,7 @@ export type Scene = { title: string; text?: string; en?: string; image?: string;
 export type Gloss = { de: string; en: string; note: string; form: string };
 
 export type Kind = "new" | "review" | "mistake" | "practice" | "redo";
-export type Served = Card & { meta: { kind: Kind; mistakeId?: number; pool?: boolean } };
+export type Served = Card & { meta: { kind: Kind; mistakeId?: number; pool?: boolean; chat?: boolean } }; // chat: practice the tutor wrote in the chat
 
 /** Where a new round sits in its book section (step n of m) and what it asks of you. */
 export type StepInfo = { label: string; title: string; no: number; of: number; lesson: number; section: string;

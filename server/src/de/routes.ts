@@ -221,13 +221,13 @@ export async function deRoutes(app: FastifyInstance) {
     };
   });
 
-  app.post<{ Body: { threadId?: number; main?: boolean; cardId?: string; body?: string; chip?: Chip; clientId?: string; context?: string } }>("/api/de/frag", async (req, reply) => {
+  app.post<{ Body: { threadId?: number; main?: boolean; cardId?: string; body?: string; chip?: Chip; clientId?: string; context?: string; cards?: boolean } }>("/api/de/frag", async (req, reply) => {
     const b = req.body ?? {};
     const chips = ["anders", "warum", "schwer", "mehr", "laptop", "hae"];
     if (!b.body?.trim() && !(b.chip && chips.includes(b.chip))) return reply.code(400).send({ error: "ask something or pick a chip" });
     try {
       return await ask({ threadId: b.threadId, main: !!b.main, cardId: b.cardId ?? null, body: b.body?.slice(0, 2000), chip: b.chip,
-        clientId: b.clientId, context: b.context?.slice(0, 4000) });
+        clientId: b.clientId, context: b.context?.slice(0, 4000), cards: !!b.cards });
     } catch (e) {
       app.log.error(e, "de frag failed");
       if (e instanceof BudgetExceeded) return reply.code(503).send({ error: "The monthly AI budget is used up. Save the question for the laptop instead." });

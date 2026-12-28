@@ -129,9 +129,44 @@ export async function threads() {
     FROM de_threads t ORDER BY last_at DESC NULLS LAST LIMIT 100`;
 }
 
+// Practice in the chat as real cards (his idea, 28 Dec: "this was an opportunity to have the AI create its own question
+// cards"): the tutor ends a reply with a ```übung block; it's cut out here and sent to the phone as gap/type cards,
+// which the app drops into the chat as an exercise (checked like the lesson's). Only for the lesson chat (`cards`).
+const PRACTICE = `
+
+Practice items: when you want him to practise (fill in, translate, answer), never write them as a numbered list in the
+text. Write the reply text (explanation, then one line like "Your turn:"), and at the very end a block the app turns
+into answer cards (2-5 items, strictly in scope):
+\`\`\`übung
+[{"type":"gap","text":"Heute Abend gehe ich ___ Jesse.","hint":"zu/bei","answer":["zu"],"explain":"movement towards a person: zu"},
+ {"type":"type","prompt":"Translate: I am at the doctor's.","answer":["Ich bin beim Arzt."],"explain":"being at a place: bei (bei + dem = beim)"}]
+\`\`\`
+gap: one ___ per text, every acceptable answer in "answer". type: a short sentence, model answers in "answer".
+Only add the block when practice really helps; most replies don't need one.`;
+
+const ChatCard = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("gap"), text: z.string().includes("___"), hint: z.string().optional(), answer: z.array(z.string()).min(1), explain: z.string().optional() }),
+  z.object({ type: z.literal("type"), prompt: z.string(), answer: z.array(z.string()).min(1), explain: z.string().optional() }),
+]);
+
+/** The reply without its ```übung block, and the block's cards (none if it's missing or broken). */
+function practiceCards(reply: string): { reply: string; cards: Card[] } {
+  const m = /```(?:übung|uebung|json)?\s*(\[[\s\S]*?\])\s*```\s*$/.exec(reply.trim());
+  if (!m) return { reply, cards: [] };
+  const text = reply.trim().slice(0, m.index).trim();
+  try {
+    const parsed = z.array(ChatCard).min(1).max(6).parse(JSON.parse(m[1]));
+    const stamp = Date.now();
+    const cards = parsed.map((c, i) => ({ ...c, id: `chat-${stamp}-${i}`, concept: "chat" })) as Card[];
+    return { reply: text, cards };
+  } catch {
+    return { reply: text, cards: [] };
+  }
+}
+
 /** Ask the tutor. Returns the thread id, the tutor's reply and, for "mehr", the new practice cards. */
 export async function ask(o: { threadId?: number; main?: boolean; cardId?: string | null; body?: string; chip?: Chip; clientId?: string;
-  context?: string }) {
+  context?: string; cards?: boolean }) {
   if (o.clientId) {
     const [dup] = await sql`SELECT thread_id FROM de_messages WHERE client_id = ${o.clientId}`;
     if (dup) {
@@ -203,9 +238,14 @@ Reply as JSON: {"intro": "one short encouraging line in German", "cards": [...]}
         await sql`INSERT INTO de_review_pool (id, concept, card, source) VALUES (${c.id}, ${ctx.concept}, ${sql.json(c as never)}, 'tutor')
           ON CONFLICT (id) DO NOTHING`;
   } else {
-    reply = await text({ purpose: "de-tutor", model: MODEL, effort: "low", maxTokens: 1200, system: SYSTEM(),
+    reply = await text({ purpose: "de-tutor", model: MODEL, effort: "low", maxTokens: 1600, system: SYSTEM() + (o.cards ? PRACTICE : ""),
       messages: [{ role: "user", content: context }] });
+    if (o.cards) ({ reply, cards } = practiceCards(reply));
   }
-  await sql`INSERT INTO de_messages (thread_id, author, body) VALUES (${threadId}, 'tutor', ${reply})`;
+  // the history keeps the practice items in words, so the tutor knows later what he was asked
+  const stored = o.cards && cards.length && o.chip !== "mehr"
+    ? `${reply}\n\n(Practice cards: ${cards.map((c, i) => `${i + 1}. ${c.type === "gap" ? c.text : c.type === "type" ? c.prompt : ""}`).join(" ")})`
+    : reply;
+  await sql`INSERT INTO de_messages (thread_id, author, body) VALUES (${threadId}, 'tutor', ${stored})`;
   return { threadId, reply, cards };
 }

@@ -65,7 +65,7 @@ export const api = {
   translate: (text: string) => call<{ en: string }>("/api/de/translate", { text }),
   say: (text: string, voice: "F" | "M" = "F") => call<{ url: string }>("/api/de/say", { text, voice }),
   /** ask the tutor; main = the one continuous chat; context = what's on screen (the exercise, his answers, the marks) */
-  frag: (b: { threadId?: number; main?: boolean; cardId?: string; body?: string; chip?: Chip; clientId: string; context?: string }) =>
+  frag: (b: { threadId?: number; main?: boolean; cardId?: string; body?: string; chip?: Chip; clientId: string; context?: string; cards?: boolean }) =>
     call<FragReply>("/api/de/frag", b, 90_000),
   /** the tutor chat's last messages */
   main: () => call<{ threadId: number; messages: Msg[] }>("/api/de/main", undefined, 8000),

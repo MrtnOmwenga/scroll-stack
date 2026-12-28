@@ -106,6 +106,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     pinned: 0, // when that happened
     draft: {} as Record<string, string[] | string>, // what's typed in the open exercise (sent with ➜)
     kbTop: 0, // where the keyboard starts on screen (0 = closed)
+    prevOpen: null as string | null, // the exercise that was open when the tutor dropped practice cards into the chat
     told: false, // the how-to ("fill in, then ➜") was said this session: once is enough
     woven: false, // the review round running now was put in between steps (not the warm-up)
     composerH: 70,
@@ -161,11 +162,12 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
 
   const ask = async (o: { body?: string; chip?: "anders" | "mehr" }): Promise<Card[]> => {
     setTyping(true);
-    const body = { main: true, cardId: currentCard()?.id, body: o.body, chip: o.chip, clientId: clientId(), context: f.context || undefined };
+    const body = { main: true, cardId: currentCard()?.id, body: o.body, chip: o.chip, clientId: clientId(), context: f.context || undefined, cards: !o.chip };
     try {
       const r = await api.frag(body);
       say(r.reply);
-      return r.cards;
+      if (!o.chip && r.cards.length) dropChatCards(r.cards); // practice the tutor wrote: real answer cards, not a list
+      return o.chip ? r.cards : [];
     } catch {
       // not queued in the outbox: a tutor error there (503) would hold up the answers queued behind it
       say("I can't reach the PC right now, so I can't answer that yet. Send it again when the PC is back (your question stays in the chat above).");
@@ -206,6 +208,29 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       add({ k: "single", id, card: g[0], done: false });
       setChips(isGraded(g[0]) ? [] : [{ label: "Weiter", en: "next", primary: true, run: next }]);
     }
+  };
+
+  /** Practice items from a tutor reply, as an exercise in the chat (checked like the lesson's, not part of its score).
+   *  An exercise still open goes back to being the open one after these are answered. */
+  const dropChatCards = (cards: Card[]) => {
+    const served = cards.map((c) => ({ ...c, meta: { kind: "practice", chat: true } }) as Served);
+    if (f.open) f.prevOpen = f.open;
+    const id = nid();
+    f.open = id;
+    setFilled(false);
+    setJump(0);
+    add({ k: "group", id, cards: served, label: `ÜBUNG · PRACTICE · ${served.length} ${served.length === 1 ? "SATZ" : "SÄTZE"}`, done: false });
+  };
+  const isChat = (cards: Served[]) => !!cards[0]?.meta.chat;
+  /** After feedback: chat practice goes back to what was open; anything else goes on as usual. */
+  const doneFeedback = (cards: Served[]) => {
+    if (isChat(cards) && f.prevOpen) {
+      f.open = f.prevOpen;
+      f.prevOpen = null;
+      setFilled(hasAnswers(f.open));
+      return;
+    }
+    afterFeedback();
   };
 
   const startRound = (r: Round) => {
@@ -399,24 +424,24 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       }
     }));
     setTyping(false);
-    rows.forEach((r, i) => { if (r.ok !== null) post(cards[i], r.ok, given[i]); });
+    if (!isChat(cards)) rows.forEach((r, i) => { if (r.ok !== null) post(cards[i], r.ok, given[i]); });
     const right = rows.filter((r) => r.ok).length;
     sfx(right === rows.length ? "right" : "wrong");
     const fid = nid();
     f.fb[fid] = { rows, cards };
-    add({ k: "fb", id: fid, title: `${isWarmup() ? "WARM-UP · " : ""}${right} VON ${rows.length} RICHTIG · ${right} OF ${rows.length} RIGHT`, rows, cards });
+    add({ k: "fb", id: fid, title: `${isChat(cards) ? "ÜBUNG · " : isWarmup() ? "WARM-UP · " : ""}${right} VON ${rows.length} RICHTIG · ${right} OF ${rows.length} RIGHT`, rows, cards });
     f.context = exerciseContext(cards, rows);
     if (note) await ask({ body: note });
-    if (!rows.some((r) => r.ok === null)) afterFeedback();
+    if (!rows.some((r) => r.ok === null)) doneFeedback(cards);
   };
 
   const markRow = (fid: string, n: number, ok: boolean) => {
     const fb = f.fb[fid];
     if (!fb || fb.rows[n - 1]?.ok !== null) return;
     fb.rows = fb.rows.map((r) => (r.n === n ? { ...r, ok } : r));
-    post(fb.cards[n - 1], ok, fb.rows[n - 1].mine);
+    if (!isChat(fb.cards)) post(fb.cards[n - 1], ok, fb.rows[n - 1].mine);
     patch(fid, { rows: fb.rows });
-    if (!fb.rows.some((r) => r.ok === null)) afterFeedback();
+    if (!fb.rows.some((r) => r.ok === null)) doneFeedback(fb.cards);
   };
 
   const answerSingle = (id: string, card: Served, correct: boolean, given?: string, note?: string) => {
