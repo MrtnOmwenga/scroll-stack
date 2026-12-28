@@ -55,11 +55,12 @@ export function Label({ children, color = C.accent }: { children: ReactNode; col
 
 /** Tutor text: *italics* for German (tappable for meanings), **bold** kept as bold; line breaks kept. */
 export function Rich({ text, color }: { text: string; color?: string }) {
-  const parts = text.split(/(\*\*[^*]+\*\*|\*[^*\n]+\*)/);
+  const parts = text.split(/(~~[^~\n]+~~|\*\*[^*]+\*\*|\*[^*\n]+\*)/);
   return (
     <T color={color}>
       {parts.map((p, i) =>
-        p.startsWith("**") && p.endsWith("**") ? <DeText key={i} inline holdOnly style={{ fontFamily: F.bold }} color={color}>{p.slice(2, -2)}</DeText>
+        p.startsWith("~~") && p.endsWith("~~") && p.length > 4 ? <DeText key={i} inline holdOnly style={{ textDecorationLine: "line-through" }} color={C.muted}>{p.slice(2, -2)}</DeText>
+        : p.startsWith("**") && p.endsWith("**") ? <DeText key={i} inline holdOnly style={{ fontFamily: F.bold }} color={color}>{p.slice(2, -2)}</DeText>
         : p.startsWith("*") && p.endsWith("*") && p.length > 2 ? <DeText key={i} inline style={{ fontStyle: "italic" }} color={C.accent}>{p.slice(1, -1)}</DeText>
         : p ? <DeText key={i} inline holdOnly color={color}>{p}</DeText> : null,
       )}

@@ -59,7 +59,7 @@ type Item =
   | { k: "words"; id: string; words: { en: string; de: string; note?: string }[] };
 
 const RIGHT = ["Richtig!", "Genau!", "Super!", "Stark!", "Perfekt!", "Klasse!"];
-const WRONG = ["Nicht ganz.", "Fast!", "Knapp daneben."];
+const WRONG = ["Nicht ganz · not quite", "Fast · almost", "Knapp daneben · just missed"];
 const pick = (xs: string[]) => xs[Math.floor(Math.random() * xs.length)];
 const greeting = () => {
   const h = new Date().getHours();

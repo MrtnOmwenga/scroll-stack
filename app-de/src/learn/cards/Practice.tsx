@@ -89,19 +89,27 @@ const tile = (placed: boolean) => ({
 export function MatchCard({ card, done, onAnswer }: CardProps<"match">) {
   const right = useMemo(() => shuffle(card.pairs.map((p, i) => ({ t: p[1], i }))), [card.pairs]);
   const [sel, setSel] = useState<number | null>(null);
-  const [matched, setMatched] = useState<number[]>([]);
+  const [matched, setMatched] = useState<number[]>([]); // left items done
+  const [used, setUsed] = useState<number[]>([]); // right tiles used (by position in `right`)
   const [wrong, setWrong] = useState<number | null>(null);
-  const [misses, setMisses] = useState(0);
-  const pickRight = (i: number) => {
+  const [misses, setMisses] = useState<string[]>([]); // "Rock → das"
+  // any tile with the right text counts (two "der" tiles are the same answer: his report, 28 Dec)
+  const pickRight = (k: number) => {
     if (sel === null || done) return;
-    if (i === sel) {
-      const m = [...matched, i];
+    const [l, r] = card.pairs[sel];
+    if (right[k].t === r) {
+      const m = [...matched, sel];
       setMatched(m);
+      setUsed([...used, k]);
       setSel(null);
-      if (m.length === card.pairs.length) onAnswer(misses === 0, misses ? `${misses} wrong tries` : undefined);
+      if (m.length === card.pairs.length) {
+        const fixes = [...new Set(misses.map((x) => x.split(" → ")[0]))].map((w) => `${w} → ${card.pairs.find((p) => p[0] === w)?.[1]}`);
+        onAnswer(misses.length === 0, misses.join(", ") || undefined,
+          misses.length ? `All matched, with ${misses.length} wrong ${misses.length === 1 ? "tap" : "taps"} (${misses.join(", ")}). Right: ${fixes.join(", ")}.` : undefined);
+      }
     } else {
-      setMisses(misses + 1);
-      setWrong(i);
+      setMisses([...misses, `${l} → ${right[k].t}`]);
+      setWrong(k);
       setTimeout(() => setWrong(null), 500);
     }
   };
@@ -119,10 +127,10 @@ export function MatchCard({ card, done, onAnswer }: CardProps<"match">) {
           ))}
         </View>
         <View style={{ flex: 1, gap: 10 }}>
-          {right.map(({ t, i }) => (
-            <Pressable key={i} disabled={matched.includes(i) || done} onPress={() => pickRight(i)}
-              style={[styles.choice, matched.includes(i) && { borderColor: C.good, backgroundColor: C.goodSoft },
-                wrong === i && { borderColor: C.bad, backgroundColor: C.badSoft }]}>
+          {right.map(({ t, i }, k) => (
+            <Pressable key={i} disabled={used.includes(k) || done} onPress={() => pickRight(k)}
+              style={[styles.choice, used.includes(k) && { borderColor: C.good, backgroundColor: C.goodSoft },
+                wrong === k && { borderColor: C.bad, backgroundColor: C.badSoft }]}>
               <T color={colour(t)}>{t}</T>
             </Pressable>
           ))}
