@@ -601,7 +601,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
           </Appear>
         );
       case "fb":
-        return <Appear card><TutorBubble card bad={x.rows.some((r) => r.ok === false)}><FeedbackCard title={x.title} rows={x.rows} onMark={(n, ok) => markRow(x.id, n, ok)} /></TutorBubble></Appear>;
+        return <Appear card><TutorBubble card bad={x.rows.every((r) => r.ok === false)}><FeedbackCard title={x.title} rows={x.rows} onMark={(n, ok) => markRow(x.id, n, ok)} /></TutorBubble></Appear>;
       case "single-fb":
         return (
           <Appear>

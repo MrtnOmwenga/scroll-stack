@@ -36,7 +36,8 @@ Words in <angle brackets> are English placeholders for words the learner doesn't
 them as errors. In "corrected", keep the learner's own sentence and replace each placeholder with the German for THAT
 English word, and fix the words around it to fit its gender and case (dein → deinen/deine): never with a word
 from the model answer. In the feedback, list
-each as "<english> = German" (nouns with der/die/das). Judge only the German around them.
+each as "<english> = German" (nouns with der/die/das). Judge only the German around them. When there are no
+placeholders, don't mention placeholders at all.
 "corrected" is always the learner's own text with fixes, never the model answer when the learner wrote something else.
 Feedback: at most two short sentences, plain English, the one-line rule. Never mention grammar the learner hasn't met
 if the scope says so; give a simpler correct version instead.`;

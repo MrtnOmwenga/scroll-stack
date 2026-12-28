@@ -164,7 +164,7 @@ export function FeedbackCard({ title, rows, onMark }: { title: string; rows: Row
   const pics = rows.filter((r) => r.ok !== null).flatMap((r) => picsIn(r.right, 2)).slice(0, 4);
   return (
     <>
-      <Label color={rows.some((r) => r.ok === false) ? C.bad : undefined}>{title}</Label>
+      <Label color={rows.every((r) => r.ok === false) ? C.bad : undefined}>{title}</Label>
       {rows.filter((r) => r.ok !== true).map((r) => (
         <View key={r.n} style={{ gap: 3, borderTopWidth: 1, borderColor: C.line, paddingTop: 8 }}>
           <View style={{ gap: 3, borderLeftWidth: r.ok === false ? 3 : 0, borderLeftColor: C.bad + "99", paddingLeft: r.ok === false ? 10 : 0 }}>
