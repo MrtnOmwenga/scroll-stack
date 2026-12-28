@@ -24,12 +24,14 @@ export function Appear({ children, card }: { children: ReactNode; card?: boolean
 }
 
 /** A tutor message: the avatar, then a bubble (a card has a border and more room). */
-export function TutorBubble({ children, card, faded }: { children: ReactNode; card?: boolean; faded?: boolean }) {
+/** `bad`: something he got wrong is in it: a gentle red frame, so a mistake is seen at a glance (his wish, 28 Dec). */
+export function TutorBubble({ children, card, faded, bad }: { children: ReactNode; card?: boolean; faded?: boolean; bad?: boolean }) {
   return (
     <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", opacity: faded ? 0.6 : 1 }}>
       <Avatar />
-      <View style={{ flex: 1, minWidth: 0, backgroundColor: C.surface, borderRadius: R.lg, borderTopLeftRadius: 4,
-        paddingVertical: card ? 12 : 9, paddingHorizontal: 12, gap: card ? 10 : 4, borderWidth: card ? 1 : 0, borderColor: C.line }}>
+      <View style={{ flex: 1, minWidth: 0, backgroundColor: bad ? C.badSoft : C.surface, borderRadius: R.lg, borderTopLeftRadius: 4,
+        paddingVertical: card ? 12 : 9, paddingHorizontal: 12, gap: card ? 10 : 4, borderWidth: card || bad ? 1 : 0,
+        borderColor: bad ? C.bad + "55" : C.line }}>
         {children}
       </View>
     </View>
@@ -59,7 +61,7 @@ export function Rich({ text, color }: { text: string; color?: string }) {
   return (
     <T color={color}>
       {parts.map((p, i) =>
-        p.startsWith("~~") && p.endsWith("~~") && p.length > 4 ? <DeText key={i} inline holdOnly style={{ textDecorationLine: "line-through" }} color={C.muted}>{p.slice(2, -2)}</DeText>
+        p.startsWith("~~") && p.endsWith("~~") && p.length > 4 ? <DeText key={i} inline holdOnly style={{ textDecorationLine: "line-through" }} color={C.bad + "CC"}>{p.slice(2, -2)}</DeText>
         : p.startsWith("**") && p.endsWith("**") ? <DeText key={i} inline holdOnly style={{ fontFamily: F.bold }} color={color}>{p.slice(2, -2)}</DeText>
         : p.startsWith("*") && p.endsWith("*") && p.length > 2 ? <DeText key={i} inline style={{ fontStyle: "italic" }} color={C.accent}>{p.slice(1, -1)}</DeText>
         : p ? <DeText key={i} inline holdOnly color={color}>{p}</DeText> : null,

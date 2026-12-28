@@ -151,12 +151,13 @@ export function FeedbackCard({ title, rows, onMark }: { title: string; rows: Row
   const pics = rows.filter((r) => r.ok !== null).flatMap((r) => picsIn(r.right, 2)).slice(0, 4);
   return (
     <>
-      <Label>{title}</Label>
+      <Label color={rows.some((r) => r.ok === false) ? C.bad : undefined}>{title}</Label>
       {rows.filter((r) => r.ok !== true).map((r) => (
         <View key={r.n} style={{ gap: 3, borderTopWidth: 1, borderColor: C.line, paddingTop: 8 }}>
+          <View style={{ gap: 3, borderLeftWidth: r.ok === false ? 3 : 0, borderLeftColor: C.bad + "99", paddingLeft: r.ok === false ? 10 : 0 }}>
           {r.ok === false ? (
             <>
-              <T v="small" color={C.muted} style={{ textDecorationLine: r.mine ? "line-through" : "none" }}>{r.n}  {r.mine || "(leer · empty)"}</T>
+              <T v="small" color={C.bad + "CC"} style={{ textDecorationLine: r.mine ? "line-through" : "none" }}>{r.n}  {r.mine || "(leer · empty)"}</T>
               <Fixed mine={r.mine} right={r.right} />
               {r.why ? <T v="small" color={C.muted}>{r.why}</T> : null}
             </>
@@ -171,6 +172,7 @@ export function FeedbackCard({ title, rows, onMark }: { title: string; rows: Row
               </View>
             </>
           )}
+          </View>
         </View>
       ))}
       {right.length ? (

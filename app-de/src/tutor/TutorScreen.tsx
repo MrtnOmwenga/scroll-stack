@@ -585,11 +585,11 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
           </Appear>
         );
       case "fb":
-        return <Appear card><TutorBubble card><FeedbackCard title={x.title} rows={x.rows} onMark={(n, ok) => markRow(x.id, n, ok)} /></TutorBubble></Appear>;
+        return <Appear card><TutorBubble card bad={x.rows.some((r) => r.ok === false)}><FeedbackCard title={x.title} rows={x.rows} onMark={(n, ok) => markRow(x.id, n, ok)} /></TutorBubble></Appear>;
       case "single-fb":
         return (
           <Appear>
-            <TutorBubble>
+            <TutorBubble bad={!x.correct}>
               <T style={{ fontFamily: F.bold }} color={x.correct ? C.good : C.bad}>{x.head}</T>
               {x.note ? <T>{x.note}</T> : null}
               {x.explain ? <T color={C.muted}>{x.explain}</T> : null}
@@ -599,8 +599,9 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       case "fixed":
         return (
           <Appear card>
-            <TutorBubble card>
-              <Label color={x.correct ? C.good : C.accent}>{x.correct ? "RICHTIG · RIGHT" : "KORRIGIERT · CORRECTED"}</Label>
+            <TutorBubble card bad={!x.correct}>
+              <Label color={x.correct ? C.good : C.bad}>{x.correct ? "RICHTIG · RIGHT" : "KORRIGIERT · CORRECTED"}</Label>
+              {!x.correct ? <T v="small" color={C.bad + "CC"} style={{ textDecorationLine: "line-through" }}>{x.mine}</T> : null}
               {x.correct && x.mine === x.right ? <T>{x.mine}</T> : <Fixed mine={x.mine} right={x.right} />}
               {x.feedback ? <T v="small" color={C.muted}>{x.feedback}</T> : null}
             </TutorBubble>
