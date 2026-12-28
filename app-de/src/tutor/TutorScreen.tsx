@@ -106,6 +106,8 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     pinned: 0, // when that happened
     draft: {} as Record<string, string[] | string>, // what's typed in the open exercise (sent with ➜)
     kbTop: 0, // where the keyboard starts on screen (0 = closed)
+    told: false, // the how-to ("fill in, then ➜") was said this session: once is enough
+    woven: false, // the review round running now was put in between steps (not the warm-up)
     composerH: 70,
     scrollY: 0,
   }).current;
@@ -181,7 +183,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     if (idx < cards.length) saveRound({ round: { ...f.round, cards }, idx, right: f.score.right, graded: f.score.graded });
   };
 
-  const isWarmup = () => f.round?.kind === "review" && f.plan[f.cur]?.tag === "Wiederholung";
+  const isWarmup = () => f.round?.kind === "review" && f.plan[f.cur]?.tag === "Wiederholung" && !f.woven;
 
   const dropExercise = () => {
     const g = f.exs[f.ex];
@@ -212,8 +214,11 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     f.ex = 0;
     f.score = { right: 0, graded: 0 };
     if (r.step) setStep(r.step);
+    // one short line, the how-to only the first time in a session (his wish, 28 Dec: no repeated warm-up talk mid-lesson)
     if (r.kind === "review") {
-      say(`**Warm-up:** ${r.cards.length} cards from your reviews. Fill in the answers, then press ➜ next to the box. Ask me anything in between.`);
+      const how = f.told ? "" : " Fill in the answers, then press ➜ next to the box. Ask me anything in between.";
+      say(f.woven ? `**Quick review** before the next step: ${r.cards.length} cards.${how}` : `**Warm-up:** ${r.cards.length} cards from your reviews.${how}`);
+      f.told = true;
     } else if (r.step) {
       const s = r.step;
       const pages = s.pages?.length ? ` · book p. ${s.pages.join("–")}` : "";
@@ -265,7 +270,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
         f.plan.splice(i, 0, { mode: "review", label: "Wiederholen", title: `${h.reviews.due} due · from your reviews`, minutes: h.reviews.minutes, tag: "Wiederholung" });
         setPlan([...f.plan]);
         setTyping(false);
-        say(`Before the next step: **a few minutes of review**. ${h.reviews.due} cards are waiting, and keeping new and review in balance is what makes the new stuff stick.`);
+        f.woven = true; // startRound says it in one line
         return runPlan(i);
       }
     }
@@ -277,6 +282,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       return;
     }
     if (r.kind === "done" || !r.cards.length) {
+      f.woven = false;
       say(p.mode === "review" ? "Nothing due for review, so straight on to the new part!" : "Nothing more for today: new steps are on their way.");
       return nextPlan();
     }
@@ -311,10 +317,11 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     (pcDown() ? Promise.resolve() : sent).finally(() => { syncBundle(); });
     const { right, graded } = f.score;
     const last = r.step && r.step.no === r.step.of;
-    say(`${last ? `🎉 **Part ${r.step!.section} done!**` : r.kind === "review" ? "**Warm-up done.**" : "**Step done!**"}` +
+    say(`${last ? `🎉 **Part ${r.step!.section} done!**` : r.kind === "review" ? (f.woven ? "**Review done.**" : "**Warm-up done.**") : "**Step done!**"}` +
       (graded ? ` ${right} of ${graded} right${right === graded ? ", all of them!" : "."}` : "") +
       (graded > right ? " What went wrong comes back in your reviews." : ""));
     f.round = null;
+    f.woven = false;
     f.context = "";
     const nxt = f.plan[f.cur + 1];
     if (nxt) setChips([{ label: `Weiter: ${nxt.label}`, en: nxt.title, primary: true, run: nextPlan }, { label: "Pause", en: "back home", run: close }]);
