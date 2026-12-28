@@ -54,7 +54,7 @@ type Item =
   | { k: "single"; id: string; card: Served; done: boolean }
   | { k: "writing"; id: string; card: Extract<Served, { type: "type" }>; label: string; start?: string; done: boolean }
   | { k: "fb"; id: string; title: string; rows: Row[]; cards: Served[] }
-  | { k: "single-fb"; id: string; correct: boolean; note?: string; explain?: string }
+  | { k: "single-fb"; id: string; correct: boolean; head: string; note?: string; explain?: string }
   | { k: "fixed"; id: string; mine: string; right: string; feedback?: string; correct: boolean }
   | { k: "words"; id: string; words: { en: string; de: string; note?: string }[] };
 
@@ -411,7 +411,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     post(card, correct, given);
     sfx(correct ? "right" : "wrong");
     const n = takeNote();
-    add({ k: "single-fb", id: nid(), correct, note, explain: card.explain });
+    add({ k: "single-fb", id: nid(), correct, head: pick(correct ? RIGHT : WRONG), note, explain: card.explain }); // picked once (picked in render, it changed with every key he typed)
     const l = cardLines(card);
     f.context = `Card (${card.type}): ${l.prompt}\nRight answer: ${l.correct}\nHe answered: ${given ?? "(a choice)"} → ${correct ? "right" : "wrong"}`;
     if (n) ask({ body: n }).then(afterFeedback);
@@ -590,7 +590,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
         return (
           <Appear>
             <TutorBubble>
-              <T style={{ fontFamily: F.bold }} color={x.correct ? C.good : C.bad}>{pick(x.correct ? RIGHT : WRONG)}</T>
+              <T style={{ fontFamily: F.bold }} color={x.correct ? C.good : C.bad}>{x.head}</T>
               {x.note ? <T>{x.note}</T> : null}
               {x.explain ? <T color={C.muted}>{x.explain}</T> : null}
             </TutorBubble>
