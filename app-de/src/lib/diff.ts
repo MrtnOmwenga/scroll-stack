@@ -19,3 +19,11 @@ export function changedWords(given: string, corrected: string): { w: string; cha
   }
   return out;
 }
+
+/** How many words the correction changed or added (for "fast richtig": a long text with 1–2 slips). */
+export const fixCount = (given: string, corrected: string) => changedWords(given, corrected).filter((x) => x.changed).length;
+
+/** A piece of writing counts as right when the correction changed at most 2 words, or 1 in 20 of a long text
+ *  (his wish, 28 Dec: "most times the entire sentence isn't wrong"). Short answers stay strict elsewhere. */
+export const nearlyRight = (given: string, corrected: string) =>
+  fixCount(given, corrected) <= Math.max(2, Math.floor(given.split(/\s+/).filter(Boolean).length / 20));

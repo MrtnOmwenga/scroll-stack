@@ -37,7 +37,8 @@ import { cardLines, isGraded, type Card, type Mode, type Msg, type Round, type S
 import { A, C, F, R } from "../theme";
 import { Appear, Label, MeBubble, Rich, TutorBubble, Typing } from "./Bubbles";
 import { BookPages } from "./BookPages";
-import { FeedbackCard, Fixed, GroupCard, WordsCard, WritingCard, type Row } from "./Exercise";
+import { FeedbackCard, Fixed, GroupCard, Mine, WordsCard, WritingCard, type Row } from "./Exercise";
+import { fixCount, nearlyRight } from "../lib/diff";
 import { exercises, fillGap, gapRight, groupLabel, isWriting, notesMessage, placeholders, splitNotes } from "./flow";
 import { fitAbove } from "../lib/keyboard";
 
@@ -59,6 +60,13 @@ type Item =
   | { k: "words"; id: string; words: { en: string; de: string; note?: string }[] };
 
 const RIGHT = ["Richtig!", "Genau!", "Super!", "Stark!", "Perfekt!", "Klasse!"];
+/** The writing card's label: right, almost (a few slips), or corrected with the number of fixes. */
+const fixedLabel = (x: { mine: string; right: string; correct: boolean }) => {
+  const n = fixCount(x.mine, x.right);
+  if (n === 0) return "RICHTIG · RIGHT";
+  if (x.correct) return `FAST RICHTIG · ALMOST · ${n} ${n === 1 ? "FIX" : "FIXES"}`;
+  return `KORRIGIERT · ${n} FIXES`;
+};
 const WRONG = ["Nicht ganz · not quite", "Fast · almost", "Knapp daneben · just missed"];
 const pick = (xs: string[]) => xs[Math.floor(Math.random() * xs.length)];
 const greeting = () => {
@@ -436,9 +444,10 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
       if (!rewrite) post(card, true, given); // writing isn't marked down when it can't be checked
       return afterFeedback();
     }
-    if (!rewrite) post(card, v.correct, given);
-    sfx(v.correct ? "right" : "wrong");
-    add({ k: "fixed", id: nid(), mine: given, right: v.corrected || given, feedback: v.feedback, correct: v.correct });
+    const ok = v.correct || nearlyRight(given, v.corrected || given); // a long text with 1–2 slips is "fast richtig"
+    if (!rewrite) post(card, ok, given);
+    sfx(ok ? "right" : "wrong");
+    add({ k: "fixed", id: nid(), mine: given, right: v.corrected || given, feedback: v.feedback, correct: ok });
     f.context = `Writing task: ${prompt}\nHe wrote: ${given}\nCorrected: ${v.corrected}\nFeedback: ${v.feedback}`;
     const words = (v.words ?? []).filter((w) => w.de);
     if (words.length) {
@@ -600,8 +609,8 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
         return (
           <Appear card>
             <TutorBubble card bad={!x.correct}>
-              <Label color={x.correct ? C.good : C.bad}>{x.correct ? "RICHTIG · RIGHT" : "KORRIGIERT · CORRECTED"}</Label>
-              {!x.correct ? <T v="small" color={C.bad + "CC"} style={{ textDecorationLine: "line-through" }}>{x.mine}</T> : null}
+              <Label color={x.correct ? C.good : C.bad}>{fixedLabel(x)}</Label>
+              {x.mine !== x.right ? <Mine mine={x.mine} right={x.right} /> : null}
               {x.correct && x.mine === x.right ? <T>{x.mine}</T> : <Fixed mine={x.mine} right={x.right} />}
               {x.feedback ? <T v="small" color={C.muted}>{x.feedback}</T> : null}
             </TutorBubble>

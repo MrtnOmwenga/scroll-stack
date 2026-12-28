@@ -146,6 +146,19 @@ export function Fixed({ mine, right, size = 16 }: { mine: string; right: string;
   );
 }
 
+/** His answer, with only the words the correction removed or changed struck through in red (the rest stays plain:
+ *  "most times the entire sentence isn't wrong", 28 Dec). */
+export function Mine({ mine, right, n }: { mine: string; right: string; n?: number }) {
+  return (
+    <T v="small" color={C.muted}>
+      {n !== undefined ? `${n}  ` : ""}
+      {changedWords(right, mine).map((x, i) => (
+        <T key={i} v="small" color={x.changed ? C.bad + "DD" : C.muted} style={x.changed ? { textDecorationLine: "line-through" } : undefined}>{x.w}{" "}</T>
+      ))}
+    </T>
+  );
+}
+
 export function FeedbackCard({ title, rows, onMark }: { title: string; rows: Row[]; onMark?: (n: number, ok: boolean) => void }) {
   const right = rows.filter((r) => r.ok === true).map((r) => r.n);
   const pics = rows.filter((r) => r.ok !== null).flatMap((r) => picsIn(r.right, 2)).slice(0, 4);
@@ -157,7 +170,7 @@ export function FeedbackCard({ title, rows, onMark }: { title: string; rows: Row
           <View style={{ gap: 3, borderLeftWidth: r.ok === false ? 3 : 0, borderLeftColor: C.bad + "99", paddingLeft: r.ok === false ? 10 : 0 }}>
           {r.ok === false ? (
             <>
-              <T v="small" color={C.bad + "CC"} style={{ textDecorationLine: r.mine ? "line-through" : "none" }}>{r.n}  {r.mine || "(leer · empty)"}</T>
+              {r.mine ? <Mine n={r.n} mine={r.mine} right={r.right} /> : <T v="small" color={C.bad + "CC"}>{r.n}  (leer · empty)</T>}
               <Fixed mine={r.mine} right={r.right} />
               {r.why ? <T v="small" color={C.muted}>{r.why}</T> : null}
             </>
