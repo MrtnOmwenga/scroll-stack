@@ -154,11 +154,17 @@ export function PlayButton({ audio, start, end, label = "Anhören" }: { audio: s
     else if (state === "paused") resume();
     else stop();
   };
+  return <Player state={state} onTap={tap} label={label} />;
+}
+
+/** The player's look, for any audio: round play/pause, then the seek bar while it plays (the label before), then the
+ *  speed. `state` is what this player is doing (idle when another sound plays). */
+export function Player({ state, onTap, label, onSpeed }: { state: PlayState; onTap: () => void; label: string; onSpeed?: (slow: boolean) => void }) {
   const on = state === "playing" || state === "paused";
   return (
     <View style={{ gap: 8, padding: 10, borderRadius: R.lg, backgroundColor: C.raised }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <Pressable onPress={tap} accessibilityLabel={state === "playing" ? "Pause" : label} hitSlop={6}
+        <Pressable onPress={onTap} accessibilityLabel={state === "playing" ? "Pause" : label} hitSlop={6}
           style={({ pressed }) => [{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
             pressed && { opacity: 0.7 }]}>
           {state === "loading" ? <ActivityIndicator size="small" color={C.onAccent} />
@@ -169,7 +175,7 @@ export function PlayButton({ audio, start, end, label = "Anhören" }: { audio: s
             <T style={{ fontFamily: F.bold }}>{state === "loading" ? "Lädt … (loading)" : label}</T>
           )}
         </View>
-        <SpeedToggle />
+        <SpeedToggle onChange={onSpeed} />
       </View>
     </View>
   );

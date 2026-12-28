@@ -11,7 +11,7 @@ import { T } from "../../components/T";
 import { isSlow, pause, play, resume, stop, type PlayState } from "../../lib/sound";
 import { C, F, R } from "../../theme";
 import { DeText } from "../DeText";
-import { Choices, EnToggle, SeekRow, SpeedToggle, styles, type CardProps } from "./common";
+import { Choices, EnToggle, Player, styles, type CardProps } from "./common";
 
 type Seg = [number, number, string];
 
@@ -63,7 +63,6 @@ export function ClipCard({ card, done, onAnswer }: CardProps<"clip">) {
               style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= pass ? C.accent : C.line }} />
           ))}
         </View>
-        <SpeedToggle onChange={setSlowState} />
       </View>
       <View style={{ gap: 2 }}>
         <T v="label">Hören {PASSES[pass].title}</T>
@@ -71,19 +70,9 @@ export function ClipCard({ card, done, onAnswer }: CardProps<"clip">) {
       </View>
 
       {card.audio ? (
-        <Pressable onPress={playAll} style={({ pressed }) => [styles.play, pressed && { opacity: 0.7 }]}
-          accessibilityLabel={state === "playing" && playingSeg === null ? "Pause" : "Alles anhören · play all"}>
-          {state === "loading" && playingSeg === null ? <ActivityIndicator size="small" color={C.onAccent} style={{ width: 22 }} />
-            : <Ionicons name={state === "playing" && playingSeg === null ? "pause" : "play"} size={22} color={C.onAccent} />}
-          <View>
-            <T style={{ fontFamily: F.bold, color: C.onAccent }}>
-              {state === "loading" && playingSeg === null ? "Lädt … (loading)" : state === "playing" && playingSeg === null ? "Pause" : state === "paused" && playingSeg === null ? "Weiter hören" : pass === 0 ? "Anhören" : "Nochmal anhören"}
-            </T>
-            <T style={{ fontFamily: F.mono, fontSize: 10, color: C.onAccent, opacity: 0.7 }}>{pass === 0 ? "play" : "play again"}{slow ? " · 0,8×" : ""}</T>
-          </View>
-        </Pressable>
+        <Player state={playingSeg === null ? state : "idle"} onTap={playAll} onSpeed={setSlowState}
+          label={pass === 0 ? "Anhören · play" : "Nochmal anhören · play again"} />
       ) : null}
-      {card.audio && playingSeg === null && (state === "playing" || state === "paused") ? <SeekRow /> : null}
       {card.audio ? null : <T v="small">(Audio wird gemacht … lies erst mal mit.)</T>}
 
       {pass === 0 && card.ask ? (
