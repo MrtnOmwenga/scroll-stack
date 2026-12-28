@@ -49,6 +49,11 @@ type Answer = {
   clientId?: string; at?: string;
 };
 
+/** A review scene was used now (a second call within 2 hours is the same sitting: no extra use). */
+const sceneUsed = (id: string) => sql`INSERT INTO de_scene_use (scene_id) VALUES (${id})
+  ON CONFLICT (scene_id) DO UPDATE SET last_used = now(),
+    uses = de_scene_use.uses + CASE WHEN de_scene_use.last_used < now() - interval '2 hours' THEN 1 ELSE 0 END`;
+
 /** When the phone says the answer was made: only a sane time (the last 30 days, not in the future), else now. */
 function madeAt(at?: string): Date | null {
   const t = at ? Date.parse(at) : NaN;
@@ -100,6 +105,10 @@ export async function deRoutes(app: FastifyInstance) {
       throw e;
     }
     if (a.pool) await sql`UPDATE de_review_pool SET last_used = now(), uses = uses + 1 WHERE id = ${a.cardId}`;
+    // a review scene counts as used from its first answer (round-done alone often never arrived, so the same scene came
+    // back within hours: his report, 28 Dec); one use per sitting
+    const answeredScene = /^scene~(.+)~\d+$/.exec(a.roundId)?.[1];
+    if (answeredScene) await sceneUsed(answeredScene);
     if (kind === "mistake" && a.mistakeId) await mistakeReviewed(a.mistakeId, a.correct);
     else if (kind === "review" && a.concept) await schedule("concept:" + a.concept, a.correct);
     // a miss anywhere except on a mistake's own review becomes a new mistake (that one just resets its streak)
@@ -123,8 +132,7 @@ export async function deRoutes(app: FastifyInstance) {
       }
       // a finished review scene: not again for a while (next.ts pickScene)
       const scene = /^scene~(.+)~\d+$/.exec(roundId ?? "")?.[1];
-      if (scene) await sql`INSERT INTO de_scene_use (scene_id) VALUES (${scene})
-        ON CONFLICT (scene_id) DO UPDATE SET last_used = now(), uses = de_scene_use.uses + 1`;
+      if (scene) await sceneUsed(scene);
       await writeReport();
       harvest().catch(() => {}); // looked-up words and questions → review cards (throttled, in the background)
     } catch (e) {
