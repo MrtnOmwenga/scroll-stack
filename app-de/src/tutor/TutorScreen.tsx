@@ -107,6 +107,8 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     draft: {} as Record<string, string[] | string>, // what's typed in the open exercise (sent with ➜)
     kbTop: 0, // where the keyboard starts on screen (0 = closed)
     prevOpen: null as string | null, // the exercise that was open when the tutor dropped practice cards into the chat
+    sent: Promise.resolve() as Promise<unknown>, // the last round-done post (the due count is read after it)
+    reviewRounds: 0, // review rounds this session (a review session counts them: "Review round 2")
     told: false, // the how-to ("fill in, then ➜") was said this session: once is enough
     woven: false, // the review round running now was put in between steps (not the warm-up)
     composerH: 70,
@@ -242,7 +244,12 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     // one short line, the how-to only the first time in a session (his wish, 28 Dec: no repeated warm-up talk mid-lesson)
     if (r.kind === "review") {
       const how = f.told ? "" : " Fill in the answers, then press ➜ next to the box. Ask me anything in between.";
-      say(f.woven ? `**Quick review** before the next step: ${r.cards.length} cards.${how}` : `**Warm-up:** ${r.cards.length} cards from your reviews.${how}`);
+      f.reviewRounds += 1;
+      const n = r.cards.length;
+      const due = r.status?.due ? ` · ${r.status.due} due` : "";
+      say(start === "review" ? `**Review round ${f.reviewRounds}:** ${n} cards${due}.${how}`
+        : f.woven ? `**Quick review** before the next step: ${n} cards${due}.${how}`
+        : `**Warm-up:** ${n} cards${due}.${how}`);
       f.told = true;
     } else if (r.step) {
       const s = r.step;
@@ -292,7 +299,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     if (p.mode === "new" && f.plan[i - 1]?.mode !== "review") {
       const h = (await homeData()).home;
       if (h && h.recommend === "review" && h.reviews.due > 0) {
-        f.plan.splice(i, 0, { mode: "review", label: "Wiederholen", title: `${h.reviews.due} due · from your reviews`, minutes: h.reviews.minutes, tag: "Wiederholung" });
+        f.plan.splice(i, 0, { mode: "review", label: "Wiederholen", title: `~5 cards · ${h.reviews.due} due`, minutes: h.reviews.minutes, tag: "Wiederholung" });
         setPlan([...f.plan]);
         setTyping(false);
         f.woven = true; // startRound says it in one line
@@ -314,12 +321,34 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     startRound(r);
   };
 
+  /** One more review round, added to the plan. */
+  const reviewRound = (due: number, minutes: number) => {
+    f.plan = [...f.plan, { mode: "review", label: "Wiederholen", title: `~5 cards · ${due} due`, minutes, tag: "Wiederholung" }];
+    setPlan(f.plan);
+    f.woven = true; // "Quick review …", not another warm-up
+    runPlan(f.plan.length - 1);
+  };
+
   const nextPlan = async (): Promise<void> => {
     if (f.cur + 1 < f.plan.length) return runPlan(f.cur + 1);
-    // the plan is done: one more step if there is one
+    // the plan is done. A review session (the home screen's "Wiederholen") goes on round by round until nothing is due
+    // or he stops (it used to stop after one round of 18 due: his report, 28 Dec)
+    if (!pcDown()) await Promise.race([f.sent, new Promise((ok) => setTimeout(ok, 3000))]);
     const h = (await homeData()).home;
+    const due = h?.reviews.due ?? 0;
+    if (start === "review") {
+      if (due > 0) {
+        say(`**${due} still due.** Another round (about ${h!.reviews.minutes} min), or stop here?`);
+        setChips([{ label: "Noch eine Runde", en: `${due} due`, primary: true, run: () => reviewRound(due, h!.reviews.minutes) },
+          { label: "Fertig für heute", en: "done for today", run: () => { say("Bis bald, Martin! See you next time 👋"); setTimeout(close, 1200); } }]);
+        return;
+      }
+      say("All reviews done for now. 🎉");
+    }
+    // one more step if there is one (and a review round if some are due)
     const more: Chip[] = [];
     if (h?.next) more.push({ label: `Noch ein Schritt: ${h.next.title}`, en: `about ${h.next.minutes} min`, primary: true, run: () => addStep(h.next!) });
+    if (due > 0 && start !== "review") more.push({ label: "Noch eine Review-Runde", en: `${due} due`, run: () => reviewRound(due, h!.reviews.minutes) });
     more.push({ label: "Fertig für heute", en: "done for today", primary: !h?.next, run: () => { say("Bis bald, Martin! See you next time 👋"); setTimeout(close, 1200); } });
     say(h?.next ? "That was today's plan. One more step, or stop here for today?" : "That's everything for today. Super gemacht!");
     setChips(more);
@@ -339,10 +368,11 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     if (r.kind === "review") setPref("lastWarmup", Date.now());
     markDone(r); // the offline bundle won't serve it again
     const sent = api.roundDone(r.id, r.kind);
+    f.sent = sent.catch(() => {});
     (pcDown() ? Promise.resolve() : sent).finally(() => { syncBundle(); });
     const { right, graded } = f.score;
     const last = r.step && r.step.no === r.step.of;
-    say(`${last ? `🎉 **Part ${r.step!.section} done!**` : r.kind === "review" ? (f.woven ? "**Review done.**" : "**Warm-up done.**") : "**Step done!**"}` +
+    say(`${last ? `🎉 **Part ${r.step!.section} done!**` : r.kind === "review" ? (start === "review" ? "**Round done.**" : f.woven ? "**Review done.**" : "**Warm-up done.**") : "**Step done!**"}` +
       (graded ? ` ${right} of ${graded} right${right === graded ? ", all of them!" : "."}` : "") +
       (graded > right ? " What went wrong comes back in your reviews." : ""));
     f.round = null;
@@ -552,7 +582,9 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
         minutes: Math.max(2, Math.round(((saved.round.cards.length - saved.idx) / Math.max(1, saved.round.cards.length)) * (saved.round.minutes ?? 8))), tag: "Weiter" });
       const warmedUp = Date.now() - getPref("lastWarmup") < WARMUP_GAP * 3600_000;
       if (start !== "resume" && home && home.reviews.due > 0 && (start === "review" || !warmedUp || home.recommend === "review"))
-        p.push({ mode: "review", label: "Warm-up", title: `${home.reviews.due} due · from your reviews`, minutes: home.reviews.minutes, tag: "Wiederholung" });
+        p.push(start === "review"
+          ? { mode: "review", label: "Wiederholen", title: `${home.reviews.due} due · rounds of ~5 cards`, minutes: home.reviews.minutes, tag: "Wiederholung" }
+          : { mode: "review", label: "Warm-up", title: `~5 cards now · ${home.reviews.due} due`, minutes: home.reviews.minutes, tag: "Wiederholung" });
       if (start !== "review" && home?.next && saved?.round.step?.roundId !== home.next.roundId)
         p.push({ mode: "new", label: `${home.next.section} ${home.next.label}`, title: home.next.title, minutes: home.next.minutes, tag: "Neu" });
       if (start === "new" && home?.after)

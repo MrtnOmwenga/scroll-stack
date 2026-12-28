@@ -155,6 +155,15 @@ async function reviewCards(n: number, exclude = new Set<string>()) {
   return out;
 }
 
+/** Due concepts no review scene covers (looked-up words like W.verdienen), due for 12+ hours: scenes never serve them,
+ *  so they waited for days while the due count stood still (his report, 28 Dec). Oldest first. */
+async function orphanKeys(limit: number) {
+  const covered = new Set(content().scenes.flatMap((sc) => sc.concepts.map((c) => "concept:" + c)));
+  const rows = await sql`SELECT key FROM de_schedule WHERE key LIKE 'concept:%' AND due_at <= now() - interval '12 hours'
+    ORDER BY due_at LIMIT 300`;
+  return rows.map((r) => r.key as string).filter((k) => !covered.has(k)).slice(0, limit);
+}
+
 /** Early practice on recently learned concepts that aren't due yet (lowest step first). */
 async function practiceCards(n: number, exclude = new Set<string>()) {
   const keys = (await sql`SELECT key FROM de_schedule WHERE key LIKE 'concept:%' AND due_at > now()
@@ -255,6 +264,21 @@ async function nextRaw(mode: Mode): Promise<Omit<NextRound, "minutes"> & { minut
 
   if (!wantNew) {
     const [{ m }] = await sql`SELECT count(*)::int AS m FROM de_schedule WHERE key LIKE 'mistake:%' AND due_at <= now()`;
+    // overdue words no scene covers come first, topped up with the other due cards
+    const orphans = await orphanKeys(ROUND_SIZE * 2);
+    if (m < 3 && orphans.length >= 2) {
+      const ex = new Set<string>();
+      const cards: Served[] = [];
+      for (const key of orphans) {
+        if (cards.length >= ROUND_SIZE) break;
+        const c = await reviewCard(key, ex);
+        if (c) { cards.push(c); ex.add(c.id); }
+      }
+      if (cards.length >= 2) {
+        cards.push(...await reviewCards(ROUND_SIZE - cards.length, ex));
+        return { id: `rev-${Date.now()}`, kind: "review", title: "Wiederholung", cards, status: status(reason + "; overdue words") };
+      }
+    }
     if (m < 3) {
       const sc = await pickScene(false);
       if (sc) return sceneRound(sc, "review", status(reason + "; scene"));
