@@ -200,9 +200,17 @@ async function orphanKeys(limit: number) {
 async function practiceCards(n: number, exclude = new Set<string>()) {
   // practice doesn't move lapses, so "weakest first" alone served the same few every round: skip concepts he answered
   // in the last 3 hours
-  const keys = (await sql`SELECT key FROM de_schedule WHERE key LIKE 'concept:%' AND due_at > now()
-      AND key NOT IN (SELECT 'concept:' || concept FROM de_answers WHERE concept IS NOT NULL AND answered_at > now() - interval '3 hours')
-    ORDER BY lapses DESC, step, random() LIMIT ${n * 3}`).map((r) => r.key as string);
+  // and practice answers count too (the last 7 days): each right one makes a concept look less weak, each wrong one
+  // weaker, so a concept he has since mastered stops coming back just for old lapses
+  const keys = (await sql`SELECT s.key FROM de_schedule s
+      LEFT JOIN (SELECT 'concept:' || concept AS key, count(*) FILTER (WHERE correct)::int AS right_n,
+          count(*) FILTER (WHERE NOT correct)::int AS wrong_n
+        FROM de_answers WHERE kind = 'practice' AND concept IS NOT NULL AND answered_at > now() - interval '7 days'
+        GROUP BY concept) p ON p.key = s.key
+    WHERE s.key LIKE 'concept:%' AND s.due_at > now()
+      AND s.key NOT IN (SELECT 'concept:' || concept FROM de_answers WHERE concept IS NOT NULL AND answered_at > now() - interval '3 hours')
+    ORDER BY s.lapses + coalesce(p.wrong_n, 0) - 0.5 * coalesce(p.right_n, 0) DESC, s.step, random()
+    LIMIT ${n * 3}`).map((r) => r.key as string);
   const out: Served[] = [];
   for (const key of keys) {
     if (out.length >= n) break;
