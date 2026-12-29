@@ -110,6 +110,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     sent: Promise.resolve() as Promise<unknown>, // the last round-done post (the due count is read after it)
     reviewRounds: 0, // review rounds this session (a review session counts them: "Review round 2")
     practised: false, // the review session has moved on to practice (nothing due)
+    lastGraded: -1, // answers graded in the round just finished (0 = nothing to answer: don't serve it again)
     told: false, // the how-to ("fill in, then ➜") was said this session: once is enough
     woven: false, // the review round running now was put in between steps (not the warm-up)
     composerH: 70,
@@ -345,7 +346,8 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     const h = (await homeData()).home;
     const due = h?.reviews.due ?? 0;
     if (start === "review") {
-      if (due > 0) {
+      // a round with nothing to answer changes nothing on the PC: offering it again would loop (29 Dec)
+      if (due > 0 && f.lastGraded !== 0) {
         say(`**${due} still due.** Another round (about ${h!.reviews.minutes} min), or stop here?`);
         setChips([{ label: "Noch eine Runde", en: `${due} due`, primary: true, run: () => reviewRound(due, h!.reviews.minutes) },
           { label: "Fertig für heute", en: "done for today", run: () => { say("Bis bald, Martin! See you next time 👋"); setTimeout(close, 1200); } }]);
@@ -384,6 +386,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     f.sent = sent.catch(() => {});
     (pcDown() ? Promise.resolve() : sent).finally(() => { syncBundle(); });
     const { right, graded } = f.score;
+    f.lastGraded = graded;
     const last = r.step && r.step.no === r.step.of;
     say(`${last ? `🎉 **Part ${r.step!.section} done!**` : r.kind === "practice" ? "**Round done.**" : r.kind === "review" ? (start === "review" ? "**Round done.**" : f.woven ? "**Review done.**" : "**Warm-up done.**") : "**Step done!**"}` +
       (graded ? ` ${right} of ${graded} right${right === graded ? ", all of them!" : "."}` : "") +

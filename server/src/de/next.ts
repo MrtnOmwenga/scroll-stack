@@ -105,6 +105,29 @@ export async function position(): Promise<{ next: { unit: Unit; round: Round } |
 }
 
 /** One review card for a schedule key, or null when nothing fits. */
+// Review cards must be answerable: a round of only a "Neue Wörter" card recorded nothing, so its concept stayed due and
+// "another round" served it again and again (his screen recording, 29 Dec: W.ander, whose only pool card was a words
+// card from a look-up).
+const UNGRADED = new Set(["words", "info", "pattern"]);
+const gradable = (c: Card) => !UNGRADED.has(c.type) && !((c.type === "clip" || c.type === "read") && !c.ask);
+/** The card as something to answer: a words card becomes "Auf Deutsch: <English>" → he types the German. */
+function asQuestion(c: Card): Card | null {
+  if (gradable(c)) return c;
+  if (c.type !== "words" || !c.words.length) return null;
+  const w = c.words[0];
+  return { id: `${c.id}-q`, type: "type", concept: c.concept, prompt: `Auf Deutsch: „${w.en}"`, answer: [w.de],
+    explain: w.note ? `${w.de}: ${w.note}` : undefined } as Card;
+}
+
+/** A due key's card, or null. A concept with nothing answerable at all is moved a day on, so it can't block reviews. */
+async function serveDue(key: string, exclude: Set<string>) {
+  const card = await reviewCard(key, exclude);
+  if (card || !key.startsWith("concept:")) return card;
+  const [{ n }] = await sql`SELECT count(*)::int AS n FROM de_review_pool WHERE concept = ${key.slice(8)}`;
+  if (n === 0) await sql`UPDATE de_schedule SET due_at = now() + interval '1 day' WHERE key = ${key}`;
+  return null;
+}
+
 export async function reviewCard(key: string, excludeIds: Set<string>): Promise<Served | null> {
   let concept: string | null = null;
   let mistakeId: number | undefined;
@@ -124,8 +147,11 @@ export async function reviewCard(key: string, excludeIds: Set<string>): Promise<
     const rows = await sql`SELECT id, card FROM de_review_pool WHERE concept = ${concept}
       ORDER BY ${typedFirst ? sql`(card->>'type' IN ('gap', 'type')) DESC,` : sql``} last_used NULLS FIRST, uses, random() LIMIT 10`;
     // never the very card that was answered wrong, and not twice in one round
-    const pick = rows.find((r) => r.id !== originalId && !excludeIds.has(r.id));
-    if (pick) return { ...(pick.card as Card), meta: { kind, mistakeId, pool: true } };
+    for (const r of rows) {
+      if (r.id === originalId || excludeIds.has(r.id)) continue;
+      const q = asQuestion(r.card as Card);
+      if (q && !excludeIds.has(q.id)) return { ...q, meta: { kind, mistakeId, pool: q.id === r.id } };
+    }
   }
   // nothing in the pool: bring the original card back (a unit card or a pool card)
   const id = originalId;
@@ -133,10 +159,12 @@ export async function reviewCard(key: string, excludeIds: Set<string>): Promise<
   const c = content();
   for (const { round } of c.byRound.values()) {
     const card = round.cards.find((x) => x.id === id);
-    if (card) return { ...card, meta: { kind: "redo", mistakeId } };
+    const q = card && asQuestion(card);
+    if (q) return { ...q, meta: { kind: "redo", mistakeId } };
   }
   const [p] = await sql`SELECT card FROM de_review_pool WHERE id = ${id}`;
-  return p ? { ...(p.card as Card), meta: { kind: "redo", mistakeId, pool: true } } : null;
+  const q = p && asQuestion(p.card as Card);
+  return q ? { ...q, meta: { kind: "redo", mistakeId, pool: q.id === id } } : null;
 }
 
 async function dueKeys(limit: number) {
@@ -149,7 +177,7 @@ async function reviewCards(n: number, exclude = new Set<string>()) {
   const out: Served[] = [];
   for (const key of await dueKeys(n * 3)) {
     if (out.length >= n) break;
-    const card = await reviewCard(key, exclude);
+    const card = await serveDue(key, exclude);
     if (card) { out.push(card); exclude.add(card.id); }
   }
   return out;
@@ -274,7 +302,7 @@ async function nextRaw(mode: Mode): Promise<Omit<NextRound, "minutes"> & { minut
       const cards: Served[] = [];
       for (const key of orphans) {
         if (cards.length >= ROUND_SIZE) break;
-        const c = await reviewCard(key, ex);
+        const c = await serveDue(key, ex);
         if (c) { cards.push(c); ex.add(c.id); }
       }
       if (cards.length >= 2) {
