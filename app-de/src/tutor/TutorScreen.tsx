@@ -416,7 +416,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     // a divider, not a message (the score is already on the cards); a whole part done gets the end card
     const what = r.kind === "practice" || r.kind === "review" ? (start === "review" || r.kind === "practice" ? "Runde" : f.woven ? "Wiederholung" : "Warm-up") : "Schritt";
     add({ k: "divider", id: nid(), text: `✓ ${what} fertig${graded ? ` · ${right} von ${graded} richtig` : ""}` });
-    if (last) add({ k: "end", id: nid(), sum: summary() });
+    if (last && f.plan[f.cur + 1]) add({ k: "end", id: nid(), sum: summary() }); // at the plan's end, nextPlan shows it
     f.round = null;
     f.woven = false;
     f.context = "";

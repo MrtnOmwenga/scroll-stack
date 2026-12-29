@@ -198,7 +198,8 @@ function Drag({ children, style, disabled, onTap, onStart, onDrop }: { children:
   const x = useSharedValue(0);
   const y = useSharedValue(0);
   const lift = useSharedValue(0);
-  const pan = Gesture.Pan().enabled(!disabled).minDistance(8)
+  // starts on a sideways move only, so scrolling the chat over a tile still works
+  const pan = Gesture.Pan().enabled(!disabled).activeOffsetX([-10, 10]).failOffsetY([-14, 14])
     .onStart(() => { lift.value = withSpring(1); runOnJS(onStart)(); })
     .onUpdate((e) => { x.value = e.translationX; y.value = e.translationY; })
     .onEnd((e) => {
