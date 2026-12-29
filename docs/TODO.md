@@ -10,6 +10,7 @@ All six MVP steps were built on the night of 2026-12-13 (see Done). Left to chec
 
 ## After the MVP
 - [ ] **Around 2027-01-08: measure decision 002** (quick break, lost me, later): days with a session vs 17-25 Dec, sessions under 10 minutes, Study sessions still happening, taps used. See docs/decisions/002-quick-break.md
+- [ ] **Mid-January 2027: check decision 003** (format, not medium): has the language app held up past its first week, any Scroll Stack use since 17 Dec, then decide whether to rebuild around rounds. See docs/decisions/003-format-not-medium.md
 - [ ] **Around 2026-12-29: assess how I actually use the app.** Time per video, comments and #video requests per video, videos finished per day. I spend a long time on each video (watch it fully, answer, ask follow-ups), so judge the feed by depth, not count.
 - [ ] **2026-12-29: review the conversation window (6 turns).** Rerun `scripts/experiments/context-window.ts` and `topic-memory.ts` on two weeks of comments, DMs and Ask anyone (update the comment ids), and check decision 001 still holds.
 
