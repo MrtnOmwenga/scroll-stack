@@ -27,6 +27,7 @@ import fastifyStatic from "@fastify/static";
 import type { FastifyInstance } from "fastify";
 import { sql } from "../db/index.ts";
 import { check } from "./check.ts";
+import { topUp } from "./pool.ts";
 import { content, DE_MEDIA } from "./content.ts";
 import { next, settings } from "./next.ts";
 import { home, syllabusView } from "./home.ts";
@@ -107,6 +108,7 @@ export async function deRoutes(app: FastifyInstance) {
     if (a.pool) await sql`UPDATE de_review_pool SET last_used = now(), uses = uses + 1 WHERE id = ${a.cardId}`;
     // a review scene counts as used from its first answer (round-done alone often never arrived, so the same scene came
     // back within hours: his report, 28 Dec); one use per sitting
+    if (kind !== "new") topUp(a.concept); // thin concepts get fresh cards in the background (pool.ts)
     const answeredScene = /^scene~(.+)~\d+$/.exec(a.roundId)?.[1];
     if (answeredScene) await sceneUsed(answeredScene);
     if (kind === "mistake" && a.mistakeId) await mistakeReviewed(a.mistakeId, a.correct);

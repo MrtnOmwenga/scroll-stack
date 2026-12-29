@@ -144,8 +144,10 @@ export async function reviewCard(key: string, excludeIds: Set<string>): Promise<
   if (concept) {
     const [st] = await sql`SELECT step FROM de_schedule WHERE key = ${"concept:" + concept}`;
     const typedFirst = (st?.step ?? 0) >= 2;
+    // a card not seen for a day comes before one seen today, whatever its type
     const rows = await sql`SELECT id, card FROM de_review_pool WHERE concept = ${concept}
-      ORDER BY ${typedFirst ? sql`(card->>'type' IN ('gap', 'type')) DESC,` : sql``} last_used NULLS FIRST, uses, random() LIMIT 10`;
+      ORDER BY (last_used IS NOT NULL AND last_used > now() - interval '20 hours'),
+        ${typedFirst ? sql`(card->>'type' IN ('gap', 'type')) DESC,` : sql``} last_used NULLS FIRST, uses, random() LIMIT 10`;
     // never the very card that was answered wrong, and not twice in one round
     for (const r of rows) {
       if (r.id === originalId || excludeIds.has(r.id)) continue;
@@ -196,8 +198,10 @@ async function orphanKeys(limit: number) {
  *  that aren't due, weakest first (most lapses, then the lowest step), skipping ones practised in the last 2 hours,
  *  and some randomness so long sessions don't loop over the same few. */
 async function practiceCards(n: number, exclude = new Set<string>()) {
+  // practice doesn't move lapses, so "weakest first" alone served the same few every round: skip concepts he answered
+  // in the last 3 hours
   const keys = (await sql`SELECT key FROM de_schedule WHERE key LIKE 'concept:%' AND due_at > now()
-      AND updated_at < now() - interval '2 hours'
+      AND key NOT IN (SELECT 'concept:' || concept FROM de_answers WHERE concept IS NOT NULL AND answered_at > now() - interval '3 hours')
     ORDER BY lapses DESC, step, random() LIMIT ${n * 3}`).map((r) => r.key as string);
   const out: Served[] = [];
   for (const key of keys) {
