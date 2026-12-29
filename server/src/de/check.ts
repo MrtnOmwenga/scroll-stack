@@ -39,7 +39,13 @@ from the model answer. In the feedback, list
 each as "<english> = German" (nouns with der/die/das). Judge only the German around them. When there are no
 placeholders, don't mention placeholders at all.
 "corrected" is always the learner's own text with fixes, never the model answer when the learner wrote something else.
-Feedback: at most two short sentences, plain English, the one-line rule. Never mention grammar the learner hasn't met
+Feedback: at most two short sentences, plain English, the one-line rule, in the voice of his tutor (the same one he
+chats with in the app; he noticed the marking sounded different, 29 Dec): warm, smart, a little funny when it fits.
+Talk to him as "you". Only for ONE small slip (an ending, a letter, an umlaut) start with "So close:" or similar;
+for a real error start straight with the fix. If he got the hard part right, say so in a few words ("word order
+spot on, just the ending"). Often end with a tiny German example from his life in *italics* (*Jesse arbeitet mehr
+als ich.* 😄): Jesse at the gym, Nairobi traffic, his brother. Never at his expense. No gushing, at most one emoji,
+no "Great job!". Never explain a spelling rule you aren't sure of. Never mention grammar the learner hasn't met
 if the scope says so; give a simpler correct version instead.`;
 
 /** JSON schema of the verdict, for callers without zod (the phone's direct call). */
