@@ -4,7 +4,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Animated, Easing, Image, View } from "react-native";
 import { T } from "../components/T";
 import { DeText } from "../learn/DeText";
-import { A, C, F, R } from "../theme";
+import { A, C, F, R, S } from "../theme";
 
 const AVATAR = require("../../assets/tutor.png");
 
@@ -24,14 +24,13 @@ export function Appear({ children, card }: { children: ReactNode; card?: boolean
 }
 
 /** A tutor message: the avatar, then a bubble (a card has a border and more room). */
-/** `bad`: something he got wrong is in it: a gentle red frame, so a mistake is seen at a glance (his wish, 28 Dec). */
-export function TutorBubble({ children, card, faded, bad }: { children: ReactNode; card?: boolean; faded?: boolean; bad?: boolean }) {
+/** (No red frame for mistakes any more: red only on the wrong words, with ✓/✗ marks; design review, 29 Dec.) */
+export function TutorBubble({ children, card, faded }: { children: ReactNode; card?: boolean; faded?: boolean }) {
   return (
     <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", opacity: faded ? 0.6 : 1 }}>
       <Avatar />
-      <View style={{ flex: 1, minWidth: 0, backgroundColor: bad ? C.badSoft : C.surface, borderRadius: R.lg, borderTopLeftRadius: 4,
-        paddingVertical: card ? 12 : 9, paddingHorizontal: 12, gap: card ? 10 : 4, borderWidth: card || bad ? 1 : 0,
-        borderColor: bad ? C.bad + "55" : C.line }}>
+      <View style={{ flex: 1, minWidth: 0, backgroundColor: C.surface, borderRadius: R.lg, borderTopLeftRadius: 4,
+        paddingVertical: card ? 12 : 9, paddingHorizontal: 12, gap: card ? 10 : 4, borderWidth: card ? 1 : 0, borderColor: C.line }}>
         {children}
       </View>
     </View>
@@ -50,9 +49,9 @@ export function MeBubble({ text, note, faded }: { text: string; note?: boolean; 
   );
 }
 
-/** A small caps label at the top of a card ("WARM-UP · 5 SÄTZE"). */
+/** A small label at the top of a card ("Warm-up · 5 Sätze"; sentence case since the design review). */
 export function Label({ children, color = C.accent }: { children: ReactNode; color?: string }) {
-  return <T style={{ fontFamily: F.semibold, fontSize: 11, lineHeight: 14, letterSpacing: 0.6, color }}>{children}</T>;
+  return <T style={{ fontFamily: F.semibold, fontSize: S.xs, lineHeight: 16, color }}>{children}</T>;
 }
 
 /** Tutor text: *italics* for German (tappable for meanings), **bold** kept as bold; line breaks kept. */

@@ -12,7 +12,7 @@
 // share. Over the cap, new audio isn't made (cards still show their text); cached audio keeps playing.
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { sql } from "../db/index.ts";
@@ -45,16 +45,39 @@ const key = () => {
   return k;
 };
 
-async function tts(text: string, voice: string, out: string, purpose: string) {
+/** Word timings (seconds) for karaoke listening: each word lights up while it's spoken (design review, 29 Dec). */
+export type WordTime = { w: string; s: number; e: number };
+const timesFile = (mp3: string) => mp3.replace(/\.mp3$/, ".json");
+
+/** ElevenLabs' character timings → one entry per word. */
+function wordTimes(a: { characters: string[]; character_start_times_seconds: number[]; character_end_times_seconds: number[] }): WordTime[] {
+  const out: WordTime[] = [];
+  let cur: WordTime | null = null;
+  a.characters.forEach((ch, i) => {
+    if (/\s/.test(ch)) { if (cur) out.push(cur); cur = null; return; }
+    if (!cur) cur = { w: "", s: a.character_start_times_seconds[i], e: 0 };
+    cur.w += ch;
+    cur.e = a.character_end_times_seconds[i];
+  });
+  if (cur) out.push(cur);
+  return out;
+}
+
+/** `timed`: ask for the timings too (same price) and keep them next to the mp3 as .json. */
+async function tts(text: string, voice: string, out: string, purpose: string, timed = false) {
   if ((await deSpent()) + text.length * USD_PER_CHAR > DE_CAP_USD) throw new DeBudgetExceeded(`German voice cap of $${DE_CAP_USD} reached`);
   await assertBudget("elevenlabs");
-  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICES[voice] ?? VOICES.F}?output_format=mp3_44100_128`, {
+  const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${VOICES[voice] ?? VOICES.F}${timed ? "/with-timestamps" : ""}?output_format=mp3_44100_128`, {
     method: "POST",
     headers: { "xi-api-key": key(), "content-type": "application/json" },
     body: JSON.stringify({ text, model_id: MODEL, language_code: "de" }),
   });
   if (!r.ok) throw new Error(`ElevenLabs TTS failed: ${r.status} ${(await r.text()).slice(0, 300)}`);
-  writeFileSync(out, Buffer.from(await r.arrayBuffer()));
+  if (timed) {
+    const j = await r.json() as { audio_base64: string; alignment?: Parameters<typeof wordTimes>[0] };
+    writeFileSync(out, Buffer.from(j.audio_base64, "base64"));
+    if (j.alignment) writeFileSync(timesFile(out), JSON.stringify(wordTimes(j.alignment)));
+  } else writeFileSync(out, Buffer.from(await r.arrayBuffer()));
   await sql`INSERT INTO budget_ledger (provider, purpose, cost_usd, meta)
     VALUES ('elevenlabs', ${purpose}, ${text.length * USD_PER_CHAR}, ${sql.json({ chars: text.length, voice })})`;
 }
@@ -71,7 +94,14 @@ const once = (file: string, make: () => Promise<void>) => {
 export function say(text: string, voice = "F") {
   const t = text.trim();
   mkdirSync(join(DE_MEDIA, "tts"), { recursive: true });
-  return once(`${voice}-${hash(voice + "|" + t)}.mp3`, () => tts(t, voice, join(DE_MEDIA, "tts", `${voice}-${hash(voice + "|" + t)}.mp3`), "de-say"));
+  // sentences get word timings (karaoke); single words don't need them
+  const timed = t.includes(" ");
+  return once(`${voice}-${hash(voice + "|" + t)}.mp3`, () => tts(t, voice, join(DE_MEDIA, "tts", `${voice}-${hash(voice + "|" + t)}.mp3`), "de-say", timed));
+}
+
+/** The word timings kept for an mp3 (older audio has none: the app spreads the words over the length instead). */
+export function timesFor(rel: string): WordTime[] | undefined {
+  try { return JSON.parse(readFileSync(timesFile(join(DE_MEDIA, rel)), "utf8")) as WordTime[]; } catch { return undefined; }
 }
 
 export type Line = { speaker: string; text: string; voice?: "F" | "M" };

@@ -7,7 +7,7 @@ import { ActivityIndicator, Image, Modal, Pressable, ScrollView, useWindowDimens
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "../components/T";
 import { mediaUrl } from "../lib/api";
-import { C, F, R } from "../theme";
+import { C, F, R, S } from "../theme";
 
 const RATIO = 1.5; // Motive pages: about 1100 × 1650
 
@@ -33,12 +33,12 @@ export function BookPages({ pages, open, onClose }: { pages: number[]; open: boo
             {pages.map((p, i) => (
               <Pressable key={p} onPress={() => setPage(i)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: R.pill,
                 backgroundColor: i === page ? C.accent : C.raised }}>
-                <T style={{ fontFamily: F.semibold, fontSize: 13, color: i === page ? C.onAccent : C.text }}>S. {p}</T>
+                <T style={{ fontFamily: F.semibold, fontSize: S.sm, lineHeight: 19, color: i === page ? C.onAccent : C.text }}>S. {p}</T>
               </Pressable>
             ))}
           </View>
           <Pressable onPress={() => setZoom(zoom === 1 ? 2 : 1)} style={{ paddingHorizontal: 12, paddingVertical: 7, borderRadius: R.pill, backgroundColor: C.raised }}>
-            <T style={{ fontFamily: F.semibold, fontSize: 13 }}>{zoom === 1 ? "2×" : "1×"}</T>
+            <T style={{ fontFamily: F.semibold, fontSize: S.sm, lineHeight: 19 }}>{zoom === 1 ? "2×" : "1×"}</T>
           </Pressable>
         </View>
         {failed[uri] ? (

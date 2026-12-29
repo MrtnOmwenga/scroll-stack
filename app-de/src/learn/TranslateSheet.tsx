@@ -5,7 +5,7 @@ import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, 
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "../components/T";
 import { api } from "../lib/api";
-import { A, C, F, R } from "../theme";
+import { A, C, F, R, S } from "../theme";
 import { DeText } from "./DeText";
 
 const cache = new Map<string, string>();
@@ -59,7 +59,7 @@ export function TranslateSheet({ text, ask: askFirst, onClose }: { text: string 
             ) : en === "failed" ? (
               <T v="small" color={C.bad}>Couldn&apos;t reach the PC to translate this.</T>
             ) : (
-              <T style={{ fontSize: 18, lineHeight: 26 }}>{en}</T>
+              <T style={{ fontSize: S.body, lineHeight: 26 }}>{en}</T>
             )}
             {talk.map((t, i) => (
               <View key={i} style={{ gap: 8 }}>
@@ -72,10 +72,10 @@ export function TranslateSheet({ text, ask: askFirst, onClose }: { text: string 
           <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, alignItems: "flex-end" }}>
             <TextInput autoFocus={askFirst} value={q} onChangeText={setQ} placeholder="Frage dazu … (ask about this text)" placeholderTextColor={C.faint} multiline
               style={{ flex: 1, maxHeight: 110, minHeight: 46, borderRadius: R.md, backgroundColor: C.raised, color: C.text, fontFamily: F.regular,
-                fontSize: 16, paddingHorizontal: 14, paddingVertical: 11 }} />
+                fontSize: S.body, lineHeight: 23, paddingHorizontal: 14, paddingVertical: 11 }} />
             <Pressable onPress={ask} disabled={!q.trim() || busy} style={{ width: 46, height: 46, borderRadius: R.md, backgroundColor: A.ask.fg,
               alignItems: "center", justifyContent: "center", opacity: !q.trim() || busy ? 0.4 : 1 }}>
-              <T style={{ fontFamily: F.bold, fontSize: 18, color: C.ink }}>↑</T>
+              <T style={{ fontFamily: F.bold, fontSize: S.body, lineHeight: 23, color: C.ink }}>↑</T>
             </Pressable>
           </View>
         </View>

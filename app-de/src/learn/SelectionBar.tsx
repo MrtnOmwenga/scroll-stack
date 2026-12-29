@@ -8,11 +8,13 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useContext, useEffect, useState } from "react";
 import { Keyboard, Pressable, View } from "react-native";
+import Animated, { FadeOut, SlideInDown, ZoomIn } from "react-native-reanimated";
+import { Tap } from "../components/Tap";
 import { T } from "../components/T";
 import { api } from "../lib/api";
 import { pcDown } from "../lib/net";
 import { lookup } from "../lib/words";
-import { A, C, F, R } from "../theme";
+import { A, C, F, R, S } from "../theme";
 import { SelectionCtx, selectedText, toSentence, WordTap, type Selection } from "./DeText";
 
 const WORD = /[A-Za-zÄÖÜäöüß0-9]+(?:-[A-Za-zÄÖÜäöüß]+)*/g;
@@ -68,37 +70,41 @@ export function SelectionBar({ bottom, onTranslate }: { bottom: number; onTransl
     else onTranslate(text);
   };
   return (
-    <View style={{ position: "absolute", left: 10, right: 10, bottom: (keyboard || bottom) + 10, paddingVertical: 12, paddingHorizontal: 14,
-      borderRadius: R.lg, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, gap: 12, elevation: 12 }}>
+    // the bar springs up, the held text pops in (design review: the held word lifts)
+    <Animated.View entering={SlideInDown.springify().damping(18).stiffness(200)} exiting={FadeOut.duration(120)}
+      style={{ position: "absolute", left: 10, right: 10, bottom: (keyboard || bottom) + 10, paddingVertical: 12, paddingHorizontal: 14,
+      borderRadius: R.lg, backgroundColor: C.surface, borderWidth: 1, borderColor: C.edge, gap: 12, elevation: 12 }}>
       <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10 }}>
         <View style={{ flex: 1, gap: 3 }}>
-          <T numberOfLines={2} style={{ fontFamily: F.semibold, fontSize: 16, color: A.word.fg }}>„{text}“</T>
+          <Animated.View key={text} entering={ZoomIn.springify().damping(13)} style={{ alignSelf: "flex-start" }}>
+            <T numberOfLines={2} style={{ fontFamily: F.semibold, fontSize: S.body, lineHeight: 22, color: A.word.fg }}>„{text}“</T>
+          </Animated.View>
           <Pressable onPress={more} hitSlop={6} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <T numberOfLines={3} style={{ flex: 1, color: en ? C.text : C.faint }}>{en ?? "…"}</T>
             <T v="meta" color={C.accent}>mehr ›</T>
           </Pressable>
         </View>
-        <Pressable onPress={close} hitSlop={12} accessibilityLabel="Schließen · close"><Ionicons name="close" size={22} color={C.muted} /></Pressable>
+        <Tap onPress={close} label="Schließen" size={{ w: 24, h: 24 }}><Ionicons name="close" size={22} color={C.muted} /></Tap>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <View style={{ flex: 1, flexDirection: "row", borderRadius: R.md, backgroundColor: C.raised, padding: 3 }}>
           {scopes.map((s) => {
             const on = same(s.to);
             return (
-              <Pressable key={s.label} onPress={() => setSel(s.to)} style={{ flex: 1, alignItems: "center", paddingVertical: 7, borderRadius: R.sm,
+              <Tap key={s.label} onPress={() => setSel(s.to)} style={{ flex: 1, alignItems: "center", justifyContent: "center", minHeight: 40, borderRadius: R.sm,
                 backgroundColor: on ? C.ink : "transparent" }}>
-                <T style={{ fontFamily: on ? F.semibold : F.regular, fontSize: 14, color: on ? C.text : C.muted }}>{s.label}</T>
-              </Pressable>
+                <T style={{ fontFamily: on ? F.semibold : F.regular, fontSize: S.sm, lineHeight: 19, color: on ? C.text : C.muted }}>{s.label}</T>
+              </Tap>
             );
           })}
         </View>
-        <Pressable onPress={() => { close(); Keyboard.dismiss(); onTranslate(text, true); }}
-          style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 10,
-            borderRadius: R.md, backgroundColor: A.ask.fg }, pressed && { opacity: 0.8 }]}>
+        <Tap onPress={() => { close(); Keyboard.dismiss(); onTranslate(text, true); }}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, minHeight: 46,
+            borderRadius: R.md, backgroundColor: A.ask.fg }}>
           <Ionicons name="chatbubble-ellipses" size={16} color={C.ink} />
-          <T style={{ fontFamily: F.bold, fontSize: 14, color: C.ink }}>Frag</T>
-        </Pressable>
+          <T style={{ fontFamily: F.bold, fontSize: S.sm, lineHeight: 19, color: C.ink }}>Frag</T>
+        </Tap>
       </View>
-    </View>
+    </Animated.View>
   );
 }

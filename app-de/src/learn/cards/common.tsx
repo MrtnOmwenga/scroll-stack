@@ -2,9 +2,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, TextInput, View } from "react-native";
 import { T } from "../../components/T";
-import { isSlow, pause, play, position, resume, say, seek, setRate, setSlow, stop, type PlayState } from "../../lib/sound";
+import { Tap } from "../../components/Tap";
+import { en } from "../../lib/prefs";
+import { isSlow, pause, play, position, resume, say, seek, setRate, setSlow, stop, timesOf, type PlayState } from "../../lib/sound";
 import type { Served } from "../../lib/types";
-import { C, F, R } from "../../theme";
+import { C, F, R, S } from "../../theme";
 import { DeText } from "../DeText";
 
 export type Answer = (correct: boolean, given?: string, note?: string) => void;
@@ -28,30 +30,31 @@ export function Choices({ options, answer, done, onAnswer }: { options: string[]
         const showWrong = done && chosen === i && i !== answer;
         const picked = !done && chosen === i;
         return (
-          <Pressable
+          <Tap
             key={i}
             disabled={done}
             onPress={() => setChosen(i)}
-            style={({ pressed }) => [styles.choice, { flexDirection: "row", alignItems: "center", gap: 12 },
+            style={[styles.choice, { flexDirection: "row", alignItems: "center", gap: 12 },
               picked && { borderColor: C.accent, borderWidth: 2 },
-              showRight && { borderColor: C.good, backgroundColor: C.goodSoft },
-              showWrong && { borderColor: C.bad, backgroundColor: C.badSoft },
-              pressed && { opacity: 0.7 }]}
+              showRight && { borderColor: C.good },
+              showWrong && { borderColor: C.bad }]}
           >
-            <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, alignItems: "center", justifyContent: "center",
-              borderColor: picked ? C.accent : showRight ? C.good : showWrong ? C.bad : C.faint }}>
-              {picked || showRight || showWrong ? <View style={{ width: 10, height: 10, borderRadius: 5,
-                backgroundColor: picked ? C.accent : showRight ? C.good : C.bad }} /> : null}
+            {/* ✓ / ✗ as well as the colour (design review: never colour alone) */}
+            <View style={{ width: 22, height: 22, borderRadius: 11, borderWidth: showRight || showWrong ? 0 : 2, alignItems: "center", justifyContent: "center",
+              borderColor: picked ? C.accent : C.faint, backgroundColor: showRight ? C.good + "33" : showWrong ? C.bad + "33" : "transparent" }}>
+              {showRight ? <Ionicons name="checkmark" size={15} color={C.good} />
+                : showWrong ? <Ionicons name="close" size={15} color={C.bad} />
+                : picked ? <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: C.accent }} /> : null}
             </View>
             <View style={{ flex: 1 }}><DeText inline>{o}</DeText></View>
-          </Pressable>
+          </Tap>
         );
       })}
       {!done ? (
-        <Pressable onPress={() => chosen !== null && onAnswer(chosen === answer, options[chosen])} disabled={chosen === null}
+        <Tap onPress={() => chosen !== null && onAnswer(chosen === answer, options[chosen])} disabled={chosen === null}
           style={[styles.check, chosen === null && { opacity: 0.4 }]}>
-          <T style={{ fontFamily: F.bold, color: C.onAccent }}>Prüfen <T style={{ fontSize: 12, color: C.onAccent }}>· check</T></T>
-        </Pressable>
+          <T style={{ fontFamily: F.bold, color: C.onAccent }}>Prüfen{en(" · check") ?? ""}</T>
+        </Tap>
       ) : null}
     </View>
   );
@@ -78,9 +81,9 @@ export function AnswerInput({ done, onSubmit, placeholder, multiline, tall }: { 
         style={[styles.input, multiline && { minHeight: tall ? 180 : 70, textAlignVertical: "top" }]}
       />
       {!done ? (
-        <Pressable onPress={go} disabled={!v.trim()} style={[styles.check, !v.trim() && { opacity: 0.4 }]}>
-          <T style={{ fontFamily: F.bold, color: C.onAccent }}>Prüfen <T style={{ fontSize: 12, color: C.onAccent }}>· check</T></T>
-        </Pressable>
+        <Tap onPress={go} disabled={!v.trim()} style={[styles.check, !v.trim() && { opacity: 0.4 }]}>
+          <T style={{ fontFamily: F.bold, color: C.onAccent }}>Prüfen{en(" · check") ?? ""}</T>
+        </Tap>
       ) : null}
     </View>
   );
@@ -112,7 +115,7 @@ export function SeekRow({ color = C.accent }: { color?: string }) {
           onResponderGrant={(e) => { bar.current.x0 = e.nativeEvent.pageX - e.nativeEvent.locationX; setDrag(at(e.nativeEvent.pageX)); }}
           onResponderMove={(e) => setDrag(at(e.nativeEvent.pageX))}
           onResponderRelease={(e) => { const f = at(e.nativeEvent.pageX); setDrag(null); seek(f * pos.len); setPos({ ...pos, t: f * pos.len }); }}
-          style={{ height: 28, justifyContent: "center" }}
+          style={{ height: 44, justifyContent: "center" }}
           accessibilityLabel="Position · drag to jump"
         >
           <View pointerEvents="none" style={{ height: 4, borderRadius: 2, backgroundColor: C.line }}>
@@ -121,27 +124,51 @@ export function SeekRow({ color = C.accent }: { color?: string }) {
           <View pointerEvents="none" style={{ position: "absolute", left: `${frac * 100}%`, marginLeft: -8, width: 16, height: 16,
             borderRadius: 8, backgroundColor: color }} />
         </View>
-        <T style={{ fontFamily: F.mono, fontSize: 11, color: C.muted }}>{mmss(frac * pos.len)} / {mmss(pos.len)}</T>
+        <T v="meta">{mmss(frac * pos.len)} / {mmss(pos.len)}</T>
       </View>
-      <Pressable onPress={() => { const t = Math.max(0, pos.t - 5); seek(t); setPos({ ...pos, t }); }} hitSlop={8} accessibilityLabel="5 Sekunden zurück · back 5 seconds"
-        style={{ alignItems: "center" }}>
-        <Ionicons name="play-back" size={20} color={color} />
-        <T style={{ fontFamily: F.mono, fontSize: 10, color: C.muted }}>5 s</T>
-      </Pressable>
+      <Tap onPress={() => { const t = Math.max(0, pos.t - 5); seek(t); setPos({ ...pos, t }); }} label="5 Sekunden zurück"
+        style={{ alignItems: "center", justifyContent: "center", minWidth: 48, minHeight: 48 }}>
+        <Ionicons name="refresh" size={20} color={color} style={{ transform: [{ scaleX: -1 }] }} />
+        <T v="meta">5 s</T>
+      </Tap>
     </View>
   );
 }
 
-/** 1× / 0,8×: one switch for all audio (kept while the app is open); changes what's playing right away. */
+/** 1× / 0,8×: one switch for all audio (kept on the phone); changes what's playing right away. */
 export function SpeedToggle({ onChange }: { onChange?: (slow: boolean) => void }) {
   const [slow, setSlowState] = useState(isSlow());
   const flip = () => { const v = !slow; setSlow(v); setSlowState(v); setRate(v ? 0.8 : 1); onChange?.(v); };
   return (
-    <Pressable onPress={flip} accessibilityLabel={slow ? "Normal speed" : "Slower: 0.8 times"}
-      style={{ paddingHorizontal: 12, height: 34, borderRadius: R.pill, borderWidth: 1, justifyContent: "center",
-        borderColor: slow ? C.accent : C.line, backgroundColor: slow ? C.accent + "22" : "transparent" }}>
-      <T style={{ fontFamily: F.semibold, fontSize: 13, color: slow ? C.accent : C.muted }}>{slow ? "0,8×" : "1×"}</T>
-    </Pressable>
+    <Tap onPress={flip} label={slow ? "Normal speed" : "Slower: 0.8 times"} size={{ h: 40 }}
+      style={{ paddingHorizontal: 14, height: 40, borderRadius: R.pill, borderWidth: 1, justifyContent: "center",
+        borderColor: slow ? C.accent : C.edge, backgroundColor: slow ? C.accent + "22" : "transparent" }}>
+      <T style={{ fontFamily: F.semibold, fontSize: S.sm, lineHeight: 19, color: slow ? C.accent : C.muted }}>{slow ? "0,8×" : "1×"}</T>
+    </Tap>
+  );
+}
+
+/** A sentence that lights up word by word while it's spoken (karaoke listening, design review 29 Dec). Follows the one
+ *  player in sound.ts; the timings come from the voice (or are spread over the length for older audio). */
+export function Karaoke({ text, size = S.body }: { text: string; size?: number }) {
+  const [at, setAt] = useState(-1);
+  useEffect(() => {
+    const id = setInterval(() => {
+      const p = position();
+      if (!p.len) return;
+      const w = timesOf(text, p.len);
+      setAt(w.findIndex((x) => p.t >= x.s && p.t < x.e + 0.05));
+    }, 80);
+    return () => clearInterval(id);
+  }, [text]);
+  const words = text.split(/\s+/).filter(Boolean);
+  return (
+    <T style={{ fontSize: size, lineHeight: Math.round(size * 1.45) }}>
+      {words.map((w, i) => (
+        <T key={i} style={{ fontSize: size, lineHeight: Math.round(size * 1.45), color: i === at ? C.onAccent : i < at ? C.text : C.muted,
+          backgroundColor: i === at ? C.accent : "transparent", fontFamily: i === at ? F.semibold : F.regular }}>{w}</T>
+      )).flatMap((x, i) => (i ? [" ", x] : [x]))}
+    </T>
   );
 }
 
@@ -164,15 +191,14 @@ export function Player({ state, onTap, label, onSpeed }: { state: PlayState; onT
   return (
     <View style={{ gap: 8, padding: 10, borderRadius: R.lg, backgroundColor: C.raised }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <Pressable onPress={onTap} accessibilityLabel={state === "playing" ? "Pause" : label} hitSlop={6}
-          style={({ pressed }) => [{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
-            pressed && { opacity: 0.7 }]}>
+        <Tap onPress={onTap} label={state === "playing" ? "Pause" : label}
+          style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" }}>
           {state === "loading" ? <ActivityIndicator size="small" color={C.onAccent} />
             : <Ionicons name={state === "playing" ? "pause" : "play"} size={22} color={C.onAccent} style={state === "playing" ? undefined : { marginLeft: 2 }} />}
-        </Pressable>
+        </Tap>
         <View style={{ flex: 1 }}>
           {on ? <SeekRow /> : (
-            <T style={{ fontFamily: F.bold }}>{state === "loading" ? "Lädt … (loading)" : label}</T>
+            <T style={{ fontFamily: F.bold }}>{state === "loading" ? "Lädt …" : label}</T>
           )}
         </View>
         <SpeedToggle onChange={onSpeed} />
@@ -195,22 +221,22 @@ export function useSay() {
 }
 
 /** "Show the English" under a German text. */
-export function EnToggle({ en }: { en?: string }) {
+export function EnToggle({ en: text }: { en?: string }) {
   const [open, setOpen] = useState(false);
-  if (!en) return null;
+  if (!text) return null;
   return open ? (
-    <Pressable onPress={() => setOpen(false)}><T v="small" style={{ fontStyle: "italic" }}>{en}</T></Pressable>
+    <Pressable onPress={() => setOpen(false)}><T v="small" style={{ fontStyle: "italic" }}>{text}</T></Pressable>
   ) : (
-    <Pressable onPress={() => setOpen(true)} hitSlop={8}><T v="meta" color={C.faint}>EN anzeigen · show English</T></Pressable>
+    <Tap onPress={() => setOpen(true)} quiet style={{ minHeight: 40, justifyContent: "center", alignSelf: "flex-start" }}><T v="small" color={C.muted}>Englisch zeigen{en(" · show English") ?? ""}</T></Tap>
   );
 }
 
 export const styles = StyleSheet.create({
-  choice: { borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, borderRadius: R.md, paddingVertical: 13, paddingHorizontal: 16 },
-  input: { borderWidth: 1, borderColor: C.line, backgroundColor: C.raised, borderRadius: R.md, paddingHorizontal: 14, paddingVertical: 12,
-    color: C.text, fontFamily: F.regular, fontSize: 17 },
-  check: { height: 46, borderRadius: R.md, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
+  choice: { borderWidth: 1, borderColor: C.edge, backgroundColor: C.surface, borderRadius: R.md, paddingVertical: 13, paddingHorizontal: 16, minHeight: 48 },
+  input: { borderWidth: 1, borderColor: C.edge, backgroundColor: C.raised, borderRadius: R.md, paddingHorizontal: 14, paddingVertical: 12,
+    color: C.text, fontFamily: F.regular, fontSize: S.body },
+  check: { minHeight: 48, borderRadius: R.md, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   play: { flexDirection: "row", alignItems: "center", gap: 12, alignSelf: "flex-start", backgroundColor: C.accent, borderRadius: R.pill,
     paddingVertical: 10, paddingLeft: 16, paddingRight: 22 },
-  q: { fontFamily: F.semibold, fontSize: 19, lineHeight: 26 },
+  q: { fontFamily: F.semibold, fontSize: S.body, lineHeight: 24 },
 });

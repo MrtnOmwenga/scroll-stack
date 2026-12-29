@@ -38,7 +38,7 @@ import { gloss } from "./gloss.ts";
 import { translate } from "./translate.ts";
 import { harvest } from "./harvest.ts";
 import { ask, type Chip, mainMessages, thread, threads } from "./tutor.ts";
-import { DeBudgetExceeded, say } from "./voice.ts";
+import { DeBudgetExceeded, say, timesFor } from "./voice.ts";
 import { BudgetExceeded, record } from "../llm.ts";
 import { bundle } from "./bundle.ts";
 import { create as createTopic, full as fullTopic, list as listTopics, markDone as topicDone, more as moreTopic, opened as topicOpened, PARTS, pick as pickTopic, type Part } from "./topics.ts";
@@ -283,7 +283,8 @@ export async function deRoutes(app: FastifyInstance) {
     const t = req.body?.text?.trim();
     if (!t || t.length > 300) return reply.code(400).send({ error: "text missing or too long" });
     try {
-      return { url: `/de-media/${await say(t, req.body.voice === "M" ? "M" : "F")}` };
+      const rel = await say(t, req.body.voice === "M" ? "M" : "F");
+      return { url: `/de-media/${rel}`, words: timesFor(rel) };
     } catch (e) {
       if (e instanceof DeBudgetExceeded || e instanceof BudgetExceeded) return reply.code(503).send({ error: "voice budget used up this month" });
       app.log.error(e, "de say failed");

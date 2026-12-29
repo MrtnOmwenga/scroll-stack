@@ -17,6 +17,7 @@ const Verdict = z.object({
   correct: z.boolean(),
   corrected: z.string().describe("the learner's answer with every error fixed (or unchanged if right)"),
   feedback: z.string().describe("one or two short sentences in English: what was wrong and the rule; empty if perfect"),
+  hint: z.string().describe("if wrong: ONE short nudge in English for a second try that names the grammar area or asks a question (\"Which case does für take?\", \"Check the verb's position.\", \"What gender is Kleid?\"), never the corrected word or form; empty if right"),
   words: z.array(z.object({
     en: z.string().describe("the English placeholder, without the brackets"),
     de: z.string().describe("the German word as a dictionary entry: nouns with der/die/das"),
@@ -45,7 +46,7 @@ Talk to him as "you". Only for ONE small slip (an ending, a letter, an umlaut) s
 for a real error start straight with the fix. If he got the hard part right, say so in a few words ("word order
 spot on, just the ending"). Often end with a tiny German example from his life in *italics* (*Jesse arbeitet mehr
 als ich.* 😄): Jesse at the gym, Nairobi traffic, his brother. Never at his expense. No gushing, at most one emoji,
-no "Great job!". Never explain a spelling rule you aren't sure of. Never mention grammar the learner hasn't met
+no "Great job!", and never open with "Wrong" or "Incorrect" (name the fix instead). Never explain a spelling rule you aren't sure of. Never mention grammar the learner hasn't met
 if the scope says so; give a simpler correct version instead.`;
 
 /** JSON schema of the verdict, for callers without zod (the phone's direct call). */
@@ -64,7 +65,7 @@ export const checkMessage = (o: { prompt: string; answer: string[]; given: strin
 
 export async function check(o: { prompt: string; answer: string[]; given: string; scope?: string }): Promise<Verdict> {
   const g = normalise(o.given);
-  if (o.answer.some((a) => normalise(a) === g)) return { correct: true, corrected: o.given, feedback: "", words: [] };
+  if (o.answer.some((a) => normalise(a) === g)) return { correct: true, corrected: o.given, feedback: "", hint: "", words: [] };
   return json({
     purpose: "de-check",
     model: checkModel(o.given),

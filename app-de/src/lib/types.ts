@@ -47,6 +47,8 @@ export type Round = {
 export type Word = { de: string; en: string; note: string; lesson: string; gender: "der" | "die" | "das" | null; key: string; pic?: string };
 
 export type Verdict = { correct: boolean; corrected: string; feedback: string;
+  /** a nudge for a second try, without the answer (server checks only) */
+  hint?: string;
   /** the German for each <English> placeholder he wrote */
   words?: { en: string; de: string; note?: string }[] };
 

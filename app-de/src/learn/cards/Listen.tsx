@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { T } from "../../components/T";
 import { isSlow, pause, play, resume, stop, type PlayState } from "../../lib/sound";
-import { C, F, R } from "../../theme";
+import { C, F, R, S } from "../../theme";
 import { DeText } from "../DeText";
 import { Choices, EnToggle, Player, styles, type CardProps } from "./common";
 
@@ -94,7 +94,7 @@ export function ClipCard({ card, done, onAnswer }: CardProps<"clip">) {
                   {playingSeg === i && state === "loading" ? <ActivityIndicator size="small" color={lit ? C.onAccent : C.accent} />
                     : <Ionicons name={playingSeg === i && state === "playing" ? "stop" : "play"} size={14} color={lit ? C.onAccent : C.accent} />}
                 </Pressable>
-                <View style={{ flex: 1 }}><DeText style={{ fontSize: 17, lineHeight: 25 }}>{text}</DeText></View>
+                <View style={{ flex: 1 }}><DeText style={{ fontSize: S.body, lineHeight: 25 }}>{text}</DeText></View>
               </View>
             );
           }) : card.lines?.length && !card.audio?.startsWith("book/")
@@ -104,7 +104,7 @@ export function ClipCard({ card, done, onAnswer }: CardProps<"clip">) {
                   <View style={{ flex: 1 }}><DeText>{l.text}</DeText></View>
                 </View>
               ))
-            : <View style={{ padding: 4 }}><DeText style={{ fontSize: 17, lineHeight: 26 }}>{card.text}</DeText></View>}
+            : <View style={{ padding: 4 }}><DeText style={{ fontSize: S.body, lineHeight: 26 }}>{card.text}</DeText></View>}
           <View style={{ padding: 4 }}><EnToggle en={card.en} /></View>
         </View>
       ) : null}

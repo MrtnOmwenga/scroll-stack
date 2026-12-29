@@ -3,6 +3,7 @@
 // the audio is made or downloaded (a word's first tap waits for the PC to make it: a second or three).
 import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from "expo-audio";
 import { api, mediaUrl } from "./api";
+import { getPref, setPref } from "./prefs";
 
 export type PlayState = "idle" | "loading" | "playing" | "paused";
 
@@ -37,7 +38,8 @@ export async function play(path: string, o: { start?: number; end?: number; rate
   listener = o.onChange ?? null;
   listener?.("loading");
   await audioMode();
-  const p = createAudioPlayer({ uri: mediaUrl(path) }, { updateInterval: 100 });
+  // a recording on the phone (shadowing) plays from its file; everything else comes from the PC
+  const p = createAudioPlayer({ uri: /^(file|content):/.test(path) ? path : mediaUrl(path) }, { updateInterval: 100 });
   player = p;
   range = { start: o.start ?? 0, end: o.end };
   // the end of the file: the player's own signal (the old check, position vs. duration, missed it on some mp3s whose
@@ -80,11 +82,13 @@ export function position() {
 }
 
 // words and sentences already made on the PC: text → url (so a second tap, or a tap after prefetch, is instant)
+export type WordTime = { w: string; s: number; e: number };
 const made = new Map<string, Promise<string>>();
+const times = new Map<string, WordTime[]>(); // word timings for karaoke (sentences made since 29 Dec)
 const urlFor = (text: string) => {
   let u = made.get(text);
   if (!u) {
-    u = api.say(text).then((r) => r.url.replace(/^\/de-media\//, ""));
+    u = api.say(text).then((r) => { if (r.words?.length) times.set(text, r.words); return r.url.replace(/^\/de-media\//, ""); });
     u.catch(() => made.delete(text));
     made.set(text, u);
   }
@@ -107,7 +111,18 @@ export async function say(text: string, onChange?: (s: PlayState) => void, rate?
   }
 }
 
-// 0.8× for listening practice: one switch for all clips, kept while the app is open
-let slow = false;
-export const isSlow = () => slow;
-export const setSlow = (v: boolean) => { slow = v; };
+/** When each word of a sentence is spoken: the voice's own timings, or (older audio) the length spread over the words
+ *  by their number of letters. */
+export function timesOf(text: string, len: number): WordTime[] {
+  const t = times.get(text);
+  if (t) return t;
+  const words = text.split(/\s+/).filter(Boolean);
+  const total = words.reduce((n, w) => n + w.length + 1, 0) || 1;
+  let at = 0.15;
+  const span = Math.max(0.5, len - 0.3);
+  return words.map((w) => { const s = at; at += ((w.length + 1) / total) * span; return { w, s, e: at }; });
+}
+
+// 0.8× for listening practice: one switch for all clips, kept on the phone (design review: remember the speed)
+export const isSlow = () => getPref("slow");
+export const setSlow = (v: boolean) => setPref("slow", v);

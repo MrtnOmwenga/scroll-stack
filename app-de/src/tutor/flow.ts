@@ -2,6 +2,7 @@
 // time with several items, not one question at a time. Short typed cards (gaps, translations) in a row become one
 // exercise of up to 6 items, answered together and sent with one button. Every other card (a rule, a listening, a
 // reading, multiple choice, tiles, a writing task) stays one card of its own.
+import { en } from "../lib/prefs";
 import { normalise, type Served } from "../lib/types";
 
 export const MAX_ITEMS = 6;
@@ -22,10 +23,11 @@ export function exercises(cards: Served[]): Served[][] {
   return out;
 }
 
-/** The label at the top of a group ("LÜCKEN · 4 SÄTZE"). */
+/** The label at the top of a group ("Lücken · 4 Sätze"; sentence case, the English hint fades after a few weeks). */
 export function groupLabel(cards: Served[], warmup: boolean) {
-  const kind = cards.every((c) => c.type === "gap") ? "LÜCKEN · FILL THE GAPS" : cards.every((c) => c.type === "type") ? "AUF DEUTSCH · IN GERMAN" : "AUFGABE · EXERCISE";
-  return `${warmup ? "WARM-UP · " : ""}${kind} · ${cards.length} ${cards.length === 1 ? "SATZ" : "SÄTZE"}`;
+  const kind = cards.every((c) => c.type === "gap") ? ["Lücken", "fill the gaps"] : cards.every((c) => c.type === "type") ? ["Auf Deutsch", "in German"] : ["Aufgabe", "exercise"];
+  const hint = en(kind[1]);
+  return `${warmup ? "Warm-up · " : ""}${kind[0]}${hint ? ` (${hint})` : ""} · ${cards.length} ${cards.length === 1 ? "Satz" : "Sätze"}`;
 }
 
 /** A gap card's answer is right (the same normalising as everywhere: case, ae/oe/ue/ss, punctuation). */

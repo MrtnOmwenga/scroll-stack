@@ -6,7 +6,7 @@ import { picFor } from "../../lib/words";
 import { Pressable, View } from "react-native";
 import { T } from "../../components/T";
 import { prefetch } from "../../lib/sound";
-import { C, F, G, R } from "../../theme";
+import { C, F, G, R, S } from "../../theme";
 import { DeText } from "../DeText";
 import { Choices, EnToggle, SpeakIcon, styles, useSay, type CardProps } from "./common";
 
@@ -14,7 +14,7 @@ export function ReadCard({ card, done, onAnswer }: CardProps<"read">) {
   return (
     <View style={{ gap: 18 }}>
       {card.title ? <T v="title">{card.title}</T> : null}
-      <DeText style={{ fontSize: 17, lineHeight: 26 }}>{card.text}</DeText>
+      <DeText style={{ fontSize: S.body, lineHeight: 26 }}>{card.text}</DeText>
       <EnToggle en={card.en} />
       {card.ask ? (
         <View style={{ gap: 12 }}>
@@ -33,7 +33,7 @@ export function PatternCard({ card, done, onAnswer }: CardProps<"pattern">) {
       <T v="label">Muster</T>
       <T v="title">{card.title}</T>
       <View style={{ gap: 8 }}>
-        {card.examples.map((e, i) => <DeText key={i} style={{ fontSize: 17, lineHeight: 25 }}>{e}</DeText>)}
+        {card.examples.map((e, i) => <DeText key={i} style={{ fontSize: S.body, lineHeight: 25 }}>{e}</DeText>)}
       </View>
       {card.guess ? (
         <View style={{ gap: 12 }}>
@@ -63,7 +63,7 @@ export function WordsCard({ card }: CardProps<"words">) {
   return (
     <View style={{ gap: 18 }}>
       <T v="label">Neue Wörter</T>
-      <DeText style={{ fontSize: 17, lineHeight: 26, fontStyle: "italic" }}>{card.sentence}</DeText>
+      <DeText style={{ fontSize: S.body, lineHeight: 26, fontStyle: "italic" }}>{card.sentence}</DeText>
       <View style={{ gap: 14 }}>
         {card.words.map((w, i) => <WordRow key={i} {...w} />)}
       </View>
@@ -83,8 +83,8 @@ function WordRow({ de, en, note }: { de: string; en: string; note?: string }) {
       {pic ? <WordPic pic={pic} size={52} label={en} /> : null}
       <View style={{ flex: 1, gap: 3 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <T v="heading" style={{ flexShrink: 1, fontSize: 18 }}>
-          {m ? <T v="heading" style={{ fontSize: 18 }} color={G[m[1] as keyof typeof G]}>{m[1]} </T> : null}
+        <T v="heading" style={{ flexShrink: 1, fontSize: S.body, lineHeight: 23 }}>
+          {m ? <T v="heading" style={{ fontSize: S.body, lineHeight: 23 }} color={G[m[1] as keyof typeof G]}>{m[1]} </T> : null}
           {m ? m[2] : de}
         </T>
         <SpeakIcon state={state} size={18} color={C.muted} />
@@ -100,7 +100,7 @@ export function InfoCard({ card }: CardProps<"info">) {
   return (
     <View style={{ gap: 14 }}>
       <T v="display">{card.title}</T>
-      <T style={{ fontSize: 17, lineHeight: 25 }}>{card.body}</T>
+      <T style={{ fontSize: S.body, lineHeight: 25 }}>{card.body}</T>
     </View>
   );
 }

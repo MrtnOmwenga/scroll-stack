@@ -9,23 +9,30 @@
 // One button next to the box, as in the lesson chat: it sends what's typed (a message, or answers + a note), and with
 // nothing typed it's the way on ("Let's talk", "Weiter: Geschichte", "Neue Runde"). Talks go into the one tutor
 // thread on the PC, with the scene as context.
+// Redesign (29 Dec): the box moves with the keyboard; the button always says what it does; translations turn into
+// their result in place; the story player has labelled passes, karaoke in "Mit Text" (each word lights up as it's
+// spoken) and shadowing in "Ohne Text" (say each line yourself and compare); questions wait while the text is shown.
 import { Ionicons } from "@expo/vector-icons";
-import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
-import { ActivityIndicator, Keyboard, Pressable, ScrollView, StyleSheet, TextInput, View, type ScrollViewInstance } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, Keyboard, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardAwareScrollView, KeyboardStickyView, type KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "../components/T";
+import { Tap } from "../components/Tap";
 import { CardView } from "../learn/cards";
-import { EnToggle, SpeakIcon, SpeedToggle, useSay } from "../learn/cards/common";
+import { EnToggle, Karaoke, SpeakIcon, SpeedToggle, useSay } from "../learn/cards/common";
+import { Shadow } from "../learn/Shadow";
+import { en } from "../lib/prefs";
 import { DeText } from "../learn/DeText";
 import { api, clientId } from "../lib/api";
 import { checkAnswer } from "../lib/bundle";
 import { sfx } from "../lib/sfx";
 import { isSlow, pause, prefetch, resume, say, stop, type PlayState } from "../lib/sound";
 import type { Served, Topic, TopicPart } from "../lib/types";
-import { A, C, F, R } from "../theme";
+import { A, C, F, R, S } from "../theme";
 import { Appear, Label, MeBubble, Rich, TutorBubble, Typing } from "../tutor/Bubbles";
-import { FeedbackCard, GroupCard, WordsCard, type Row } from "../tutor/Exercise";
+import { GroupCard, WordsCard, type Row } from "../tutor/Exercise";
 import { notesMessage, splitNotes } from "../tutor/flow";
-import { fitAbove } from "../lib/keyboard";
 
 const TABS: { part: TopicPart; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
   { part: "scene", label: "Szene", icon: "image-outline" },
@@ -48,10 +55,11 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
   const [text, setText] = useState("");
   const [typing, setTyping] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [keyboard, setKeyboard] = useState(0);
-  const composerBox = useRef<ComponentRef<typeof View>>(null);
-  const scroll = useRef<ScrollViewInstance>(null);
-  const kb = useRef({ top: 0, composerH: 70, scrollY: 0 }).current;
+  const [roundError, setRoundError] = useState(false); // a new round couldn't be written (shown, with "Nochmal")
+  const [storyPass, setStoryPass] = useState(0);
+  const [blockH, setBlockH] = useState(80);
+  const scroll = useRef<KeyboardAwareScrollViewRef>(null);
+  const insets = useSafeAreaInsets();
 
   // open: the first set with something left, at its first part not done
   const begin = (x: Topic) => {
@@ -68,23 +76,7 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
   // eslint-disable-next-line react-hooks/exhaustive-deps -- once
   }, []);
 
-  useEffect(() => {
-    const show = Keyboard.addListener("keyboardDidShow", (e) => {
-      setKeyboard(e.endCoordinates.height); kb.top = e.endCoordinates.screenY; setTimeout(ensureVisible, 180);
-      fitAbove(composerBox.current, e.endCoordinates.screenY, e.endCoordinates.height, setKeyboard);
-    });
-    const hide = Keyboard.addListener("keyboardDidHide", () => { setKeyboard(0); kb.top = 0; });
-    return () => { show.remove(); hide.remove(); stop(); };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- once; ensureVisible only reads refs
-  }, []);
-  function ensureVisible() {
-    const input = TextInput.State.currentlyFocusedInput();
-    if (!input || !kb.top) return;
-    input.measureInWindow((_x, y, _w, h) => {
-      const over = y + h - (kb.top - kb.composerH - 12);
-      if (over > 0) scroll.current?.scrollTo({ y: kb.scrollY + over, animated: true });
-    });
-  }
+  useEffect(() => () => stop(), []);
 
   const key = `${set}:${part}`;
   const chat = chats[key] ?? [];
@@ -194,13 +186,14 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
   const newSet = async () => {
     if (set + 1 < t.sets.length) { setSet(set + 1); setPart("story"); return; }
     setBusy("more");
+    setRoundError(false);
     try {
       const x = await api.topicMore(t.id);
       setT(x);
       setSet(x.sets.length - 1);
       setPart("story");
     } catch {
-      setError("The tutor couldn't write a new round just now.");
+      setRoundError(true); // shown under the content, with "Nochmal" (it used to be set but never shown)
     } finally {
       setBusy(null);
     }
@@ -213,7 +206,7 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
         <Appear key={i}>
           {m.me ? <MeBubble text={m.text} /> : (
             <TutorBubble>
-              {m.role ? <Label color={A.ask.fg}>{m.role.toUpperCase()}</Label> : null}
+              {m.role ? <Label color={A.ask.fg}>{m.role}</Label> : null}
               <Rich text={m.text} />
             </TutorBubble>
           )}
@@ -224,23 +217,23 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
   );
 
   return (
-    <View style={{ flex: 1, paddingBottom: keyboard }}>
+    <View style={{ flex: 1 }}>
       <Head onClose={() => { stop(); Keyboard.dismiss(); onExit(); }} title={`${t.emoji}  ${t.title}`} sub={t.placeEn}
         sets={t.sets.length} set={set} onSet={(i) => { setSet(i); setPart("story"); }} />
       <View style={styles.tabs}>
         {TABS.map((x) => {
           const on = x.part === part;
           return (
-            <Pressable key={x.part} onPress={() => setPart(x.part)} style={[styles.tab, on && { backgroundColor: C.ink }]}>
+            <Tap key={x.part} onPress={() => setPart(x.part)} label={x.label} style={[styles.tab, on && { backgroundColor: C.ink }]}>
               <Ionicons name={done[x.part] ? "checkmark-circle" : x.icon} size={16} color={done[x.part] ? C.accent : on ? C.text : C.muted} />
-              <T numberOfLines={1} style={{ fontSize: 12, fontFamily: on ? F.semibold : F.regular, color: on ? C.text : C.muted }}>{x.label}</T>
-            </Pressable>
+              <T numberOfLines={1} style={{ fontSize: S.xs, lineHeight: 16, fontFamily: on ? F.semibold : F.regular, color: on ? C.text : C.muted }}>{x.label}</T>
+            </Tap>
           );
         })}
       </View>
 
-      <ScrollView ref={scroll} style={{ flex: 1 }} contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 20 }} keyboardShouldPersistTaps="handled"
-        onScroll={(e) => { kb.scrollY = e.nativeEvent.contentOffset.y; }} scrollEventThrottle={50}>
+      <KeyboardAwareScrollView ref={scroll} style={{ flex: 1 }} bottomOffset={blockH + 12} contentContainerStyle={{ padding: 14, gap: 12, paddingBottom: 20 }}
+        keyboardShouldPersistTaps="handled">
         {part === "scene" ? (
           <>
             <Lines text={t.scene.text} en={t.scene.en} />
@@ -250,9 +243,12 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
         ) : part === "story" ? (
           <>
             <T v="title">{cur.story.title}</T>
-            <StoryListen key={`story-${set}`} text={cur.story.text} en={cur.story.en} heardBefore={done.story} />
-            <Label>FRAGEN · QUESTIONS</Label>
-            {questions.map((q, i) => (
+            <StoryListen key={`story-${set}`} text={cur.story.text} en={cur.story.en} heardBefore={done.story} onPass={setStoryPass} />
+            <Label>Fragen{en(" · questions") ?? ""}</Label>
+            {/* not while the text is shown: answer from what you heard (design review) */}
+            {storyPass === 1 && !questions.every((_, j) => answers[`${set}:${j}`] !== undefined) ? (
+              <T v="small">The questions come back when the text is hidden again: answer from what you heard.</T>
+            ) : questions.map((q, i) => (
               <View key={q.id} style={styles.card}>
                 <CardView card={q} done={answers[`${set}:${i}`] !== undefined} onAnswer={(ok) => {
                   sfx(ok ? "right" : "wrong");
@@ -268,28 +264,25 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
           <>
             <T color={C.muted}>{cur.translate.intro}</T>
             <View style={styles.card}>
-              <GroupCard key={`tr-${set}`} cards={items} label={`AUF DEUTSCH · ${items.length} SÄTZE`} done={!!rows[set] || busy === "checking"}
-                onChange={setDraft} onFocusInput={() => setTimeout(ensureVisible, 120)} jump={jump}
+              {/* the card turns into its result in place */}
+              <GroupCard key={`tr-${set}`} cards={items} label={`Auf Deutsch · ${items.length} Sätze`} done={!!rows[set] || busy === "checking"}
+                rows={rows[set]} title={rows[set] ? `${rows[set].filter((x) => x.ok).length} von ${rows[set].length} richtig` : undefined}
+                onMark={(n, ok) => setRows((x) => ({ ...x, [set]: x[set].map((r) => (r.n === n ? { ...r, ok } : r)) }))}
+                onChange={setDraft} onFocusInput={() => {}} jump={jump}
                 onReady={() => { const b = text.trim(); setText(""); checkTranslation(draft.map((x) => x?.trim() ?? ""), b); }} />
             </View>
             {busy === "checking" ? <Typing /> : null}
-            {rows[set] ? (
-              <View style={styles.card}>
-                <FeedbackCard title={`${rows[set].filter((x) => x.ok).length} VON ${rows[set].length} RICHTIG`} rows={rows[set]}
-                  onMark={(n, ok) => setRows((x) => ({ ...x, [set]: x[set].map((r) => (r.n === n ? { ...r, ok } : r)) }))} />
-              </View>
-            ) : null}
             {chatView}
           </>
         ) : (
           <>
             <View style={[styles.card, { gap: 6 }]}>
-              <Label color={A.ask.fg}>DEIN ZIEL · YOUR GOAL</Label>
+              <Label color={A.ask.fg}>Dein Ziel{en(" · your goal") ?? ""}</Label>
               <T>{cur.talk.goal}</T>
               <T v="small" color={C.muted}>You&apos;re talking to {cur.talk.roleEn}. Missing a word? Write it as {"<English>"}.</T>
             </View>
             <TutorBubble>
-              <Label color={A.ask.fg}>{cur.talk.role.toUpperCase()}</Label>
+              <Label color={A.ask.fg}>{cur.talk.role}</Label>
               <DeText>{cur.talk.opener}</DeText>
             </TutorBubble>
             {chatView}
@@ -298,23 +291,34 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
         {busy === "more" ? (
           <View style={{ gap: 6 }}><Typing /><T v="small" color={C.muted}>Writing a new round in this scene: a story, sentences, a role-play. About 30 seconds.</T></View>
         ) : null}
-      </ScrollView>
+        {roundError ? (
+          <View style={[styles.card, { flexDirection: "row", alignItems: "center", gap: 10 }]}>
+            <Ionicons name="alert-circle-outline" size={20} color={C.bad} />
+            <T v="small" color={C.text} style={{ flex: 1 }}>The tutor couldn&apos;t write a new round just now.</T>
+            <Tap onPress={newSet} style={{ minHeight: 44, paddingHorizontal: 14, justifyContent: "center", borderRadius: R.pill, borderWidth: 1, borderColor: C.edge }}>
+              <T style={{ fontFamily: F.semibold, fontSize: S.sm, lineHeight: 19 }}>Nochmal</T>
+            </Tap>
+          </View>
+        ) : null}
+      </KeyboardAwareScrollView>
 
-      <View ref={composerBox} onLayout={(e) => { kb.composerH = e.nativeEvent.layout.height; }} style={styles.composer}>
-        <TextInput value={text} onChangeText={setText} multiline placeholderTextColor={C.faint}
-          placeholder={part === "talk" ? "Your answer, auf Deutsch …" : translating ? "Add a note or question …" : "Ask or answer …"} style={styles.input} />
-        {goOn && !busy ? (
-          <Pressable onPress={send} style={({ pressed }) => [styles.go, pressed && { opacity: 0.85 }]}>
-            <T numberOfLines={1} style={{ fontFamily: F.bold, fontSize: 15, color: C.onAccent, flexShrink: 1 }}>{goOn.label}</T>
-            <Ionicons name="arrow-forward" size={18} color={C.onAccent} />
-          </Pressable>
-        ) : (
-          <Pressable onPress={send} disabled={!!busy || !(text.trim() || (translating && filled))} accessibilityLabel="Senden"
-            style={[styles.send, (!!busy || !(text.trim() || (translating && filled))) && { opacity: 0.4 }]}>
-            <Ionicons name="arrow-forward" size={20} color={C.onAccent} />
-          </Pressable>
-        )}
-      </View>
+      <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }}>
+        <View onLayout={(e) => setBlockH(e.nativeEvent.layout.height)} style={[styles.composer, { backgroundColor: C.ink }]}>
+          <TextInput value={text} onChangeText={setText} multiline placeholderTextColor={C.faint}
+            placeholder={part === "talk" ? "Deine Antwort …" : translating ? "Notiz oder Frage dazu …" : "Frag oder antworte …"} style={styles.input} />
+          {/* the button always says what it does */}
+          {(() => {
+            const can = !busy && (!!goOn || !!text.trim() || (translating && filled));
+            const label = goOn && !busy ? goOn.label : translating && filled ? `Prüfen ${draft.filter((x) => x?.trim()).length}/${items.length}` : "Senden";
+            return (
+              <Tap onPress={send} disabled={!can} label={label} style={[styles.go, !can && { opacity: 0.4 }]}>
+                <T numberOfLines={1} style={{ fontFamily: F.bold, fontSize: S.md, lineHeight: 20, color: C.onAccent, flexShrink: 1 }}>{label}</T>
+                <Ionicons name={goOn && !busy ? "arrow-forward" : translating && filled ? "checkmark" : "send"} size={17} color={C.onAccent} />
+              </Tap>
+            );
+          })()}
+        </View>
+      </KeyboardStickyView>
     </View>
   );
 }
@@ -322,20 +326,20 @@ export function TopicScreen({ start, onExit }: { start: Topic | string; onExit: 
 function Head({ onClose, title, sub, sets = 1, set = 0, onSet }: { onClose: () => void; title?: string; sub?: string; sets?: number; set?: number; onSet?: (i: number) => void }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingRight: 12, paddingLeft: 4, paddingTop: 4, paddingBottom: 8, backgroundColor: "#141A2E" }}>
-      <Pressable onPress={onClose} hitSlop={10} accessibilityLabel="Zurück · back" style={{ width: 40, height: 40, justifyContent: "center", alignItems: "center" }}>
+      <Tap onPress={onClose} label="Zurück" style={{ width: 48, height: 48, borderRadius: 24, justifyContent: "center", alignItems: "center" }}>
         <Ionicons name="close" size={26} color={C.muted} />
-      </Pressable>
+      </Tap>
       <View style={{ flex: 1 }}>
-        {title ? <T style={{ fontFamily: F.bold, fontSize: 17 }} numberOfLines={1}>{title}</T> : null}
+        {title ? <T style={{ fontFamily: F.bold, fontSize: S.body, lineHeight: 22 }} numberOfLines={1}>{title}</T> : null}
         {sub ? <T v="meta" numberOfLines={1}>{sub}</T> : null}
       </View>
       {sets > 1 ? (
         <View style={{ flexDirection: "row", gap: 4 }}>
           {Array.from({ length: sets }, (_, i) => (
-            <Pressable key={i} onPress={() => onSet?.(i)} style={{ width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center",
+            <Tap key={i} onPress={() => onSet?.(i)} label={`Runde ${i + 1}`} size={{ w: 34, h: 34 }} style={{ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center",
               backgroundColor: i === set ? C.accent : C.raised }}>
-              <T style={{ fontFamily: F.semibold, fontSize: 13, color: i === set ? C.onAccent : C.text }}>{i + 1}</T>
-            </Pressable>
+              <T style={{ fontFamily: F.semibold, fontSize: S.sm, lineHeight: 19, color: i === set ? C.onAccent : C.text }}>{i + 1}</T>
+            </Tap>
           ))}
         </View>
       ) : null}
@@ -357,44 +361,54 @@ function Line({ text }: { text: string }) {
   const { state, speak } = useSay();
   return (
     <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
-      <Pressable onPress={() => speak(text.slice(0, 300))} hitSlop={8} style={{ paddingTop: 3 }}><SpeakIcon state={state} size={18} /></Pressable>
-      <View style={{ flex: 1 }}><DeText style={{ fontSize: 17, lineHeight: 25 }}>{text}</DeText></View>
+      <Tap onPress={() => speak(text.slice(0, 300))} label="Anhören" size={{ w: 28, h: 28 }} style={{ paddingTop: 3, width: 28, alignItems: "center" }}><SpeakIcon state={state} size={18} /></Tap>
+      <View style={{ flex: 1 }}>{state === "playing" ? <Karaoke text={text.slice(0, 300)} /> : <DeText style={{ fontSize: S.body, lineHeight: 25 }}>{text}</DeText>}</View>
     </View>
   );
 }
 
 const PASSES = [
-  { title: "1 · Erst hören", en: "listen first, no text" },
-  { title: "2 · Mit Text", en: "read along; tap a line to hear it from there" },
-  { title: "3 · Ohne Text", en: "once more, just listening" },
+  { title: "Erst hören", en: "listen first, no text" },
+  { title: "Mit Text", en: "read along; tap a line to hear it from there" },
+  { title: "Ohne Text", en: "once more, just listening; say each line after it if you like" },
 ];
 
-/** The story as a listening exercise: the lines are played one after another (each made once on the PC, then kept),
- *  the line being read lights up; ⏮ goes back a line, ⏸ pauses, 1× / 0,8× as everywhere. */
-function StoryListen({ text, en, heardBefore }: { text: string; en: string; heardBefore: boolean }) {
+/** The story as a listening exercise: the lines are played one after another (each made once on the PC, then kept).
+ *  Three labelled passes; in "Mit Text" the line being read lights up word by word; in "Ohne Text" he can switch on
+ *  Nachsprechen (shadowing): the player stops after each line, he says it himself and compares. */
+function StoryListen({ text, en: english, heardBefore, onPass }: { text: string; en: string; heardBefore: boolean; onPass?: (p: number) => void }) {
   const lines = useMemo(() => text.split("\n").map((l) => l.trim()).filter(Boolean).map((l) => l.slice(0, 300)), [text]);
   const [pass, setPass] = useState(heardBefore ? 1 : 0);
   const [state, setState] = useState<PlayState>("idle");
   const [at, setAt] = useState<number | null>(null); // the line playing (or paused)
+  const [shadow, setShadow] = useState(false);
+  const [waiting, setWaiting] = useState<number | null>(null); // shadowing: the line just heard, his turn
   const run = useRef(0); // each start/jump/stop is a new run; an older run's "finished" mustn't move on
+  const shadowing = useRef(false);
+  shadowing.current = shadow && pass === 2;
   useEffect(() => () => { run.current++; stop(); }, []);
+  useEffect(() => { onPass?.(pass); }, [pass, onPass]);
 
   const playFrom = (i: number) => {
     const me = ++run.current;
+    setWaiting(null);
     if (i >= lines.length) { stop(); setAt(null); setState("idle"); return; }
     setAt(i);
     if (i + 1 < lines.length) prefetch(lines[i + 1]);
     say(lines[i], (s) => {
       if (run.current !== me) return;
-      if (s === "idle") playFrom(i + 1); // this line ended: the next one
-      else setState(s);
+      if (s === "idle") {
+        if (shadowing.current) { setState("idle"); setWaiting(i); return; } // his turn to say it
+        playFrom(i + 1); // this line ended: the next one
+      } else setState(s);
     }, isSlow() ? 0.8 : 1).catch(() => { if (run.current === me) { setState("idle"); setAt(null); } });
   };
-  const halt = () => { run.current++; stop(); setAt(null); setState("idle"); };
+  const halt = () => { run.current++; stop(); setAt(null); setWaiting(null); setState("idle"); };
   const main = () => {
     if (state === "playing") pause();
     else if (state === "paused") resume();
     else if (state === "loading") halt();
+    else if (waiting !== null) playFrom(waiting + 1);
     else playFrom(0);
   };
   const go = (p: number) => { halt(); setPass(p); };
@@ -402,67 +416,83 @@ function StoryListen({ text, en, heardBefore }: { text: string; en: string; hear
 
   return (
     <View style={[styles.card, { gap: 12 }]}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-        <View style={{ flexDirection: "row", gap: 6, flex: 1 }}>
-          {PASSES.map((x, i) => (
-            <Pressable key={i} onPress={() => go(i)} hitSlop={8} accessibilityLabel={x.title}
-              style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= pass ? C.accent : C.line }} />
-          ))}
-        </View>
-        <SpeedToggle />
+      {/* the three passes, labelled (they were three thin bars) */}
+      <View style={{ flexDirection: "row", gap: 6 }}>
+        {PASSES.map((x, i) => (
+          <Tap key={i} onPress={() => go(i)} label={x.title} style={{ flex: 1, minHeight: 44, borderRadius: R.md, alignItems: "center", justifyContent: "center", gap: 4,
+            backgroundColor: i === pass ? C.accent + "22" : "transparent", borderWidth: 1, borderColor: i === pass ? C.accent : C.line }}>
+            <View style={{ width: "70%", height: 4, borderRadius: 2, backgroundColor: i <= pass ? C.accent : C.line }} />
+            <T numberOfLines={1} style={{ fontSize: S.xs, lineHeight: 16, fontFamily: i === pass ? F.semibold : F.regular, color: i === pass ? C.text : C.muted }}>{i + 1} · {x.title}</T>
+          </Tap>
+        ))}
       </View>
-      <View style={{ gap: 2 }}>
-        <T v="label">Hören {PASSES[pass].title}</T>
-        <T v="small">{PASSES[pass].en}</T>
-      </View>
+      {en(PASSES[pass].en) ? <T v="small">{PASSES[pass].en}</T> : null}
 
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
-        <Pressable onPress={main} accessibilityLabel={state === "playing" ? "Pause" : "Anhören"}
-          style={({ pressed }) => [{ width: 50, height: 50, borderRadius: 25, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
-            pressed && { opacity: 0.7 }]}>
+      {/* the player: the same look as the lesson's (round button, then the line controls, then the speed) */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: R.lg, backgroundColor: C.raised }}>
+        <Tap onPress={main} label={state === "playing" ? "Pause" : "Anhören"}
+          style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" }}>
           {state === "loading" && !on ? <ActivityIndicator size="small" color={C.onAccent} />
-            : <Ionicons name={state === "playing" ? "pause" : "play"} size={24} color={C.onAccent} style={state === "playing" ? undefined : { marginLeft: 2 }} />}
-        </Pressable>
+            : <Ionicons name={state === "playing" ? "pause" : "play"} size={22} color={C.onAccent} style={state === "playing" ? undefined : { marginLeft: 2 }} />}
+        </Tap>
         {on ? (
           <>
-            <Pressable onPress={() => playFrom(Math.max(0, (at ?? 0) - 1))} hitSlop={8} accessibilityLabel="Ein Satz zurück · back one line">
-              <Ionicons name="play-skip-back" size={22} color={C.accent} />
-            </Pressable>
-            <Pressable onPress={() => playFrom((at ?? 0) + 1)} hitSlop={8} accessibilityLabel="Nächster Satz · next line">
-              <Ionicons name="play-skip-forward" size={22} color={C.accent} />
-            </Pressable>
+            <Tap onPress={() => playFrom(Math.max(0, (at ?? 0) - 1))} label="Ein Satz zurück" style={styles.icon}>
+              <Ionicons name="play-skip-back" size={20} color={C.accent} />
+            </Tap>
+            <Tap onPress={() => playFrom((at ?? 0) + 1)} label="Nächster Satz" style={styles.icon}>
+              <Ionicons name="play-skip-forward" size={20} color={C.accent} />
+            </Tap>
             <View style={{ flex: 1, gap: 4 }}>
               <View style={{ flexDirection: "row", gap: 3 }}>
                 {lines.map((_, i) => <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i <= (at ?? -1) ? C.accent : C.line }} />)}
               </View>
-              <T style={{ fontFamily: F.mono, fontSize: 11, color: C.muted }}>Satz {(at ?? 0) + 1} / {lines.length}{state === "loading" ? " · lädt …" : ""}</T>
+              <T v="meta">Satz {(at ?? 0) + 1} / {lines.length}{state === "loading" ? " · lädt …" : ""}</T>
             </View>
-            <Pressable onPress={halt} hitSlop={8} accessibilityLabel="Stopp"><Ionicons name="stop" size={20} color={C.muted} /></Pressable>
+            <Tap onPress={halt} label="Stopp" style={styles.icon}><Ionicons name="stop" size={18} color={C.muted} /></Tap>
           </>
         ) : (
           <T style={{ fontFamily: F.bold, flex: 1 }}>{pass === 0 ? "Anhören" : "Nochmal anhören"} <T v="meta">· {lines.length} Sätze</T></T>
         )}
+        <SpeedToggle />
       </View>
 
       {pass === 1 ? (
         <View style={{ gap: 4 }}>
           {lines.map((l, i) => (
-            <Pressable key={i} onPress={() => playFrom(i)} style={{ padding: 6, borderRadius: R.sm, backgroundColor: at === i ? C.accent + "1F" : "transparent" }}>
-              <DeText style={{ fontSize: 17, lineHeight: 25 }}>{l}</DeText>
-            </Pressable>
+            <Tap key={i} quiet onPress={() => playFrom(i)} style={{ padding: 6, borderRadius: R.sm, backgroundColor: at === i ? C.accent + "1F" : "transparent" }}>
+              {at === i && (state === "playing" || state === "paused") ? <Karaoke text={l} /> : <DeText style={{ fontSize: S.body, lineHeight: 25 }}>{l}</DeText>}
+            </Tap>
           ))}
-          <View style={{ padding: 6 }}><EnToggle en={en} /></View>
+          <View style={{ padding: 6 }}><EnToggle en={english} /></View>
         </View>
       ) : null}
-      {pass === 2 ? <T v="small">Hörst du jetzt mehr als beim ersten Mal? · Do you catch more than the first time?</T> : null}
+      {pass === 2 ? (
+        <View style={{ gap: 10 }}>
+          <Tap onPress={() => setShadow((x) => !x)} label="Nachsprechen" style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 44 }}>
+            <Ionicons name={shadow ? "checkbox" : "square-outline"} size={22} color={shadow ? C.accent : C.muted} />
+            <T style={{ flex: 1 }}>Nachsprechen <T v="small">· stop after each line and say it yourself</T></T>
+          </Tap>
+          {shadow && waiting !== null ? (
+            <>
+              <Shadow line={lines[waiting]} />
+              <Tap onPress={() => playFrom(waiting + 1)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44 }}>
+                <T style={{ fontFamily: F.semibold, color: C.accent }}>{waiting + 1 < lines.length ? "Nächster Satz" : "Fertig"}</T>
+                <Ionicons name="arrow-forward" size={16} color={C.accent} />
+              </Tap>
+            </>
+          ) : null}
+          {!shadow ? <T v="small">Hörst du jetzt mehr als beim ersten Mal?</T> : null}
+        </View>
+      ) : null}
 
       {pass < 2 ? (
-        <Pressable onPress={() => go(pass + 1)} hitSlop={6} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <T style={{ fontFamily: F.semibold, color: C.accent }}>{pass === 0 ? "Jetzt mit Text · now with the text" : "Ohne Text nochmal · once more, no text"}</T>
+        <Tap onPress={() => go(pass + 1)} style={{ flexDirection: "row", alignItems: "center", gap: 6, minHeight: 44, alignSelf: "flex-start" }}>
+          <T style={{ fontFamily: F.semibold, color: C.accent }}>{pass === 0 ? "Jetzt mit Text" : "Ohne Text nochmal"}</T>
           <Ionicons name="arrow-forward" size={16} color={C.accent} />
-        </Pressable>
+        </Tap>
       ) : (
-        <Pressable onPress={() => go(1)} hitSlop={6}><T v="meta" color={C.faint}>Text wieder zeigen · show the text again</T></Pressable>
+        <Tap onPress={() => go(1)} quiet style={{ minHeight: 44, justifyContent: "center", alignSelf: "flex-start" }}><T v="small" color={C.muted}>Text wieder zeigen</T></Tap>
       )}
     </View>
   );
@@ -470,11 +500,11 @@ function StoryListen({ text, en, heardBefore }: { text: string; en: string; hear
 
 const styles = StyleSheet.create({
   tabs: { flexDirection: "row", gap: 4, padding: 4, marginHorizontal: 12, marginBottom: 6, borderRadius: R.md, backgroundColor: C.raised },
-  tab: { flex: 1, alignItems: "center", gap: 2, paddingVertical: 6, borderRadius: R.sm },
+  tab: { flex: 1, alignItems: "center", justifyContent: "center", gap: 2, paddingVertical: 6, minHeight: 48, borderRadius: R.sm },
   card: { padding: 14, borderRadius: R.lg, backgroundColor: C.surface, borderWidth: 1, borderColor: C.line, gap: 10 },
   composer: { flexDirection: "row", gap: 8, alignItems: "flex-end", paddingHorizontal: 12, paddingTop: 8, paddingBottom: 10 },
-  input: { flex: 1, minHeight: 46, maxHeight: 120, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.surface, color: C.text,
-    fontFamily: F.regular, fontSize: 15, paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12 },
-  send: { width: 46, height: 46, borderRadius: 23, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
-  go: { height: 46, maxWidth: "58%", borderRadius: 23, backgroundColor: C.accent, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 18 },
+  input: { flex: 1, minHeight: 48, maxHeight: 120, borderRadius: 24, borderWidth: 1, borderColor: C.edge, backgroundColor: C.surface, color: C.text,
+    fontFamily: F.regular, fontSize: S.md, paddingHorizontal: 16, paddingTop: 13, paddingBottom: 13 },
+  go: { minHeight: 48, maxWidth: "58%", borderRadius: 24, backgroundColor: C.accent, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 18 },
+  icon: { width: 40, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 20 },
 });

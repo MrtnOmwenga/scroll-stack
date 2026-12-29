@@ -1,11 +1,12 @@
 // Karte: the way to A2 as a route map (lessons, sections, percent), how each grammar point is doing, and the settings.
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, RefreshControl, ScrollView, Switch, View } from "react-native";
+import { RefreshControl, ScrollView, Switch, View } from "react-native";
 import { T } from "../components/T";
+import { Tap } from "../components/Tap";
 import { api } from "../lib/api";
 import { getPref, setPref } from "../lib/prefs";
 import type { MapData, Settings } from "../lib/types";
-import { A, C, F, R } from "../theme";
+import { A, C, F, R, S } from "../theme";
 import { RouteMap } from "./RouteMap";
 
 // concept ids → readable names (L10.komparativ → "Komparativ"); unknown ones show the id's last part
@@ -32,6 +33,9 @@ export function KarteScreen({ active }: { active: boolean }) {
   const [error, setError] = useState(false);
   const [width, setWidth] = useState(0);
   const [sounds, setSounds] = useState(getPref("sounds"));
+  const [haptics, setHaptics] = useState(getPref("haptics"));
+  const [english, setEnglish] = useState(getPref("english"));
+  const [saveError, setSaveError] = useState(false);
 
   const load = useCallback(() => {
     setLoading(true);
@@ -42,7 +46,8 @@ export function KarteScreen({ active }: { active: boolean }) {
   }, []);
   useEffect(() => { if (active) load(); }, [active, load]);
 
-  const save = (s: Partial<Settings>) => api.saveSettings(s).then(setSettings).catch(() => {});
+  // a failed save is shown (it used to be swallowed: the switch looked changed but wasn't)
+  const save = (s: Partial<Settings>) => api.saveSettings(s).then((x) => { setSettings(x); setSaveError(false); }).catch(() => setSaveError(true));
 
   return (
     <ScrollView contentContainerStyle={{ padding: 20, gap: 22 }}
@@ -55,7 +60,7 @@ export function KarteScreen({ active }: { active: boolean }) {
           <View style={{ padding: 16, borderRadius: R.lg, backgroundColor: A.map.bg, gap: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" }}>
               <T v="heading">Auf dem Weg zu {map.syllabus.level} <T v="small" color={A.map.fg}>· on the way to {map.syllabus.level}</T></T>
-              <T style={{ fontFamily: F.bold, fontSize: 28, color: A.map.fg }}>{map.syllabus.percent} %</T>
+              <T style={{ fontFamily: F.bold, fontSize: S.xl, lineHeight: 40, color: A.map.fg }}>{map.syllabus.percent} %</T>
             </View>
             <View style={{ height: 10, borderRadius: 5, backgroundColor: "rgba(251,146,60,.2)" }}>
               <View style={{ height: 10, borderRadius: 5, width: `${Math.max(2, map.syllabus.percent)}%`, backgroundColor: A.map.fg }} />
@@ -77,7 +82,7 @@ export function KarteScreen({ active }: { active: boolean }) {
 
       {map && map.concepts.length ? (
         <View style={{ gap: 8 }}>
-          <T v="label">Grammatik · grammar</T>
+          <T v="label">Grammatik</T>
           {map.concepts.filter((c) => !/^[WQ]\./.test(c.concept)).map((c) => {
             const s = status(c);
             return (
@@ -93,14 +98,14 @@ export function KarteScreen({ active }: { active: boolean }) {
 
       {settings ? (
         <View style={{ gap: 14 }}>
-          <T v="label">Einstellungen · settings</T>
+          <T v="label">Einstellungen</T>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <View style={{ flex: 1 }}>
               <T>Nur Wiederholung</T>
               <T v="small">No new material until you switch this off.</T>
             </View>
             <Switch value={settings.reviewOnly} onValueChange={(v) => save({ reviewOnly: v })}
-              trackColor={{ true: C.accent, false: C.line }} thumbColor={C.text} />
+              trackColor={{ true: C.accent, false: C.edge }} thumbColor={C.text} />
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <View style={{ flex: 1 }}>
@@ -108,20 +113,41 @@ export function KarteScreen({ active }: { active: boolean }) {
               <T v="small">A little sound for right, wrong and done.</T>
             </View>
             <Switch value={sounds} onValueChange={(v) => { setSounds(v); setPref("sounds", v); }}
-              trackColor={{ true: C.accent, false: C.line }} thumbColor={C.text} />
+              trackColor={{ true: C.accent, false: C.edge }} thumbColor={C.text} />
+          </View>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{ flex: 1 }}>
+              <T>Vibration</T>
+              <T v="small">A short buzz for right, wrong and taps.</T>
+            </View>
+            <Switch value={haptics} onValueChange={(v) => { setHaptics(v); setPref("haptics", v); }}
+              trackColor={{ true: C.accent, false: C.edge }} thumbColor={C.text} />
+          </View>
+          <View style={{ gap: 8 }}>
+            <T>Englische Hinweise</T>
+            <T v="small">The small English under German labels. Auto: shown for your first 3 weeks, then German only.</T>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              {(["auto", "on", "off"] as const).map((v) => (
+                <Tap key={v} onPress={() => { setEnglish(v); setPref("english", v); }}
+                  style={{ flex: 1, minHeight: 44, borderRadius: R.md, alignItems: "center", justifyContent: "center", backgroundColor: english === v ? C.accent : C.raised }}>
+                  <T color={english === v ? C.onAccent : C.text}>{v === "auto" ? "Auto" : v === "on" ? "Immer" : "Nie"}</T>
+                </Tap>
+              ))}
+            </View>
           </View>
           <View style={{ gap: 8 }}>
             <T>New material: about {Math.round(settings.newShare * 100)}% of cards</T>
             <View style={{ flexDirection: "row", gap: 8 }}>
               {[0.2, 0.35, 0.5].map((v) => (
-                <Pressable key={v} onPress={() => save({ newShare: v })}
-                  style={{ flex: 1, paddingVertical: 10, borderRadius: R.md, alignItems: "center",
+                <Tap key={v} onPress={() => save({ newShare: v })}
+                  style={{ flex: 1, minHeight: 44, borderRadius: R.md, alignItems: "center", justifyContent: "center",
                     backgroundColor: Math.abs(settings.newShare - v) < 0.01 ? C.accent : C.raised }}>
                   <T color={Math.abs(settings.newShare - v) < 0.01 ? C.onAccent : C.text}>{v === 0.2 ? "Weniger" : v === 0.35 ? "Normal" : "Mehr"}</T>
-                </Pressable>
+                </Tap>
               ))}
             </View>
           </View>
+          {saveError ? <T v="small" color={C.bad}>Couldn&apos;t save that: the PC isn&apos;t reachable. Try again when it&apos;s back.</T> : null}
         </View>
       ) : null}
     </ScrollView>

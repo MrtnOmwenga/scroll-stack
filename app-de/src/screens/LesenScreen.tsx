@@ -9,7 +9,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, TextInput, Vi
 import { T } from "../components/T";
 import { api } from "../lib/api";
 import type { Topic, TopicPart, TopicSummary } from "../lib/types";
-import { A, C, F, R } from "../theme";
+import { A, C, F, R, S } from "../theme";
 import { Typing } from "../tutor/Bubbles";
 
 const PARTS: TopicPart[] = ["scene", "story", "translate", "talk"];
@@ -60,7 +60,7 @@ export function LesenScreen({ active, onOpen }: { active: boolean; onOpen: (t: T
           <TextInput value={req} onChangeText={setReq} editable={!writing} placeholder="a matatu ride, the market, a call with Jesse …"
             placeholderTextColor={C.faint} returnKeyType="go" onSubmitEditing={() => req.trim() && make({ request: req.trim() })}
             style={{ flex: 1, height: 46, borderRadius: 23, borderWidth: 1, borderColor: C.line, backgroundColor: C.ink, color: C.text,
-              fontFamily: F.regular, fontSize: 15, paddingHorizontal: 16 }} />
+              fontFamily: F.regular, fontSize: S.md, lineHeight: 20, paddingHorizontal: 16 }} />
           <Pressable onPress={() => make({ request: req.trim() })} disabled={!req.trim() || !!writing} accessibilityLabel="New topic"
             style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", opacity: !req.trim() || writing ? 0.4 : 1 }}>
             <Ionicons name="arrow-forward" size={20} color={C.onAccent} />
@@ -89,7 +89,7 @@ export function LesenScreen({ active, onOpen }: { active: boolean; onOpen: (t: T
       {topics?.map((t) => (
         <Pressable key={t.id} onPress={() => onOpen(t.id)} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 14, padding: 14,
           borderRadius: R.lg, backgroundColor: C.surface }, pressed && { opacity: 0.8 }]}>
-          <T style={{ fontSize: 30 }}>{t.emoji}</T>
+          <T style={{ fontSize: S.xl, lineHeight: 40 }}>{t.emoji}</T>
           <View style={{ flex: 1, gap: 2 }}>
             <T v="heading" numberOfLines={1}>{t.title}</T>
             <T v="small" color={C.muted} numberOfLines={1}>{t.placeEn} · {ago(t.lastAt ?? t.createdAt)}{t.sets > 1 ? ` · Runde ${t.current + 1}` : ""}</T>

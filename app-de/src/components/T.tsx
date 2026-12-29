@@ -1,15 +1,17 @@
 import { Text, type TextProps, type TextStyle } from "react-native";
-import { C, F } from "../theme";
+import { C, F, S } from "../theme";
 
 export const VARIANTS: Record<string, TextStyle> = {
-  display: { fontFamily: F.bold, fontSize: 28, lineHeight: 33, color: C.text, letterSpacing: -0.5 },
-  title: { fontFamily: F.bold, fontSize: 20, lineHeight: 25, color: C.text },
-  heading: { fontFamily: F.semibold, fontSize: 16, lineHeight: 21, color: C.text },
-  body: { fontFamily: F.regular, fontSize: 15, lineHeight: 21, color: C.text },
-  small: { fontFamily: F.regular, fontSize: 13, lineHeight: 18, color: C.muted },
-  // mono: labels, counts, metadata
-  label: { fontFamily: F.monoBold, fontSize: 11, letterSpacing: 1.2, textTransform: "uppercase", color: C.muted },
-  meta: { fontFamily: F.mono, fontSize: 12, color: C.muted },
+  // the six sizes of the scale (theme S); learning content is body = 17 (Apple's default body size)
+  display: { fontFamily: F.bold, fontSize: S.xl, lineHeight: 35, color: C.text, letterSpacing: -0.5 },
+  title: { fontFamily: F.bold, fontSize: S.lg, lineHeight: 27, color: C.text },
+  heading: { fontFamily: F.semibold, fontSize: S.body, lineHeight: 22, color: C.text },
+  body: { fontFamily: F.regular, fontSize: S.body, lineHeight: 24, color: C.text },
+  ui: { fontFamily: F.regular, fontSize: S.md, lineHeight: 21, color: C.text },
+  small: { fontFamily: F.regular, fontSize: S.sm, lineHeight: 19, color: C.muted },
+  // labels: sentence case, no tracked capitals (design review)
+  label: { fontFamily: F.semibold, fontSize: S.xs, lineHeight: 16, color: C.muted },
+  meta: { fontFamily: F.mono, fontSize: S.xs, lineHeight: 16, color: C.muted },
 };
 
 export type Variant = keyof typeof VARIANTS;

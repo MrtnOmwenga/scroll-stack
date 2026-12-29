@@ -1,9 +1,14 @@
 // The popup for a tapped word: German with der/die/das in its colour, English, the note (plural, verb forms),
 // a speaker button, and the lesson it came from. A word that isn't in the list (yet) is explained by the tutor in the
 // sentence it was tapped in; it's listed in the daily report so it gets added to wortschatz.md on the laptop.
+// Since 29 Dec (design review): no system modal; the app behind blurs softly, the card springs up and the word pops
+// in ("the word lifts"); Back closes it (App.tsx).
 import { useEffect, useState } from "react";
 import { WordPic } from "../components/WordPic";
-import { Modal, Pressable, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
+import Animated, { SlideInDown, SlideOutDown, ZoomIn } from "react-native-reanimated";
+import { Tap } from "../components/Tap";
+import { Backdrop } from "../lib/blur";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { T } from "../components/T";
 import { api } from "../lib/api";
@@ -31,16 +36,18 @@ export function WordPopup({ word, sentence, onClose }: { word: string | null; se
   }, [word, sentence]);
   if (!word) return null;
   return (
-    <Modal transparent animationType="fade" visible onRequestClose={onClose}>
-      <Pressable style={styles.scrim} onPress={onClose}>
-        <Pressable style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]} onPress={() => {}}>
+    <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
+      <Backdrop onPress={onClose} />
+      <View style={styles.scrim} pointerEvents="box-none">
+        <Animated.View entering={SlideInDown.springify().damping(18).stiffness(180)} exiting={SlideOutDown.duration(160)}
+          style={[styles.sheet, { paddingBottom: 20 + insets.bottom }]}>
           {hits.length === 0 ? (
             <View style={{ gap: 6 }}>
               {gloss && typeof gloss === "object" ? (
                 <>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <Headword de={gloss.de} />
-                    <Pressable onPress={() => speak(gloss.de)} hitSlop={10}><SpeakIcon state={state} size={22} /></Pressable>
+                    <Tap onPress={() => speak(gloss.de)} label="Anhören" size={{ w: 28, h: 28 }}><SpeakIcon state={state} size={22} /></Tap>
                   </View>
                   <T v="body" color={C.muted}>{gloss.en}</T>
                   {gloss.form ? <T v="small">{word}: {gloss.form}</T> : null}
@@ -60,7 +67,7 @@ export function WordPopup({ word, sentence, onClose }: { word: string | null; se
                 <View key={i} style={{ gap: 4, paddingTop: i ? 14 : 0 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <Headword de={w.de} />
-                    <Pressable onPress={() => speak(w.de)} hitSlop={10}><SpeakIcon state={state} size={22} /></Pressable>
+                    <Tap onPress={() => speak(w.de)} label="Anhören" size={{ w: 28, h: 28 }}><SpeakIcon state={state} size={22} /></Tap>
                     {w.pic ? <View style={{ marginLeft: "auto" }}><WordPic pic={w.pic} size={56} label={w.en} /></View> : null}
                   </View>
                   <T v="body" color={C.muted}>{w.en}</T>
@@ -71,9 +78,9 @@ export function WordPopup({ word, sentence, onClose }: { word: string | null; se
             })
           )}
           <T v="meta" color={C.faint} style={{ marginTop: 14 }}>Tipp: hold a word to select it, then translate the sentence or ask about it.</T>
-        </Pressable>
-      </Pressable>
-    </Modal>
+        </Animated.View>
+      </View>
+    </View>
   );
 }
 
@@ -81,15 +88,17 @@ export function WordPopup({ word, sentence, onClose }: { word: string | null; se
 function Headword({ de }: { de: string }) {
   const m = /^(der|die|das)\s+(.*)$/.exec(de);
   return (
-    <T v="title" style={{ flexShrink: 1 }}>
-      {m ? <T v="title" color={G[m[1] as keyof typeof G]}>{m[1]} </T> : null}
-      {m ? m[2] : de}
-    </T>
+    <Animated.View entering={ZoomIn.delay(120).springify().damping(12)} style={{ flexShrink: 1 }}>
+      <T v="title">
+        {m ? <T v="title" color={G[m[1] as keyof typeof G]}>{m[1]} </T> : null}
+        {m ? m[2] : de}
+      </T>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  scrim: { flex: 1, backgroundColor: "rgba(0,0,0,.5)", justifyContent: "flex-end" },
+  scrim: { flex: 1, justifyContent: "flex-end" },
   sheet: { backgroundColor: C.surface, borderTopLeftRadius: R.lg, borderTopRightRadius: R.lg, padding: 20, borderTopWidth: 1, borderColor: C.line },
   speak: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 },
 });
