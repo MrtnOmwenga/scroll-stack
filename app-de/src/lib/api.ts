@@ -54,7 +54,7 @@ export type AnswerBody = {
 
 export const api = {
   home: () => call<Home>("/api/de/home", undefined, PING_MS + 2000),
-  next: (mode: Mode = "normal") => call<Round>(`/api/de/next?mode=${mode}`, undefined, 10_000),
+  next: (mode: Mode = "normal", size?: number) => call<Round>(`/api/de/next?mode=${mode}${size ? `&size=${size}` : ""}`, undefined, 10_000),
   answer: (a: AnswerBody) => send("/api/de/answer", { ...a, clientId: clientId(), at: new Date().toISOString() }),
   roundDone: (roundId: string, kind: string) => send("/api/de/round-done", { roundId, kind, clientId: clientId() }),
   check: (prompt: string, answer: string[], given: string, scope?: string) => call<Verdict>("/api/de/check", { prompt, answer, given, scope }),

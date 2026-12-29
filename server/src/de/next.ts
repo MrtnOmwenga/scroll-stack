@@ -261,8 +261,9 @@ export function sceneAudio(sc: Scene | undefined): Scene | undefined {
 
 export type Mode = "normal" | "review" | "more" | "new";
 
-export async function next(mode: Mode = "normal"): Promise<NextRound> {
-  const r = await nextRaw(mode);
+/** `size`: cards in a review/practice round (the review session asks for ~10: his wish, 29 Dec; default 5). */
+export async function next(mode: Mode = "normal", size = ROUND_SIZE): Promise<NextRound> {
+  const r = await nextRaw(mode, Math.max(3, Math.min(12, Math.round(size) || ROUND_SIZE)));
   return { ...r, minutes: r.minutes ?? minutes(r.cards), scene: sceneAudio(r.scene), cards: withAudio(r.cards) };
 }
 
@@ -288,7 +289,7 @@ export async function plan(mode: Mode = "normal") {
   return { s, t, pos, due: due as number, accuracy, wantNew, reason };
 }
 
-async function nextRaw(mode: Mode): Promise<Omit<NextRound, "minutes"> & { minutes?: number }> {
+async function nextRaw(mode: Mode, size = ROUND_SIZE): Promise<Omit<NextRound, "minutes"> & { minutes?: number }> {
   const { s, t, pos, due, accuracy, wantNew, reason } = await plan(mode);
   const status = (r: string) => ({ newToday: t.newN, reviewToday: t.reviewN, newAccuracy: accuracy, due, reason: r,
     position: { unit: pos.next?.unit.unit ?? null, title: pos.next?.unit.title ?? null, done: pos.done, total: pos.total } });
@@ -296,17 +297,17 @@ async function nextRaw(mode: Mode): Promise<Omit<NextRound, "minutes"> & { minut
   if (!wantNew) {
     const [{ m }] = await sql`SELECT count(*)::int AS m FROM de_schedule WHERE key LIKE 'mistake:%' AND due_at <= now()`;
     // overdue words no scene covers come first, topped up with the other due cards
-    const orphans = await orphanKeys(ROUND_SIZE * 2);
+    const orphans = await orphanKeys(size * 2);
     if (m < 3 && orphans.length >= 2) {
       const ex = new Set<string>();
       const cards: Served[] = [];
       for (const key of orphans) {
-        if (cards.length >= ROUND_SIZE) break;
+        if (cards.length >= size) break;
         const c = await serveDue(key, ex);
         if (c) { cards.push(c); ex.add(c.id); }
       }
       if (cards.length >= 2) {
-        cards.push(...await reviewCards(ROUND_SIZE - cards.length, ex));
+        cards.push(...await reviewCards(size - cards.length, ex));
         return { id: `rev-${Date.now()}`, kind: "review", title: "Wiederholung", cards, status: status(reason + "; overdue words") };
       }
     }
@@ -314,11 +315,11 @@ async function nextRaw(mode: Mode): Promise<Omit<NextRound, "minutes"> & { minut
       const sc = await pickScene(false);
       if (sc) return sceneRound(sc, "review", status(reason + "; scene"));
     }
-    const cards = await reviewCards(ROUND_SIZE);
+    const cards = await reviewCards(size);
     if (cards.length) return { id: `rev-${Date.now()}`, kind: "review", title: "Wiederholung", cards, status: status(reason) };
     const psc = await pickScene(true);
     if (psc) return sceneRound(psc, "practice", status(reason + "; nothing due, practice scene"));
-    const practice = await practiceCards(ROUND_SIZE - 1);
+    const practice = await practiceCards(size - 1);
     if (practice.length) return { id: `prac-${Date.now()}`, kind: "practice", title: "Übung", cards: practice, status: status(reason + "; nothing due, practice") };
     if (!pos.next || mode === "review" || s.reviewOnly)
       return { id: `done-${Date.now()}`, kind: "done", title: "Alles erledigt", cards: [], status: status(reason + "; nothing to review") };

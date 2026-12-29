@@ -84,9 +84,9 @@ export async function deRoutes(app: FastifyInstance) {
     }
   });
 
-  app.get<{ Querystring: { mode?: string } }>("/api/de/next", async (req) => {
+  app.get<{ Querystring: { mode?: string; size?: string } }>("/api/de/next", async (req) => {
     const m = req.query.mode;
-    return next(m === "review" || m === "more" || m === "new" ? m : "normal");
+    return next(m === "review" || m === "more" || m === "new" ? m : "normal", req.query.size ? Number(req.query.size) : undefined);
   });
 
   app.get("/api/de/home", async () => home());

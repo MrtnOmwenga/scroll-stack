@@ -111,6 +111,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     reviewRounds: 0, // review rounds this session (a review session counts them: "Review round 2")
     practised: false, // the review session has moved on to practice (nothing due)
     lastGraded: -1, // answers graded in the round just finished (0 = nothing to answer: don't serve it again)
+    sinceAsk: 0, // answers since the review session last asked "another round or stop?" (it asks every ~12)
     told: false, // the how-to ("fill in, then ➜") was said this session: once is enough
     woven: false, // the review round running now was put in between steps (not the warm-up)
     composerH: 70,
@@ -284,7 +285,7 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     let r: Round | null = null;
     if (await reachable()) {
       await flush(); // the PC's mix should know about answers made offline
-      r = await api.next(mode).catch(() => null);
+      r = await api.next(mode, start === "review" ? 10 : undefined).catch(() => null); // the review session: longer rounds
     }
     return r ?? offlineRound(mode);
   };
@@ -347,6 +348,11 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
     const due = h?.reviews.due ?? 0;
     if (start === "review") {
       // a round with nothing to answer changes nothing on the PC: offering it again would loop (29 Dec)
+      // rounds chain on their own; "another round or stop?" only every ~12 answers (his wish, 29 Dec: longer sessions)
+      f.sinceAsk += Math.max(0, f.lastGraded);
+      const askNow = f.sinceAsk >= 12 || f.lastGraded === 0;
+      if (!askNow && (due > 0 || f.practised)) return reviewRound(due, h?.reviews.minutes ?? 3);
+      f.sinceAsk = 0;
       if (due > 0 && f.lastGraded !== 0) {
         say(`**${due} still due.** Another round (about ${h!.reviews.minutes} min), or stop here?`);
         setChips([{ label: "Noch eine Runde", en: `${due} due`, primary: true, run: () => reviewRound(due, h!.reviews.minutes) },
