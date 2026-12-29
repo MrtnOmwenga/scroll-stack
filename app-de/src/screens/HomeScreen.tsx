@@ -125,15 +125,25 @@ export function HomeScreen({ active, onStart, onMap }: { active: boolean; onStar
         </View>
       ) : null}
 
-      {home && home.reviews.due > 0 ? (
+      {/* always there: with nothing due it's practice on his weakest points (his wish, 29 Dec) */}
+      {home ? (
         <Pressable onPress={() => onStart("review")} style={({ pressed }) => [card(A.review.bg), { flexDirection: "row", alignItems: "center", gap: 12 },
           home.recommend === "review" && { borderWidth: 1, borderColor: A.review.fg }, pressed && { opacity: 0.8 }]}>
           <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: A.review.fg, alignItems: "center", justifyContent: "center" }}>
             <Ionicons name="refresh" size={22} color={A.review.bg} />
           </View>
           <View style={{ flex: 1 }}>
-            <T v="heading">Wiederholen <T v="small" color={A.review.fg}>· review</T></T>
-            <T v="small">{home.reviews.due} fällig (due) · eine Runde ca. {home.reviews.minutes} Min.{home.recommend === "review" ? " · empfohlen (recommended)" : ""}</T>
+            {home.reviews.due > 0 ? (
+              <>
+                <T v="heading">Wiederholen <T v="small" color={A.review.fg}>· review</T></T>
+                <T v="small">{home.reviews.due} fällig (due) · eine Runde ca. {home.reviews.minutes} Min.{home.recommend === "review" ? " · empfohlen (recommended)" : ""}</T>
+              </>
+            ) : (
+              <>
+                <T v="heading">Üben <T v="small" color={A.review.fg}>· practice</T></T>
+                <T v="small">Nichts fällig ✓ · keep practising your weakest points</T>
+              </>
+            )}
           </View>
           <Ionicons name="chevron-forward" size={20} color={A.review.fg} />
         </Pressable>

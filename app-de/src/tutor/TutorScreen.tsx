@@ -607,6 +607,10 @@ export function TutorScreen({ active, start, onExit }: { active: boolean; start:
         p.push(start === "review"
           ? { mode: "review", label: "Wiederholen", title: `${home.reviews.due} due · rounds of ~5 cards`, minutes: home.reviews.minutes, tag: "Wiederholung" }
           : { mode: "review", label: "Warm-up", title: `~5 cards now · ${home.reviews.due} due`, minutes: home.reviews.minutes, tag: "Wiederholung" });
+      if (start === "review" && home && home.reviews.due === 0) { // nothing due: straight to practice
+        p.push({ mode: "review", label: "Üben", title: "practice · your weakest points", minutes: home.reviews.minutes || 3, tag: "Wiederholung" });
+        f.practised = true;
+      }
       if (start !== "review" && home?.next && saved?.round.step?.roundId !== home.next.roundId)
         p.push({ mode: "new", label: `${home.next.section} ${home.next.label}`, title: home.next.title, minutes: home.next.minutes, tag: "Neu" });
       if (start === "new" && home?.after)
